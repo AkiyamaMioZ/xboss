@@ -241,14 +241,17 @@
   }
   function contributions(d) {
     const rows = d.chart.composition || [], group = d.subject.group;
-    const share = d.title.includes("占比");
-    const change = r => share ? r.share_change : r.delta;
+    const shareLevel = d.chart.metric === "share";
+    const share = shareLevel || d.chart.metric === "share_change";
+    const measure = r => shareLevel ? r.share : share ? r.share_change : r.delta;
+    // 只有非负占比用从左向右的条形；有负数时保留居中零轴。
+    const oneSided = shareLevel && !rows.some(r => r.share < 0);
     const points = v => v == null ? "—" : (v > 0 ? "+" : "") + (v * 100).toFixed(2);
     const options = Object.entries(d.groups || {}).map(([key, label]) =>
       `<option value="${esc(key)}" ${key === group ? "selected" : ""}>${esc(label)}</option>`).join("");
-    const base = rows.reduce((max, r) => Math.max(max, Math.abs(change(r) || 0)), 0) || 1;
-    return `<section class="dc dc-groups">
-      <header><h3>${share ? "占比变化" : "变动贡献"}</h3>
+    const base = rows.reduce((max, r) => Math.max(max, Math.abs(measure(r) || 0)), 0) || 1;
+    return `<section class="dc dc-groups${oneSided ? " dc-positive" : ""}">
+      <header><h3>${shareLevel ? "本期占比" : share ? "占比变化" : "变动贡献"}</h3>
         <select name="group" aria-label="分析维度">${options}</select>
         <div class="dc-page" hidden>
           <button data-a="up" aria-label="上一组" title="上一组">${icon("next")}</button>
@@ -257,13 +260,14 @@
         <div class="dc-compare">${[["mom", "环比"], ["yoy", "同比"]].map(([key, label]) =>
           `<button data-a="compare" data-key="${key}" aria-pressed="${key === d.subject.compare}">${label}</button>`).join("")}</div>
       </header>
-      <div class="dc-labels"><span>${esc(d.group_label)} · ${rows.length} 项</span><span>${share ? "百分点" : "变动额"}</span><span>${share ? "本期占比" : "本期"}</span><span>${esc(d.compare_label)}增减</span></div>
+      <div class="dc-labels"><span>${esc(d.group_label)} · ${rows.length} 项</span><span>${shareLevel ? "占比" : share ? "百分点" : "变动额"}</span><span>${share ? "本期占比" : "本期"}</span><span>${esc(d.compare_label)}${share ? "/百分点" : "增减"}</span></div>
       <div class="dc-rows">${rows.length ? rows.map((r, i) => {
-        const delta = change(r), width = Math.abs(delta || 0) / base * 50;
-        const info = `${r.name} · 本期 ${fmt.money(r.cur)}，对比期 ${fmt.money(r.ly)}，占比 ${fmt.pct(r.share)}，变动 ${points(r.share_change)} 个百分点`;
-        const attrs = `class="dc-row" data-i="${i}" tabindex="${i ? -1 : 0}" title="${esc(info)}" aria-label="${r.subject ? "继续下钻" : "查看合同"} ${esc(info)}"`;
-        const html = `<span>${esc(r.name)}</span><span class="dc-bar"><i class="${delta < 0 ? "loss" : "gain"}" style="width:${width}%"></i></span>
-          <span>${share ? fmt.pct(r.share) : fmt.money(r.cur)}</span><span class="${delta < 0 ? "loss" : delta > 0 ? "gain" : ""}">${share ? points(delta) : sign(delta)}</span>${icon(r.subject ? "next" : "out")}`;
+        const delta = share ? r.share_change : r.delta, value = measure(r);
+        const width = Math.abs(value || 0) / base * (oneSided ? 100 : 50);
+        const info = `${r.name} · 本期 ${fmt.money(r.cur)}，对比期 ${fmt.money(r.ly)}，占比 ${fmt.pct(r.share, 2)}，变动 ${points(r.share_change)} 个百分点`;
+        const attrs = `class="dc-row${r.name === d.subject.share_target ? " dc-target" : ""}" data-i="${i}" tabindex="${i ? -1 : 0}" title="${esc(info)}" aria-label="${r.subject ? "继续下钻" : "查看合同"} ${esc(info)}"`;
+        const html = `<span>${esc(r.name)}</span><span class="dc-bar"><i class="${value < 0 ? "loss" : "gain"}" style="width:${width}%"></i></span>
+          <span>${share ? fmt.pct(r.share, 2) : fmt.money(r.cur)}</span><span class="${delta < 0 ? "loss" : delta > 0 ? "gain" : ""}">${share ? points(delta) : sign(delta)}</span>${icon(r.subject ? "next" : "out")}`;
         return r.subject ? `<button data-a="row" ${attrs}>${html}</button>` :
           `<a href="${href(r.detail_url)}" target="_blank" rel="noopener" data-a="detail" ${attrs}>${html}</a>`;
       }).join("") : '<div class="dc-empty">当前范围暂无明细</div>'}</div>
@@ -371,8 +375,11 @@
   function regroup(overrides) {
     const s = current(), d = s.data;
     const sub = { ...d.subject, ...overrides };
+    delete sub.share_target;
+    const metric = d.chart.metric === "share" ? "本期占比最高" :
+      `${d.chart.metric === "share_change" ? "占比" : "金额"}${sub.compare === "mom" ? "环比" : "同比"}变动最大`;
     const title = (overrides.filters ? periodLabel(overrides.filters.period_to) + "，" : "") +
-      `哪些${d.groups[sub.group] || "项目"}的${d.title.includes("占比") ? "占比" : "金额"}${sub.compare === "mom" ? "环比" : "同比"}变动最大？`;
+      `哪些${d.groups[sub.group] || "项目"}的${metric}？`;
     track(s, "drill", { text: title, dim: overrides.filters ? "period" : sub.group });
     push({ ...sub, title }, title);
   }

@@ -155,8 +155,12 @@
     const row = st.ctype === "hbar" ? S.rows.slice().reverse()[p.dataIndex] : S.rows[p.dataIndex];
     if (row === OTHER || p.seriesName === OTHER) return;
     const f = currentFilters();
-    if (st.dim === "period") { f.period_from = row; f.period_to = row; } else f[st.dim] = [row];
-    if (st.split && st.ctype !== "pie") f[st.split] = [p.seriesName];
+    function narrow(dim, value) {
+      if (dim === "period") { f.period_from = value; f.period_to = value; }
+      else f[dim] = [value];
+    }
+    narrow(st.dim, row);
+    if (st.split && st.ctype !== "pie") narrow(st.split, p.seriesName);
     location.href = XF.detailURL(f);
   });
 

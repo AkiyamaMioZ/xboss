@@ -152,6 +152,8 @@ dialog.drill {
 .dc-bar::before { content: ""; position: absolute; height: 100%; width: 1px; left: 50%; background: var(--d-line); }
 .dc-bar i { position: absolute; height: 7px; left: 50%; top: calc(50% - 3.5px); background: currentColor; border-radius: 0 3px 3px 0; }
 .dc-bar .loss { transform: translateX(-100%); border-radius: 3px 0 0 3px; }
+.dc-positive .dc-bar::before, .dc-positive .dc-bar i { left: 0; }
+.dc-rows .dc-row.dc-target { background: rgb(148 236 218 / 10%); color: var(--d-mint); }
 .dc-empty { margin: 20px 0; color: var(--d-mid); text-align: center; }
 
 /* 分析和反馈相互独立，追问不要求先作偏好选择。 */

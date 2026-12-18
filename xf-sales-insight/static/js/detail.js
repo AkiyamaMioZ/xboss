@@ -40,7 +40,7 @@
   const q = document.getElementById("q"), amin = document.getElementById("a-min"), amax = document.getElementById("a-max");
   q.value = init.q || "";
   amin.value = init.amount_min ? +init.amount_min / 1e4 : "";
-  amax.value = init.amount_max ? Math.round(+init.amount_max) / 1e4 : "";
+  amax.value = init.amount_max ? +init.amount_max / 1e4 : "";
   // 首页下钻可能带上客户编码 / 项目名，作为隐藏条件保留
   const hidden = { customer_code: init.customer_code, project_name: init.project_name, customer_name: init.customer_name };
 
@@ -50,8 +50,8 @@
     if (pf.value) f.period_from = pf.value;
     if (pt.value) f.period_to = pt.value;
     if (q.value.trim()) f.q = q.value.trim();
-    if (amin.value) f.amount_min = String(+amin.value * 1e4);
-    if (amax.value) f.amount_max = String(+amax.value * 1e4);
+    if (amin.value) f.amount_min = (Number(amin.value) * 1e4).toFixed(2);
+    if (amax.value) f.amount_max = (Number(amax.value) * 1e4).toFixed(2);
     Object.entries(hidden).forEach(([k, v]) => { if (v && v.length) f[k] = v; });
     return f;
   }
@@ -61,7 +61,7 @@
     ORDER.forEach(d => (f[d] || []).forEach(v => chips.push([d, v, `${L[d]}：${v}`])));
     if (f.period_from || f.period_to) chips.push(["period", "", `会计期：${fmt.period(f.period_from) || "不限"} ~ ${fmt.period(f.period_to) || "不限"}`]);
     if (f.q) chips.push(["q", "", `关键字：${f.q}`]);
-    if (f.amount_min || f.amount_max) chips.push(["amount", "", `金额：${f.amount_min ? fmt.money(+f.amount_min) : "0"} ~ ${f.amount_max ? fmt.money(+f.amount_max) : "不限"}`]);
+    if (f.amount_min || f.amount_max) chips.push(["amount", "", `金额（元）：${f.amount_min ? fmt.yuan(+f.amount_min) : "不限"} ~ ${f.amount_max ? fmt.yuan(+f.amount_max) : "不限"}`]);
     if (f.customer_code) chips.push(["customer_code", "", `客户编码：${f.customer_code}`]);
     if (f.project_name) chips.push(["project_name", "", `项目：${f.project_name}`]);
     (f.customer_name || []).forEach(v => chips.push(["customer_name", v, `客户：${v}`]));
