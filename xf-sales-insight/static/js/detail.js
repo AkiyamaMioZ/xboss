@@ -42,7 +42,7 @@
   amin.value = init.amount_min ? +init.amount_min / 1e4 : "";
   amax.value = init.amount_max ? +init.amount_max / 1e4 : "";
   // 首页下钻可能带上客户编码 / 项目名，作为隐藏条件保留
-  const hidden = { customer_code: init.customer_code, project_name: init.project_name, customer_name: init.customer_name };
+  const hidden = { contract_no: init.contract_no, customer_code: init.customer_code, project_name: init.project_name, customer_name: init.customer_name };
 
   function collect() {
     const f = {};
@@ -62,6 +62,7 @@
     if (f.period_from || f.period_to) chips.push(["period", "", `会计期：${fmt.period(f.period_from) || "不限"} ~ ${fmt.period(f.period_to) || "不限"}`]);
     if (f.q) chips.push(["q", "", `关键字：${f.q}`]);
     if (f.amount_min || f.amount_max) chips.push(["amount", "", `金额（元）：${f.amount_min ? fmt.yuan(+f.amount_min) : "不限"} ~ ${f.amount_max ? fmt.yuan(+f.amount_max) : "不限"}`]);
+    if (f.contract_no) chips.push(["contract_no", "", "合同号：" + f.contract_no]);
     if (f.customer_code) chips.push(["customer_code", "", `客户编码：${f.customer_code}`]);
     if (f.project_name) chips.push(["project_name", "", `项目：${f.project_name}`]);
     (f.customer_name || []).forEach(v => chips.push(["customer_name", v, `客户：${v}`]));
@@ -99,14 +100,51 @@
     return `<td>${esc(v)}</td>`;
   }
 
+  const errorMessage=document.getElementById("filter-error");
+  let request=0;
+  function checkFilters() {
+    for (const input of [pf,pt,amin,amax]) input.removeAttribute("aria-invalid");
+    errorMessage.textContent="";
+    let invalid;
+    if (pf.value && pt.value && pf.value>pt.value) {
+      invalid=pt;
+      errorMessage.textContent="结束会计期早于开始会计期，请调整月份后查询。";
+    } else if (amin.validity.badInput || amax.validity.badInput) {
+      invalid=amin.validity.badInput ? amin : amax;
+      errorMessage.textContent="请填写有效的金额。";
+    } else if (amin.value && amax.value && Number(amin.value)>Number(amax.value)) {
+      invalid=amax;
+      errorMessage.textContent="金额上限低于下限，请调整金额范围后查询。";
+    }
+    if (invalid) {
+      invalid.setAttribute("aria-invalid","true");
+      invalid.setAttribute("aria-describedby","filter-error");
+      invalid.focus();
+      return false;
+    }
+    return true;
+  }
   async function run(p) {
+    const ticket=++request;
+    if (!checkFilters()) {
+      tbl.classList.remove("loading");
+      return null;
+    }
     page = p || page;
     const f = collect();
     renderChips(f);
     history.replaceState(null, "", "detail.html?" + XF.toQuery(Object.assign({}, f, sortState.sort !== "period" || sortState.dir !== "desc" ? sortState : {})));
     tbl.classList.add("loading");
-    const res = await api("records", Object.assign({}, f, sortState, { page, size }));
-    tbl.classList.remove("loading");
+    let res;
+    try {
+      res=await api("records", Object.assign({}, f, sortState, { page, size }));
+    } catch (error) {
+      if (request===ticket) errorMessage.textContent=error.message || "暂时无法查询，请稍后重试。";
+      return null;
+    } finally {
+      if (request===ticket) tbl.classList.remove("loading");
+    }
+    if (ticket!==request) return null;
     const t = res.total;
     document.getElementById("summary").innerHTML = `
       <span>共 <b class="num">${fmt.int(t.contracts)}</b> 条合同</span>
@@ -139,7 +177,7 @@
   });
 
   // ---------- Agent 页面适配器 ----------
-  const summary = t => `共 ${fmt.int(t.contracts)} 条，金额合计 ${fmt.money(t.amount)}`;
+  const summary = t => t ? `共 ${fmt.int(t.contracts)} 条，金额合计 ${fmt.money(t.amount)}` : errorMessage.textContent || "请重新查询";
   XF.agent.register("detail.html", {
     getState: () => Object.assign(collect(), { sort: sortState.sort, dir: sortState.dir, page, pages }),
     async set_filters({ filters, mode }) {
@@ -172,6 +210,7 @@
       return `第 ${page} / ${pages} 页`;
     },
     async export_data() {
+      if (!checkFilters()) throw new Error(errorMessage.textContent);
       location.href = "/api/export?" + XF.toQuery(collect());  // 浏览器下载，不离开当前页
       return `已开始下载（${lastTotal ? fmt.int(lastTotal.contracts) : "-"} 条）`;
     },

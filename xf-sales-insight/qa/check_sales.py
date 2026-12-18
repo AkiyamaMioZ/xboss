@@ -6,40 +6,12 @@ From xf-sales-insight, in an environment with Playwright and Chromium:
 
 The default port is assigned by the OS. No existing server or profile is used.
 """
-from contextlib import contextmanager
-from http.server import ThreadingHTTPServer
 import os
-from pathlib import Path
-import sys
-from tempfile import TemporaryDirectory
-from threading import Thread
 from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
-
-@contextmanager
-def demo_server():
-    with TemporaryDirectory(prefix='xboss-sales-') as tmp:
-        os.environ['XBOSS_LEARNING_DB'] = str(Path(tmp) / 'feedback.sqlite')
-        os.environ['XBOSS_MODEL'] = ''
-        os.environ.pop('XBOSS_SALES_CSV', None)
-        sys.dont_write_bytecode = True
-        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-        # Read configuration only after isolating storage and model settings.
-        from app.server import Handler, flow, learning
-
-        port = int(os.getenv('XBOSS_QA_PORT', '0'))
-        with ThreadingHTTPServer(('127.0.0.1', port), Handler) as server:
-            learning.init()
-            flow.warmup()
-            worker = Thread(target=server.serve_forever, daemon=True)
-            worker.start()
-            try:
-                yield f'http://127.0.0.1:{server.server_port}'
-            finally:
-                server.shutdown()
-                worker.join()
+from harness import demo_server
 
 
 def query(url):
@@ -205,6 +177,35 @@ def share_and_filters(page):
     print('PASS desktop · share, named object, month range, pivot and cent precision')
 
 
+def check_limits(page):
+    page.goto('/detail.html?contract_no=XF2026110011')
+    loc = page.locator
+    expect(loc('#summary')).to_contain_text('1 条合同')
+    expect(loc('#chips')).to_contain_text('XF2026110011')
+    expect(loc('#tbl tbody tr td a').first).to_have_text('XF2026110011')
+    loc('#reset').click()
+    loc('#p-from').select_option('202611')
+    loc('#p-to').select_option('202610')
+    loc('#search').click()
+    expect(loc('#filter-error')).to_contain_text('结束会计期')
+    loc('#p-to').select_option('202611')
+    loc('#a-min').fill('200')
+    loc('#a-max').fill('50')
+    loc('#search').click()
+    expect(loc('#filter-error')).to_contain_text('金额上限')
+    loc('#reset').click()
+    expect(loc('#filter-error')).to_be_empty()
+    page.goto('/overview.html')
+    expect(loc('.board canvas').first).to_be_visible()
+    for width in [1440, 1366, 1280, 1024, 390]:
+        page.set_viewport_size(dict(width=width, height=850))
+        # Give chart resize observers a frame to scale their canvases.
+        page.wait_for_function('document.documentElement.scrollWidth <= innerWidth + 1')
+        check_width(page)
+        assert loc('#theme-btn').evaluate('b => b.getBoundingClientRect().right <= innerWidth'), width
+    print('PASS sales · contract URL, invalid ranges, overview width')
+
+
 def mobile(page):
     """Touch interactions in a fresh profile, with the same local review queue."""
     loc = page.locator
@@ -297,6 +298,7 @@ def main():
                 test(page)
                 if not touch:
                     share_and_filters(page)
+                    check_limits(page)
                 context.close()
                 assert not errors, errors
         finally:

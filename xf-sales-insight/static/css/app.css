@@ -642,3 +642,29 @@ table.data td a:hover { color: var(--brand-ink); text-decoration-color: currentC
 
 /* 不断行的小片段：段尾几个字、日期区间等（中文排版：最后一行不留一两个字） */
 .nw { white-space: nowrap; }
+
+/* 经营总览中的操作保留完整点击目标，卡片窄时只让说明文字收缩。 */
+.board .card-head .tools {min-width:0;flex-shrink:1}
+.board .card-head .tools .btn {flex:none}
+.board .card-head .tools .hint {min-width:0}
+.filter-error {margin:8px 0 0;font-size:13px;color:var(--brand)}
+.filter-error:empty {display:none}
+.filter-panel [aria-invalid="true"] {border-color:var(--brand)}
+@media(max-width:760px) {
+  body:not(.lp) .nav {gap:8px;justify-content:space-between}
+  body:not(.lp) .nav-right {margin-left:0}
+  body:not(.lp) .nav-menu {gap:0}
+  body:not(.lp) .nav-item {font-size:13px;padding:0 6px}
+  body:not(.lp) .nav-drop {max-height:calc(100dvh - var(--nav-h) - 12px);overflow-y:auto}
+  .screen .kpis:has(.kpi:nth-child(5):last-child) .kpi:last-child {grid-column:1 / -1}
+}
+@media(max-width:570px) {
+  body:not(.lp) .nav-brand svg, body:not(.lp) .nav .caret {display:none}
+  body:not(.lp) .nav-brand .title {display:block;font:600 18px Arial,sans-serif;letter-spacing:-.03em}
+  body:not(.lp) .nav-menu>a[href="index.html"] {display:none}
+  body:not(.lp) .nav-item {letter-spacing:0;font-size:12px}
+}
+@media(max-width:359px) {
+  body:not(.lp) .nav {gap:5px;padding:0 9px}
+  body:not(.lp) .nav-item {padding-inline:4px}
+}

@@ -195,7 +195,7 @@
   function getMeta() { return metaPromise || (metaPromise = api("meta")); }
 
   // ---------------- 筛选状态 <-> URL ----------------
-  const SCALAR_KEYS = ["period_from", "period_to", "q", "amount_min", "amount_max", "customer_code", "project_name"];
+  const SCALAR_KEYS = ["period_from", "period_to", "q", "amount_min", "amount_max", "customer_code", "project_name", "contract_no"];
   const MULTI_KEYS = ["rep_office", "bu_lv1", "bu_lv2", "product_seg", "product_name",
     "sub_industry", "sub_industry_detail", "report_item_l2", "customer_name"];
   function filtersFromURL(search) {
