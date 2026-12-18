@@ -33,6 +33,26 @@ def _numbers(text):
             yield n, unit
 
 
+def _metric(label, unit):
+    """只识别紧挨数值、语义明确的限定词。自由表述和间接推断留给人工核验。"""
+    phrase = re.sub(r'[\s：:]+', '', label)
+    phrase = re.sub(r'(?:为|是|达到|达|约|共计|合计|了|有|人民币)+$', '', phrase)
+    if unit == '%':
+        if re.search(r'占比|份额', phrase):
+            return 'share' if phrase.endswith(('占比', '份额')) else ''
+        if re.search(r'(?:变化率|变动率|增幅|降幅|增长率|增长|下降|下滑|减少|环比|同比)$', phrase):
+            return 'rate'
+    elif unit == '元':
+        if re.search(r'(?:变动额|变化额|增长额|降幅|增量|变动|增加|减少|下降|下滑|增长)$', phrase):
+            return 'delta'
+        period = re.search(
+            r'(本期|当期|本月|当月|上期|上月|对比期|上年同期|去年同期)'
+            r'(?:的)?(?:报告|销售|合同)?(?:金额|收入|销售额|总额)?$', phrase)
+        if period:
+            return 'current' if period[1] in ('本期', '当期', '本月', '当月') else 'previous'
+    return ''
+
+
 def _invalid(text, labels, displayed):
     if any(tag not in labels for tag in _CITE.findall(text)):
         return '引用编号不存在'
@@ -42,17 +62,20 @@ def _invalid(text, labels, displayed):
         return '同比、环比口径与原始事实不一致'
     # 以空格替换编号便于后续按原文位置检查数字后的引用。
     clean = _CITE.sub(lambda m: ' ' * len(m[0]), text)
+    last_end = 0
     for match in _NUMBER.finditer(clean):
         value, unit = next(_numbers(match[0]))
         end = match.start() + len(match[0].rstrip())
+        # 一句可有多项事实，上一项的数值及其涨跌方向不得串到本项。
+        prefix = re.split(r'[，。！？;；,\n]', clean[last_end:match.start()])[-1].strip()
+        last_end = end
         if not unit:
             # 金额、百分比按单位核对，型号、月份和合同标识单独识别。
             if any(match[1] in label for label in labels.values()):
                 continue
             if clean[end:].lstrip().startswith(('年', '月', '日')):
                 continue
-        prefix = clean[max(0, match.start()-10):match.start()].rstrip()
-        if re.search('增长|增加|上升|提升|上升了|提高', prefix) and value < 0:
+        if re.search('(?:增长|增加|上升|提升|提高)(?:了|为|达)?$', prefix) and value < 0:
             return '增长方向与负数不一致'
         if re.search('(?:下降|减少|下滑|回落|降幅|降低)(?:了|为|达)?$', prefix):
             value = -abs(value)
@@ -62,6 +85,13 @@ def _invalid(text, labels, displayed):
         citation = _CITE.match(text[end:].lstrip())
         if citation and citation[1] not in matching:
             return '引用编号与数字不一致'
+        requested = _metric(prefix, unit)
+        if requested:
+            # 不同指标可能恰好显示相同金额。明确引用时只检查对应事实。
+            keys = [citation[1]] if citation else matching
+            kinds = {_metric(labels[k], unit) for k in keys}
+            if '' not in kinds and requested not in kinds:
+                return '指标或期间与原始事实不一致'
     return ''
 
 
@@ -113,6 +143,11 @@ def preferred(model, dim):
     return 'growth' if score > 0 else 'risk' if score < 0 else ''
 
 
+def default_angle(question):
+    """未形成个人偏好且排序器不区分两个角度时，评测和线上使用同一规则。"""
+    return 'risk' if re.search('风险|下[滑降]|减少|拖累|回落|降幅', question) else 'growth'
+
+
 def _pairs(row):
     """在一个已锁定的快照内配对。C 的两个偏好对各占半票。"""
     a, b = json.loads(row['answers'])
@@ -150,17 +185,22 @@ def _fit(reference, pairs):
 
 def _accuracy(model, pairs):
     points = 0.
-    for diff, weight in pairs:
+    for diff, weight, question in pairs:
         d = _dot(model, diff)
+        # 自填答案无线上默认位置。仅 A/B 平局时按线上实际的默认顺序记分。
+        if d == 0 and not diff['custom']:
+            d = diff['angle'] * (1 if default_angle(question) == 'growth' else -1)
         points += weight * (1 if d > 0 else .5 if d == 0 else 0)
-    return round(points / sum(w for _, w in pairs), 4) if pairs else 0.
+    return round(points / sum(w for _, w, _ in pairs), 4) if pairs else 0.
 
 
 def evaluate(rows, reference):
     # 将整个问题分配到训练集或留出集，同一问题的两个 C 对不能跨集合。
     questions = {r['question'].strip() for r in rows}
     ordered = sorted(questions, key=lambda x: sha256(x.encode()).digest())
-    withheld = set(ordered[:max(1, len(ordered) // 5)])
+    # 至少两道独立评测题，同时保留至少一道训练题。样本不足时维持原版。
+    holdout = min(max(0, len(ordered) - 1), max(2, round(len(ordered) / 5)))
+    withheld = set(ordered[:holdout])
     train, test, ab = [], [], []
     passed = 0
     for row in rows:
@@ -170,9 +210,10 @@ def evaluate(rows, reference):
         passed += 1
         pairs = list(_pairs(row))
         if row['question'].strip() in withheld:
-            test.extend(pairs)
+            scored = [(diff, weight, row['question']) for diff, weight in pairs]
+            test.extend(scored)
             if row['choice'] in ('a', 'b'):
-                ab.extend(pairs)
+                ab.extend(scored)
         else:
             train.extend(pairs)
     report = dict(count=len(rows), checked=passed, train_pairs=len(train), test_pairs=len(test),

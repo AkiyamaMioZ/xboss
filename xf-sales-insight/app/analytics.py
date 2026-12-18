@@ -241,7 +241,10 @@ def sales(path, params):
     if path == 'kpi':
         start, end = get('period_from', db.periods[0]), get('period_to', db.latest)
         prev = dict(params, period_from=_shift(_period(start), -12), period_to=_shift(_period(end), -12))
-        return {'current': db.totals(params), 'previous': db.totals(prev)}
+        if start > end:
+            raise ValueError('开始会计期须早于或等于结束会计期')
+        complete = _complete(db, dict(period_from=start, period_to=end)) and _complete(db, prev)
+        return {'current': db.totals(params), 'previous': db.totals(prev) if complete else None}
     if path in ('agg', 'customers'):
         dims = get('dims').split(',') if path == 'agg' else ['customer_code', 'customer_name', 'sub_industry']
         rows = db.agg(dims, params)
@@ -320,7 +323,7 @@ def _percent(rate):
 def _detail(filters):
     if filters.get('contract_no'):
         return 'contract.html?' + urlencode({'no': filters['contract_no']})
-    return 'detail.html?' + urlencode(filters)
+    return 'detail.html?' + urlencode(filters, doseq=True)
 
 
 def summary():
@@ -349,10 +352,17 @@ def _normalize(db, subject):
         subject = {**candidate['subject'], 'from': '今日点子'}
     filt = {}
     for key, val in subject.get('filters', {}).items():
+        if isinstance(val, list) and key in DIMS - {'period', 'contract_no', 'project_name', 'customer_code'}:
+            if not 1 <= len(val) <= 100 or any(not isinstance(v, str) or not 0 < len(v) <= 300 for v in val):
+                raise ValueError('无法识别多选筛选条件')
+            filt[key] = list(dict.fromkeys(val))
+            continue
         if key not in WHERES - {'period'} or not isinstance(val, str) or len(val) > 300:
             raise ValueError('无法识别该筛选条件')
         if val:
             filt[key] = val
+    if 'amount_min' in filt and 'amount_max' in filt and _fen(filt['amount_min']) > _fen(filt['amount_max']):
+        raise ValueError('合同金额下限不能高于上限')
     dim, val = subject.get('dim'), subject.get('value')
     if 'filters' not in subject and isinstance(dim, str) and dim in DIMS and isinstance(val, str) and val:
         filt[dim] = val
@@ -369,6 +379,9 @@ def _normalize(db, subject):
     clean = {k: subject[k][:300] for k in ('id', 'qid', 'title', 'from', 'rule', 'value', 'segment')
              if isinstance(subject.get(k), str)}
     clean.setdefault('title', f'{GROUPS[group]}报告金额变化')
+    target = subject.get('share_target')
+    if isinstance(target, str) and 0 < len(target) <= 300 and '占比' in clean['title']:
+        clean['share_target'] = target
     return dict(clean, type='sales', filters=filt, group=group, dim=group, compare=compare, revision=db.revision)
 
 
@@ -419,12 +432,27 @@ def _next(group, filt):
 def _trend(db, filt):
     end = filt['period_to']
     start = max(db.periods[0], _shift(end, -11))
+    if filt['period_from'] != end:
+        start = max(start, filt['period_from'])
     rows = db.agg(['period'], dict(filt, period_from=_shift(start, -12), period_to=end))
     totals = {r['period']: r['amount'] for r in rows}
     def amount(p):
         return totals.get(p, 0) if p in db.periods else None
     return [dict(period=p, cur=amount(p), ly=amount(_shift(p, -12)))
             for p in db.periods if start <= p <= end]
+
+
+def _scope(filt):
+    items = []
+    for key, value in filt.items():
+        if key in ('period_from', 'period_to'):
+            continue
+        if key in ('amount_min', 'amount_max'):
+            op = '≥' if key == 'amount_min' else '≤'
+            items.append(f'单笔金额 {op} {Decimal(_fen(value))/100:,.2f} 元')
+        else:
+            items.append('、'.join(value) if isinstance(value, list) else value)
+    return ' · '.join(items) or '全部经营数据'
 
 
 def drill(subject):
@@ -437,13 +465,28 @@ def drill(subject):
     previous_label = '上年同期' if compare == 'yoy' else ('上月' if start == end else '上期')
     previous = _previous(filt, compare)
     cur, prev, parts = _comparison(db, filt, group, compare)
+    if 'contract_no' in filt and not parts:
+        raise ValueError('合同与当前筛选条件不匹配，请核对合同号、月份或其他条件')
     title = subject['title']
+    metric, target = 'delta', subject.get('share_target')
     if '占比' in title:
-        parts.sort(key=lambda r: -abs(r['share_change'] or 0))
+        if re.search('变化|变动|同比|环比|升|增|降|减少|回落|下滑', title):
+            metric = 'share_change'
+            parts.sort(key=lambda r: -abs(r['share_change'] or 0))
+        else:
+            metric = 'share'
+            direction = 1 if re.search('最低|最小|从低到高', title) else -1
+            parts.sort(key=lambda r: (not r['cnt'], direction * (r['share'] or 0)))
+        if target:
+            if not any(r['name'] == target for r in parts):
+                raise ValueError('当前范围没有该对象的记录，请调整会计期或筛选条件')
+            parts.sort(key=lambda r: r['name'] != target)
     elif re.search(r'拖累|下滑|回落|下降|减少|风险|降幅', title):
         parts.sort(key=lambda r: r['delta'] or 0)
     elif re.search(r'增长|增量|拉动|上升|上涨|增加', title):
         parts.sort(key=lambda r: -(r['delta'] or 0))
+    elif group == 'contract_no' or '金额最高' in title:
+        parts.sort(key=lambda r: (not r['cnt'], -r['cur']))
     delta = round(cur - prev, 2) if prev is not None else None
     for part in parts:
         name = part['name']
@@ -471,14 +514,28 @@ def drill(subject):
          (sign if prev else '') + _percent(_rate(cur, prev)))
     # The two angles cite the very same numbered facts and filters.
     highlights = {}
-    if parts and prev is not None:
+    # A unique contract number cannot recur in another period. Its absence
+    # alone cannot establish loss of business or growth.
+    if parts and prev is not None and metric == 'delta' and group != 'contract_no':
         for kind, select in [('growth', max), ('risk', min)]:
             r = select(parts, key=lambda x: x['delta'])
             if (kind == 'growth' and r['delta'] > 0) or (kind == 'risk' and r['delta'] < 0):
                 fid = fact(r['name'] + '变动额', r['delta'], r['detail_url'],
                            '本期与对比期报告金额之差。仅对比期有记录时，链接指向对比期。')
                 highlights[kind] = {'name': r['name'], 'id': fid}
-    if '占比' in subject['title']:
+    if parts and (metric == 'share' or target):
+        row = parts[0]
+        name, url = row['name'], row['detail_url']
+        point = {'name': name, 'amount': fact(name + '本期金额', row['cur'], url, '该项在本期的报告金额')}
+        if row['share'] is not None:
+            point['share'] = fact(name + '本期占比', row['share'], url, '该项金额除以当前范围全部报告金额',
+                                  _percent(row['share']))
+        if row['share_change'] is not None:
+            change = row['share_change']
+            point['change'] = fact(name + '占比变动', change, url, '本期占比减对比期占比',
+                                   f'{change * 100:+.2f} 个百分点')
+        highlights['point'] = point
+    elif metric == 'share_change':
         comparable = [r for r in parts if r['share_change'] is not None]
         if comparable:
             for kind, select in [('gain', max), ('loss', min)]:
@@ -496,7 +553,7 @@ def drill(subject):
             title = '增长项变动合计' if direction > 0 else '下降项变动合计'
             highlights[kind] = fact(title, subtotal, detail, f'按{GROUPS[group]}计算变动额后，仅汇总同方向的变动')
     top = max((r for r in parts if r['cnt']), key=lambda r: r['cur'], default=None)
-    if top:
+    if top and 'point' not in highlights:
         name = top['name']
         fid = fact(name + '本期金额', top['cur'], top['detail_url'], '当前分组中本期报告金额最高')
         highlights['top'] = {'name': name, 'id': fid}
@@ -505,12 +562,13 @@ def drill(subject):
                        _percent(top['share']))
             highlights['share'] = {'name': name, 'id': fid}
 
-    scope = ' · '.join(v for k, v in filt.items() if k not in ('period_from', 'period_to')) or '全部经营数据'
+    scope = _scope(filt)
     scope_info = dict(dim=group, value=subject.get('value', ''), domain='经营', segment=subject.get('segment', ''))
     return dict(title=subject['title'], subject=subject, scope_info=scope_info, scope=scope, period=period,
                 detail_url=detail, facts=facts, kpis=facts[:4], highlights=highlights, source=db.source,
                 groups=GROUPS, group_label=GROUPS[group], compare_label=label, previous_filters=previous,
-                chart=dict(trend=_trend(db, filt), composition=parts, comp_label=GROUPS[group] + label + '贡献'),
+                chart=dict(trend=_trend(db, filt), composition=parts, metric=metric,
+                           comp_label=GROUPS[group] + (label + '贡献' if metric == 'delta' else '占比')),
                 revision=db.revision)
 
 
@@ -523,7 +581,12 @@ def answers(d):
         change = '缺少完整对比期，暂不能判断增减。'
     else:
         change = label + '变动 ' + facts['F3'] + '。'
-    if 'gain' in hints:
+    if 'point' in hints:
+        point = hints['point']
+        title = point['name'] + '的收入占比'
+        growth = cur + point['name'] + '本期金额 ' + facts[point['amount']]
+        growth += '，占比 ' + facts[point['share']] + '。' if 'share' in point else '。本期总额为零，无法计算占比。'
+    elif 'gain' in hints:
         g = hints['gain']
         title = g['name'] + '占比提升最多'
         growth = cur + g['name'] + '收入占比' + label + '变动 ' + facts[g['id']] + '。'
@@ -538,7 +601,14 @@ def answers(d):
         growth = cur + g['name'] + '贡献 ' + facts[g['id']] + '。' + change
     else:
         title, growth = '本期没有匹配合同', cur + change + '可扩大筛选范围再核查。'
-    if 'loss' in hints:
+    if 'point' in hints:
+        rtitle = '核对占比与金额的变化'
+        risk = change
+        if 'change' in point:
+            risk += point['name'] + '占比' + label + '变动 ' + facts[point['change']] + '。请结合总额变化判断。'
+        else:
+            risk += '对比期报告金额 ' + facts['F2'] + '。两期缺少可比的占比基数。'
+    elif 'loss' in hints:
         r = hints['loss']
         rtitle = r['name'] + '占比回落最多'
         risk = change + r['name'] + '收入占比' + label + '变动 ' + facts[r['id']] + '。占比下降可能受其他业务放量影响，需结合金额判断。'

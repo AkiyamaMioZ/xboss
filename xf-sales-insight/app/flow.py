@@ -2,6 +2,7 @@
 import re
 import threading
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 
 from . import analytics, learning, local_ai, offline
 
@@ -61,9 +62,7 @@ def explain(uid, body):
     answers, provider = local_ai.interpret(d, question, original, pref)
     if not offline.check(d['facts'], answers, '')[0]:
         answers, provider = original, '本地统计规则'
-    first = pref['angle']
-    if not first:
-        first = 'risk' if re.search('风险|下[滑降]|减少|拖累|回落|降幅', question) else 'growth'
+    first = pref['angle'] or offline.default_angle(question)
     answers.sort(key=lambda a: a['angle'] != first)
     aid = learning.store(uid, subject, question, d['facts'], answers)
     label = '风险' if first == 'risk' else '增长'
@@ -83,20 +82,124 @@ _CHILDREN = {'customer_name': ('customer_code', 'project_name', 'contract_no'),
              'project_name': ('contract_no',), 'product_seg': ('product_name',),
              'bu_lv1': ('bu_lv2',), 'sub_industry': ('sub_industry_detail',)}
 
+_CODE = re.compile(r'(?:(合同|客户)(?:(编号|编码|代码|号))?[：:]?([a-zA-Z0-9_-]*\d[a-zA-Z0-9_-]*)'
+                   r'|(?<![\da-zA-Z])((?:XF|C)\d+)(?![\da-zA-Z]))', re.I)
+
+
+def _identifiers(text, meta, filters):
+    """Resolve codes before month parsing. A contract number can contain a date."""
+    contract = None
+    code = None
+    for match in _CODE.finditer(text):
+        kind, prefix, token, bare = match.groups()
+        token = token or bare
+        if token[0].isdigit() and not prefix:
+            if text[match.end():].startswith(('月', '年', '万', '元', '亿', '以上', '以下')) or _MONTH.fullmatch(token):
+                continue
+            raise ValueError('请用“合同号”或“客户编码”标明数字编号')
+        if kind == '客户' or (bare and bare.upper().startswith('C')):
+            if code:
+                raise ValueError('请一次指定一个客户编码')
+            matches = [s for s in meta['options']['customer_code'] if s in (token, token.upper())]
+            if len(matches) != 1:
+                raise ValueError('未找到唯一匹配的客户编码，请核对客户明细')
+            code = matches[0]
+        else:
+            if contract:
+                raise ValueError('请一次指定一个合同号')
+            records = analytics.sales('records', {'contract_no': [token, token.upper()], 'size': ['2']})['rows']
+            if len(records) != 1:
+                raise ValueError('未找到唯一匹配的合同号，请核对合同明细')
+            contract = records[0]
+        text = text.replace(match[0], '', 1)
+    if re.search(r'(?:合同|客户)(?:编号|编码|代码|号)[：:]?[a-zA-Z0-9]', text):
+        raise ValueError('未识别完整编号，请核对客户编码或合同号')
+    if code or contract:
+        if code and contract and contract['customer_code'] != code:
+            raise ValueError('合同与指定客户不匹配')
+        if filters.get('customer_code') != (code or contract['customer_code']):
+            for key in ('customer_name', 'project_name', 'contract_no', 'customer_code'):
+                filters.pop(key, None)
+        if code:
+            filters['customer_code'] = code
+        if contract:
+            filters['contract_no'] = contract['contract_no']
+    return text, contract, code
+
+
+_BOUND = re.compile(r'(不超过|不高于|不低于|不少于|大于等于|小于等于|至少|至多|超过|高于|大于|低于|小于|少于|>=|<=|[<>≥≤])?'
+                    r'(\d+(?:\.\d+)?)(亿|万)?(元)?(以上|以下|以内)?')
+
+
+def _amounts(text, filters):
+    """Monetary filters apply to individual contracts and are inclusive in SQL."""
+    bounds = {}
+    if re.search(r'\d[,，]\d|[零一二三四五六七八九十百千万两]+[万亿]', text):
+        raise ValueError('请用不带千分位的阿拉伯数字指定合同金额，例如“单笔超过500万”')
+
+    def parse(m):
+        op, value, scale, yuan, suffix = m.groups()
+        if not op and not suffix:
+            if scale or yuan:
+                raise ValueError('请指明合同金额范围，例如“单笔超过500万的合同”')
+            return m[0]
+        if (op and suffix) or text[m.end():].startswith(('月', '年', '个', '笔', '%', '％', 'e', 'E')):
+            raise ValueError('请列出明确的单笔合同金额条件')
+        amount = Decimal(value) * {'亿': 10**8, '万': 10**4, None: 1}[scale]
+        cents = analytics._fen(str(amount))
+        op = op or suffix
+        if op in ('超过', '高于', '大于', '>'):
+            cents += 1
+        elif op in ('低于', '小于', '少于', '<'):
+            cents -= 1
+        lower = op in ('超过', '高于', '大于', '>', '>=', '≥', '不低于', '不少于', '大于等于', '至少', '以上')
+        key = 'amount_min' if lower else 'amount_max'
+        if key in bounds:
+            raise ValueError('请至多指定一个金额下限和一个金额上限')
+        bounds[key] = f'{Decimal(cents) / 100:.2f}'
+        return ''
+
+    remaining = _BOUND.sub(parse, text)
+    if bounds:
+        if re.search('增长率|涨幅|降幅|变动率|占比', text) or (
+            re.search('客户|产品|项目|代表处|行业', text) and not re.search('合同|单笔', text)
+        ):
+            raise ValueError('金额筛选仅支持单笔合同，请明确指定合同金额范围')
+        filters.update(bounds)
+    return remaining, bool(bounds)
+
 
 def _periods(text, latest, filters):
     """Change only explicitly mentioned periods. Never silently ignore a bad month."""
-    if re.search(r'季度|[一二三四五六七八九十]+月|[Qq]\d|近\d+个月|下个月|下月|明年|月\d+日|\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?!\d)', text):
+    recent = re.search(r'(?:近|过去)([\d一二两三四五六七八九十]+)个?月', text)
+    if recent:
+        units = '一二三四五六七八九'
+        n = recent[1].replace('两', '二')
+        months = int(n) if n.isdigit() else {**{s: i for i, s in enumerate(units, 1)},
+                                             '十': 10, '十一': 11, '十二': 12}.get(n, 0)
+        if not 1 <= months <= 120 or re.search(r'月|年(?!同期)|季度', text.replace(recent[0], '', 1)):
+            raise ValueError('请指定一个连续的月份范围，例如“近3个月”')
+        filters.update(period_from=analytics._shift(latest, 1 - months), period_to=latest)
+        return True
+    if re.search(r'季度|[一二三四五六七八九十]+月|[Qq]\d|近.*[年月周天日]|下个月|下月|明年|月\d+日|\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?!\d)', text):
         raise ValueError('请用会计月份或月份范围，例如 2026年10月至11月')
-    # "10至11月" and "10月到11月" follow the same path.
-    text = re.sub(r'(?<!\d)(\d{1,2})(至|到|~|～)(?=\d{1,2}月)', r'\1月\2', text)
+    # "10-11月" and "10月到11月" follow the same path.
+    text = re.sub(r'(?<!\d)(\d{1,2})(' + _RANGE + r')(?=\d{1,2}月)', r'\1月\2', text)
     year = filters['period_to'][:4]
     if '今年' in text:
         year = latest[:4]
     if '去年' in text.replace('去年同期', ''):
         year = str(int(latest[:4]) - 1)
     dates = list(_MONTH.finditer(text))
-    if dates:
+    if '半年' in text:
+        years = re.findall(r'(\d+)年', text)
+        if dates or len(years) > 1 or (years and len(years[0]) != 4) or len(re.findall('[上下]半年', text)) != 1:
+            raise ValueError('请指定上半年、下半年或具体会计月份')
+        year = years[0] if years else year
+        start, end = (year + '01', year + '06') if '上半年' in text else (year + '07', year + '12')
+        if year == latest[:4]:
+            end = min(end, latest)
+    elif dates:
         if len(dates) > 2 or (len(dates) == 2 and not re.fullmatch(_RANGE, text[dates[0].end():dates[1].start()])):
             raise ValueError('请指定一个会计月，或用“至”连接起止月份')
         periods = []
@@ -110,7 +213,7 @@ def _periods(text, latest, filters):
         if len(periods) == 1 and '累计' in text:
             start = end[:4] + '01'
     elif '上月' in text or '上个月' in text:
-        start = end = analytics._shift(filters['period_to'], -1)
+        start = end = analytics._shift(filters['period_to'], -2 if '上上' in text else -1)
     elif '本月' in text or '这个月' in text:
         start = end = latest
     elif re.search(r'\d+年|今年|累计|全年|去年(?!同期)', text):
@@ -131,22 +234,28 @@ def _entities(text, meta, filters):
             'report_item_l2', 'product_seg', 'sub_industry_detail', 'sub_industry')
     values = [(re.sub(r'\s+', '', value), key, value)
               for key in keys for value in meta['options'].get(key, [])]
+    # Resolve a city only after longer customer, project and complete office names.
+    aliases = {}
+    for office in meta['options'].get('rep_office', []):
+        city = office.removesuffix('代表处').replace(' ', '')
+        if city != office and len(city) >= 2:
+            aliases.setdefault(city, []).append(office)
+    collisions = {word for word, _, _ in values} & aliases.keys()
+    values.extend((city, 'rep_office', offices[0]) for city, offices in aliases.items() if city not in collisions)
+    positions = {}
     explicit = {}
     for word, key, value in sorted(values, key=lambda x: -len(x[0])):
         if not word or word not in text:
             continue
+        if word in aliases and (word in collisions or len(aliases[word]) != 1):
+            raise ValueError('简称不唯一，请指定完整的代表处或业务名称')
         if key in explicit:
             raise ValueError('同一维度请一次指定一个筛选值，或选择全部查看对比')
+        positions[key] = text.index(word)
         explicit[key] = value
-        text = text.replace(word, ' ')
-    # Reject unrecognized office names rather than reporting the prior office's amount.
-    if 'rep_office' in explicit and any(
-        office.endswith('代表处') and re.search(re.escape(office[:-3]) + r'(和|或|与|、|及)', text)
-        for office in meta['options'].get('rep_office', [])
-    ):
-        raise ValueError('同一维度请一次指定一个筛选值，或选择全部查看对比')
+        text = text.replace(word, ' ' * len(word))
     generic = r'(各[个家地]?|按|哪[些个]?|那[些个]|什么|所有|其[他它]|全部|每个|不同|看|查|对比|比较|的|到|个|分|一下|[年月，。、,；;])$'
-    for m in re.finditer(r'代表处', text):
+    for m in re.finditer(r'代表处|地区|区域', text):
         prefix = text[:m.start()].rstrip()
         if prefix and not re.search(generic, prefix):
             raise ValueError('未识别代表处，请使用明细中的名称，例如“北京代表处”')
@@ -160,7 +269,7 @@ def _entities(text, meta, filters):
             for child in _CHILDREN.get(key, ()):
                 filters.pop(child, None)
     filters.update(explicit)
-    return text, bool(explicit)
+    return text, sorted(explicit, key=positions.get)
 
 
 def _subject(text, parent):
@@ -172,7 +281,14 @@ def _subject(text, parent):
     compact = re.sub(r'\s+', '', text)
     if re.search('利润|成本|库存|明天|预测|毛利|人效|工资|招聘|天气|销量|采购量|合同数量|市占率', compact):
         raise ValueError('当前数据只覆盖销售报告金额和合同，暂时无法回答这个问题。')
+    compact, has_amount = _amounts(compact, filters)
+    compact, contract, code = _identifiers(compact, meta, filters)
     dated = _periods(compact, period, filters)
+    if contract:
+        if not dated and 'period_from' not in parent.get('filters', {}):
+            filters.update(period_from=contract['period'], period_to=contract['period'])
+        if not filters['period_from'] <= contract['period'] <= filters['period_to']:
+            raise ValueError('该合同不在所选会计期内，请核对合同号或月份')
     compare = parent.get('compare', 'mom')
     if dated and filters['period_from'] != filters['period_to']:
         compare = 'yoy'
@@ -181,16 +297,44 @@ def _subject(text, parent):
     elif '环比' in compact:
         compare = 'mom'
     rest, named = _entities(compact, meta, filters)
+    if (code and 'customer_name' in named) or (contract and 'contract_no' not in filters):
+        raise ValueError('请单独指定客户名称、客户编码或合同号，避免筛选冲突')
     group = next((v for k, v in _GROUPS.items() if k in rest), '')
     if not group and re.search(r'明细|逐笔|每一笔', rest):
         group = 'contract_no'
-    if not (group or named or dated or re.search(
+    if not (group or named or dated or contract or code or has_amount or re.search(
             '收入|增长|下滑|销售|金额|同比|环比|产出|业绩|变化|签约|减少|下降|占比|趋势|回落|风险|明细|贡献|降幅|拖累|增量|去年同期', rest)):
         raise ValueError('请输入经营问题，例如“北京代表处哪些产品收入同比增长？”')
-    group = group or parent.get('group', 'product_name')
+    target = None
+    if '占比' in text and contract and group in ('', 'contract_no'):
+        group, target = 'contract_no', filters.pop('contract_no')
+    elif '占比' in text and code and group in ('', 'customer_name'):
+        names = analytics.sales('agg', {'customer_code': [code], 'dims': ['customer_name']})['rows']
+        if len(names) != 1:
+            raise ValueError('该客户编码有多个名称，请先核对客户档案')
+        group, target = 'customer_name', names[0]['customer_name']
+        filters.pop('customer_code')
+    elif '占比' in text and named and (not group or group in named):
+        # A named numerator is a point of interest inside the peer group, not a filter on the denominator.
+        group = group or named[-1]
+        if group not in analytics.GROUPS:
+            raise ValueError('该维度暂不支持占比，请尝试产品、客户或代表处')
+        target = filters.pop(group)
+        prior = parent.get('filters', {}).get(group)
+        if isinstance(prior, list) and target in prior:
+            filters[group] = prior
+    if not group:
+        group = parent.get('group', 'product_name')
+        if contract or has_amount:
+            group = 'contract_no'
+        elif code:
+            group = 'customer_name'
     focus = 'share' if '占比' in text else ('fall' if re.search('减少|风险|下降|回落|下滑|拖累', text) else 'rise')
-    return dict(type='sales', id=parent.get('id', 'ask.' + group), title=text, group=group, dim=group,
-                filters=filters, compare=compare, rule=f'{group}.{compare}.{focus}')
+    subject = dict(type='sales', id=parent.get('id', 'ask.' + group), title=text, group=group, dim=group,
+                   filters=filters, compare=compare, rule=f'{group}.{compare}.{focus}')
+    if target:
+        subject['share_target'] = target
+    return subject
 
 
 def follow(uid, body):
@@ -242,14 +386,21 @@ def chat(body):
                         actions=[dict(type='navigate', page=page+'.html', label='打开'+name)])
     if '撤销' in text:
         return dict(provider='rule', reply='撤销上一步页面操作。', actions=[dict(type='undo',label='撤销')])
-    parent = {k: v[0] if isinstance(v, list) and v else v for k, v in body.get('context', {}).get('filters', {}).items() if v}
+    context = body.get('context', {})
+    parent = {k: v[0] if isinstance(v, list) and len(v) == 1 else v
+              for k, v in context.get('filters', {}).items() if v}
+    if context.get('page') == 'customer.html' and context.get('page_state', {}).get('code'):
+        parent['customer_code'] = context['page_state']['code']
     try:
         subject = _subject(text, {'filters':parent} if parent else {})
         d = analytics.drill(subject)
     except ValueError as exc:
         return dict(provider='rule',reply=str(exc))
     if '明细' in text or '只看' in text:
-        params = dict(subject['filters'])
+        params = dict(d['subject']['filters'])
+        if params.get('contract_no'):
+            return dict(provider='rule', reply='正在打开合同详情。', actions=[
+                dict(type='navigate', page='contract.html', params={'no': params['contract_no']}, label='核对合同')])
         if '金额' in text:
             params.update(sort='amount_cny',dir='asc' if '从低到高' in text else 'desc')
         return dict(provider='rule', reply='已应用筛选，正在打开合同明细。', actions=[
