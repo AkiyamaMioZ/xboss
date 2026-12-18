@@ -45,8 +45,8 @@ def package(tag):
         raise ValueError("请指定版本标签，例如 v4.0")
     ref = "refs/tags/" + tag
     commit = git("rev-parse", "--verify", ref + "^{commit}")
-    if git("rev-parse", "refs/heads/main") != commit:
-        raise ValueError("ZIP 与完整备份应来自同一发布提交，请使用本机 main 顶端的标签")
+    if any(git("rev-parse", branch) != commit for branch in ("HEAD", "refs/heads/main")):
+        raise ValueError("ZIP 与完整备份应来自同一发布提交，请切换到本机 main 并使用其顶端的标签")
     name = "xBoss-" + tag
     OUT.mkdir(exist_ok=True)
     with TemporaryDirectory(prefix=".package-", dir=OUT) as temp:
@@ -54,11 +54,12 @@ def package(tag):
         archive, bundle = folder / (name + ".zip"), folder / (name + ".bundle")
         git("archive", "--format=zip", "--prefix=" + name + "/", "-o", str(archive), ref)
         verify_archive(archive, name + "/", commit)
-        git("bundle", "create", str(bundle), "refs/heads/main", "--tags")
+        # Export HEAD too, so a plain git clone checks out main when the machine defaults to master.
+        git("bundle", "create", str(bundle), "HEAD", "refs/heads/main", "--tags")
         git("bundle", "verify", str(bundle))
         refs = {key: value for value, key in
                 (line.split() for line in git("bundle", "list-heads", str(bundle)).splitlines())}
-        if refs.get("refs/heads/main") != commit or refs.get(ref) != git("rev-parse", ref):
+        if refs.get("HEAD") != commit or refs.get("refs/heads/main") != commit or refs.get(ref) != git("rev-parse", ref):
             raise ValueError("Git 备份缺失版本或主分支")
         files = [archive, bundle]
         for suffix in ("-scenes.jpg", "-tour.mp4"):
