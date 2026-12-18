@@ -115,6 +115,13 @@
   let reduceMotion = motionQuery.matches;
   S.motion = reduceMotion ? 0.25 : 1;
   S.reduceMotion = reduceMotion;
+  S.setMotion = enabled => {
+    S.reduceMotion = reduceMotion = !enabled;
+    S.motion = enabled ? 1 : .25;
+    S.fx.length = 0;
+    S.reframe();
+    S.emit("motion", enabled);
+  };
 
   S.on = (name, fn) => { (S.listeners[name] = S.listeners[name] || []).push(fn); };
   S.emit = (name, ...args) => (S.listeners[name] || []).forEach(fn => { try { fn(...args); } catch (e) { console.error(e); } });
@@ -303,10 +310,7 @@
     resize();
     window.addEventListener("resize", resize);
     motionQuery.addEventListener("change", e => {
-      S.reduceMotion = reduceMotion = e.matches;
-      S.motion = reduceMotion ? .25 : 1;
-      S.fx.length = 0;
-      S.reframe();
+      S.setMotion(!e.matches && !LP.state.still);
     });
     document.addEventListener("visibilitychange", () => { S.paused = document.hidden; S.emit("visibility", !document.hidden); });
     canvas.addEventListener("click", e => { const c = carrierAt(e.clientX, e.clientY); if (c) S.emit("carrierclick", c); });

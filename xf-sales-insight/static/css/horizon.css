@@ -117,7 +117,6 @@ body.lp {
 .subtool[aria-pressed=true] .mute,.subtool[aria-pressed=false] .play {display:none}
 .lp .subtool[aria-pressed=true] {color:#ffdeaa;border-color:#ffdeaab0}
 .lp .subtool:hover {background:#ffffff20}
-.sw-moon {background:url("../img/moonlake.png") 68% 30%/cover}
 .welcome,.lp .nav,.lp .lp-rail-tab,.lp .lp-vignette {transition:opacity .45s ease}
 .lp.zen :is(.welcome,.nav,.lp-rail-tab,.lp-peek,.lp-vignette,.chat-panel,.lp-spark) {opacity:0;pointer-events:none}
 .lp.zen .lp-hud {opacity:.45;transition:opacity .4s}
@@ -220,12 +219,6 @@ body.lp {
   .lp .nav-item {padding-inline:3px}
   .lp .nav-brand .title {font-size:17px}
 }
-.lp .hud-pop .pop-scenes button[data-s=auto] {grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:5px 9px;min-height:38px}
-.lp .hud-pop .pop-scenes button[data-s=auto] .sw {width:22px;aspect-ratio:1;min-height:22px;height:22px;position:static;background:none}
-.lp .hud-pop .pop-scenes button[data-s=auto].on {background:#ffffff18}
-.lp .hud-pop .pop-scenes button[data-s=auto] svg {width:17px;height:17px}
-.lp .hud-pop .pop-scenes button[data-s=auto] .check {margin-left:auto;position:static;background-color:var(--gold)}
-.lp .hud-pop .pop-scenes button[data-s=auto].on .sw {box-shadow:none;outline:0;border:0}
 @media(max-height:620px) and (max-width:760px) {
   .lp .welcome {margin-top:calc(var(--nav-h) + 7px)}
   .lp .welcome h1 {margin-bottom:13px}
@@ -265,7 +258,7 @@ body.lp {
   .lp .welcome h1 {font-size:36px;margin-block:5px auto}
 }
 @media (max-width:760px) and (orientation:portrait) and (max-height:690px) {
-  .lp .welcome {position:relative;top:auto;bottom:auto;margin:calc(var(--nav-h) + 10px) 0 80px;min-height:calc(100dvh - var(--nav-h) - 76px)}
+  .lp .welcome {position:relative;top:auto;bottom:auto;margin:calc(var(--nav-h) + 10px) 0 66px;min-height:calc(100dvh - var(--nav-h) - 76px)}
   .lp .welcome h1 {margin-bottom:auto}
   .lp .measures {margin-top:max(72px,calc(36dvh - 142px))}
   .lp .nav {background:linear-gradient(#05192c78,transparent)}

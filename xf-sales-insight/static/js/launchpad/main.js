@@ -1,118 +1,168 @@
-/* 启动台入口：顶栏、问候与“猜你想问”、场景与设置（收在一个按钮里）、接入智能助手。
- *
- * 交互原则（v2.3）：首页是“看风景 + 等点子”的地方，画面要安静——
- *   - 低频的设置（场景、节奏、提示音）收进左下角一个“场景与设置”按钮，不常驻占屏；
- *   - 重复的信息不重复放（今年累计只在问候语里出现一次）；
- *   - 新功能放在看得见的地方：“猜你想问”的前三个问题直接摆在问候语下面。 */
-(function () {
+/* 开机偏好和临时演示链接分开。手动选景后更新偏好和地址，自动模式跟随本地时间。 */
+(() => {
   "use strict";
-  const LP = window.LP, S = LP.stage, state = LP.state;
-  const ORDER = ["moon", "road", "lantern", "space", "forest", "lake"];
-  /** “自动”：按时段换景——清晨森林、白天驾驶舱、傍晚公路、入夜提灯、深夜夜钓 */
-  const autoScene = (h = new Date().getHours()) => (h >= 5 && h < 10 ? "forest" : h < 16 && h >= 10 ? "space" : h >= 16 && h < 19 ? "road" : h >= 19 && h < 22 ? "lantern" : "lake");
-  const ICON_AUTO = `<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 4.6V8l2.4 1.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`;
-  const ICON_CARET = `<svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 7.5 6 4.5 9 7.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  const ICON_CHECK = `<svg class="check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const {stage:S, state, scenes} = LP;
+  const $ = id => document.getElementById(id);
+  const order = ["moon","road","lantern","space","forest","lake"].filter(id => scenes[id]);
+  const autoScene = (hour = new Date().getHours()) => {
+    if (hour<5 || hour>=23) return "lake";
+    if (hour<10) return "forest";
+    if (hour<16) return "space";
+    if (hour<19) return "road";
+    return hour<21 ? "moon" : "lantern";
+  };
+  const visible = key => order.includes(key) ? key : order[0];
+  const fromQuery = new URLSearchParams(location.search).get("scene");
+  let forced = order.includes(fromQuery) ? fromQuery : null;
+  let selected = forced || (state.scene==="auto" ? "auto" : visible(state.scene));
+  const target = () => visible(selected==="auto" ? autoScene() : selected);
+  const dial=$("hud-scene"), gallery=$("hud-pop"), grid=$("hud-scenes"), caption=$("hud-scene-hint");
+  const pace=$("hud-pace"), chime=$("hud-sound"), motion=$("hud-motion");
+  const caret = '<svg class="caret" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg>';
+  const check = '<svg class="check" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 8 3 3 7-7"/></svg>';
+  const clock = '<svg class="clock" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M10 5v5l3 2"/></svg>';
 
-  XF.renderNav("index.html", { overlay: true, theme: false });
-  S.init(document.getElementById("lp-stage"));
+  XF.renderNav("index.html",{overlay:true,theme:false});
+  S.init($("lp-stage"));
+  if (state.still) S.setMotion(false);
+  if (!order.length) return;
 
-  // ---------------- 场景 ----------------
-  // 网址里的 ?scene=lake 只决定这一次打开哪个场景（演示用），不改用户保存的偏好
-  let forced = (q => (LP.scenes[q] ? q : null))(new URLSearchParams(location.search).get("scene"));
-  const isAuto = () => !forced && (state.scene === "auto" || !LP.scenes[state.scene]);
-  // 某个场景文件没加载成功时，退回到第一个可用的场景，启动台不至于整页报错
-  const firstScene = () => ORDER.find(id => LP.scenes[id]);
-  const current = () => { const id = forced || (isAuto() ? autoScene() : state.scene); return LP.scenes[id] ? id : firstScene(); };
-  const sceneBtn = document.getElementById("hud-scene"), pop = document.getElementById("hud-pop"), sceneBox = document.getElementById("hud-scenes");
-
-  const sceneHint = document.getElementById("hud-scene-hint");
-  const sceneDesc = id => (id === "auto" ? `按时段自动换景，现在是${(LP.scenes[autoScene()] || {}).name || "默认场景"}` : (LP.scenes[id] || {}).tagline || "");
-  const checkedId = () => (isAuto() ? "auto" : current());
-
-  function paintScenes() {
-    const sc = LP.scenes[current()];
-    sceneBtn.innerHTML = `${sc ? sc.icon : ""}<span class="nm">${esc(sc ? sc.name : "场景")}</span>${isAuto() ? `<span class="auto">自动</span>` : ""}${ICON_CARET}`;
-    // 自动切换和六个场景卡片：图标 + 场景代表色，选中的描金边打勾；说明文字只在下方显示一行（悬停 / 键盘聚焦时切换）
-    const opt = (id, icon, name) => {
-      const on = checkedId() === id;
-      return `<button type="button" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}" data-s="${id}" class="${on ? "on" : ""}" aria-describedby="hud-scene-hint">
-        <span class="sw sw-${id}">${icon}${on ? ICON_CHECK : ""}</span><b>${esc(name)}</b></button>`;
-    };
-    const had = sceneBox.contains(document.activeElement) && document.activeElement.dataset.s;  // 重绘后把焦点放回原来的选项
-    sceneBox.innerHTML = opt("auto", ICON_AUTO, "自动") + ORDER.filter(id => LP.scenes[id]).map(id => opt(id, LP.scenes[id].icon || "", LP.scenes[id].name)).join("");
-    sceneHint.textContent = sceneDesc(had || checkedId());
-    const nb = had && sceneBox.querySelector(`[data-s="${had}"]`);
-    if (nb) { sceneBox.querySelectorAll("[role=radio]").forEach(x => x.tabIndex = x === nb ? 0 : -1); nb.focus(); }
+  function hint(id=selected) {
+    const sc=scenes[id];
+    caption.textContent=id==="auto" ? "随本地时段换景，当前为"+scenes[target()].name :
+      S.reduceMotion ? sc.tagline : sc.art?.hint || sc.tagline;
   }
-  const hintFor = e => { const b = e.target.closest && e.target.closest("button[data-s]"); sceneHint.textContent = sceneDesc(b ? b.dataset.s : checkedId()); };
-  sceneBox.addEventListener("pointerover", hintFor);
-  sceneBox.addEventListener("focusin", hintFor);
-  sceneBox.addEventListener("pointerleave", () => { sceneHint.textContent = sceneDesc(checkedId()); });
-  sceneBox.addEventListener("click", e => {
-    const b = e.target.closest("button[data-s]"); if (!b) return;
-    forced = null; state.scene = b.dataset.s; LP.save();
-    S.setScene(LP.scenes[current()]);
+
+  // 缩略图仅在第一次打开面板时请求。随后原地更新状态，保留焦点与滚动位置。
+  function buildGallery() {
+    if (grid.children.length) return;
+    const attr='type="button" role="radio" tabindex="-1" aria-checked="false" aria-describedby="hud-scene-hint"';
+    grid.innerHTML=order.map(id=>{
+      const sc=scenes[id];
+      return '<button '+attr+' data-s="'+id+'"><img alt="" decoding="async" src="'+XF.esc(sc.art.src)+'" style="object-position:'+
+        sc.art.focus*100+'% 50%">'+check+'<b>'+XF.esc(sc.name)+'</b></button>';
+    }).join("")+'<button '+attr+' data-s="auto">'+clock+'<b>随时间切换</b>'+check+'</button>';
+  }
+  function paintScenes() {
+    const sc=scenes[target()];
+    dial.innerHTML=sc.icon+'<span class="nm">'+XF.esc(sc.name)+'</span>'+
+      (selected==="auto"?'<span class="auto">自动</span>':"")+caret;
+    dial.setAttribute("aria-label","场景与设置，当前为"+sc.name+(selected==="auto"?"，自动切换":""));
+    for (const option of grid.children) {
+      const active=option.dataset.s===selected;
+      option.setAttribute("aria-checked", String(active));
+      option.tabIndex=active ? 0 : -1;
+    }
+    hint();
+  }
+  function select(key) {
+    selected=key;
+    if(forced && location.protocol!=="file:") {
+      const url=new URL(location.href);
+      url.searchParams.delete("scene");
+      history.replaceState(null,"",url);
+    }
+    forced=null;
+    state.scene=key;
+    LP.save();
+    S.setScene(scenes[target()]);
     paintScenes();
-  });
-  /** 单选组的键盘操作：方向键在选项间移动（Tab 只停一次），回车 / 空格选中 */
-  function radioKeys(box, cols) {
-    box.addEventListener("keydown", e => {
-      const items = [...box.querySelectorAll("[role=radio]")], i = items.indexOf(document.activeElement);
-      if (i < 0) return;
-      const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols, Home: -i, End: items.length - 1 - i }[e.key];
-      if (step === undefined) return;
-      e.preventDefault();
-      const next = items[Math.min(items.length - 1, Math.max(0, i + step))];
-      items.forEach(x => x.tabIndex = x === next ? 0 : -1);
+  }
+  function advance(by) {
+    const index=order.indexOf(target());
+    select(order[(index+by+order.length)%order.length]);
+  }
+  function setOpen(on, restore=false) {
+    gallery.hidden=!on;
+    dial.setAttribute("aria-expanded",String(on));
+    if (on) {
+      buildGallery(); paintScenes();
+      gallery.scrollTop=0;
+      grid.querySelector('[aria-checked="true"]').focus({preventScroll:true});
+    } else if (restore) dial.focus({preventScroll:true});
+  }
+  function radioKeys(box,cols) {
+    box.addEventListener("keydown",event=>{
+      const items=Array.from(box.children), i=items.indexOf(document.activeElement);
+      if(i<0) return;
+      const steps={ArrowRight:1,ArrowLeft:-1,ArrowDown:cols,ArrowUp:-cols,Home:-i,End:items.length-1-i};
+      if (!Object.hasOwn(steps,event.key)) return;
+      event.preventDefault();
+      const next=items[LP.u.clamp(i+steps[event.key],0,items.length-1)];
+      for(const item of items) item.tabIndex=item===next?0:-1;
       next.focus();
     });
   }
-  radioKeys(sceneBox, 3);
-
-  // 自动模式下跨时段时换景
-  setInterval(() => { if (isAuto() && S.scene && S.scene.id !== autoScene()) { S.setScene(LP.scenes[autoScene()]); paintScenes(); } }, 60e3);
-
-  // ---------------- “场景与设置”弹层：点外面、按 Esc 关闭，焦点进出有序 ----------------
-  function setPop(open) {
-    pop.hidden = !open; sceneBtn.setAttribute("aria-expanded", String(open));
-    if (open) { paintScenes(); paintPace(); (sceneBox.querySelector("[aria-checked='true']") || pop.querySelector("button")).focus(); }
-  }
-  sceneBtn.addEventListener("click", e => { e.stopPropagation(); setPop(pop.hidden); });
-  // 用事件路径判断“点在外面”：弹层里的按钮点完会重绘，e.target 已经不在文档里了，不能用 contains 判断
-  document.addEventListener("click", e => { const path = e.composedPath(); if (!pop.hidden && !path.includes(pop) && !path.includes(sceneBtn)) setPop(false); });
-  document.addEventListener("keydown", e => { if (e.key === "Escape" && !pop.hidden) { setPop(false); sceneBtn.focus(); } });
-  // 非模态弹层：键盘 Tab 离开弹层（且不是回到按钮）时自动收起
-  pop.addEventListener("focusout", e => { const to = e.relatedTarget; if (to && !pop.contains(to) && to !== sceneBtn) setPop(false); });
-
-  // ---------------- 节奏 / 提示音 ----------------
-  const paceBox = document.getElementById("hud-pace"), paceHint = document.getElementById("hud-pace-hint");
-  function paintPace() {
-    const had = paceBox.contains(document.activeElement) && document.activeElement.dataset.p;
-    paceBox.innerHTML = Object.entries(LP.PACES).map(([k, p]) =>
-      `<button type="button" role="radio" data-p="${k}" class="${state.pace === k ? "on" : ""}" aria-checked="${state.pace === k}" tabindex="${state.pace === k ? 0 : -1}">${p.label}</button>`).join("");
-    paceHint.textContent = (LP.PACES[state.pace] || {}).hint || "";
-    const nb = had && paceBox.querySelector(`[data-p="${had}"]`); if (nb) nb.focus();
-  }
-  paceBox.addEventListener("click", e => {
-    const b = e.target.closest("button[data-p]"); if (!b) return;
-    LP.ideas.setPace(b.dataset.p); paintPace();
+  radioKeys(grid,3); radioKeys(pace,1);
+  dial.onclick=()=>setOpen(gallery.hidden);
+  $("previous-scene").onclick=()=>advance(-1);
+  $("next-scene").onclick=()=>advance(1);
+  $("close-gallery").onclick=()=>setOpen(false,true);
+  grid.addEventListener("click",e=>{
+    const b=e.target.closest("[data-s]");
+    if(!b) return;
+    select(b.dataset.s);
+    if (innerWidth<=760) setOpen(false,true);
   });
-  radioKeys(paceBox, 1);
-  const soundBtn = document.getElementById("hud-sound");
-  function paintSound() { soundBtn.setAttribute("aria-checked", String(!!state.sound)); }
-  soundBtn.addEventListener("click", () => { LP.ideas.setSound(!state.sound); paintSound(); });
+  for(const type of ["pointerover","focusin"]) grid.addEventListener(type,e=>{
+    const b=e.target.closest("[data-s]");
+    if (b) hint(b.dataset.s);
+  });
+  grid.addEventListener("pointerleave",()=>hint());
+  document.addEventListener("click",e=>{
+    const path=e.composedPath();
+    if (gallery.hidden || path.includes(gallery) || path.includes(dial)) return;
+    setOpen(false);
+  });
+  gallery.addEventListener("focusout",e=>{
+    if(e.relatedTarget && !gallery.contains(e.relatedTarget) && e.relatedTarget!==dial) setOpen(false);
+  });
+  document.addEventListener("keydown",e=>{
+    if(e.key==="Escape" && !gallery.hidden) {e.preventDefault();setOpen(false,true); return;}
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.repeat || !gallery.hidden ||
+        e.target.closest('input,button[role="radio"],textarea,select,[contenteditable],dialog,.chat-panel') ||
+        document.querySelector("dialog[open]")) return;
+    const zen=document.body.classList.contains("zen");
+    if(e.key==="[" || (zen && e.key==="ArrowLeft")) {e.preventDefault();advance(-1);}
+    if(e.key==="]" || (zen && e.key==="ArrowRight")) {e.preventDefault();advance(1);}
+  });
 
-  // ---------------- 智能助手：启动台也能用（“打开经营总览”“今年金额多少”） ----------------
-  XF.chatOffsetRight = () => (document.body.classList.contains("rail-open") && innerWidth >= 760 ? document.getElementById("lp-rail").offsetWidth + 24 : 0);
-  XF.agent.register("index.html", { getState: () => ({ scene: S.scene && S.scene.id, ideas_today: LP.ideas.count }) });
+  // 自动模式也要覆盖电脑从休眠恢复、浏览器从后台切回的情况。
+  function recalc() {
+    if(!document.hidden && selected==="auto" && S.scene?.id!==target()) S.setScene(scenes[target()]);
+  }
+  setInterval(recalc,60000);
+  document.addEventListener("visibilitychange",recalc);
+  S.on("scene",paintScenes);
+  S.on("sceneerror",()=>{
+    selected=S.scene.id; state.scene=selected; LP.save(); paintScenes();
+    LP.toast("场景暂时无法载入，保留当前画面");
+  });
 
-  // ---------------- 启动 ----------------
+  pace.innerHTML=Object.entries(LP.PACES).map(([key,p])=>
+    '<button type="button" role="radio" data-p="'+key+'">'+p.label+'</button>').join("");
+  function paintPace() {
+    for(const b of pace.children) {
+      const on=state.pace===b.dataset.p;
+      b.tabIndex=on?0:-1;
+      b.classList.toggle("on",on);
+      b.setAttribute("aria-checked",String(on));
+    }
+    $("hud-pace-hint").textContent=LP.PACES[state.pace].hint;
+  }
+  pace.addEventListener("click",e=>{
+    if (e.target.dataset.p) {LP.ideas.setPace(e.target.dataset.p); paintPace();}
+  });
+  chime.onclick=()=>{LP.ideas.setSound(!state.sound); chime.setAttribute("aria-checked",String(state.sound));};
+  motion.onclick=()=>{state.still=!S.reduceMotion; LP.save(); S.setMotion(!state.still);};
+  S.on("motion",on=>{motion.setAttribute("aria-checked",String(on));hint();});
+  chime.setAttribute("aria-checked",String(!!state.sound));
+  motion.setAttribute("aria-checked",String(!S.reduceMotion));
 
-  paintScenes(); paintPace(); paintSound();
-  S.on("scene", paintScenes);
+  XF.chatOffsetRight=()=>document.body.classList.contains("rail-open") && innerWidth>=760 ? $("lp-rail").offsetWidth+24 : 0;
+  XF.agent.register("index.html",{getState:()=>({scene:S.scene?.id,ideas_today:LP.ideas.count})});
+  paintScenes(); paintPace();
   LP.ideas.init();
-  S.setScene(LP.scenes[current()], true);
+  S.setScene(scenes[target()],true);
   document.dispatchEvent(new Event("xf:ready"));
 })();

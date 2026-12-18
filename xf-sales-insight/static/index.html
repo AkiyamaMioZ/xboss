@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>启动台 · xBoss</title>
+  <title>启动台 · xBoss v4.0</title>
   <script>
     // 经营总览原来就在首页：带筛选参数的旧链接（/?bu_lv1=…）自动转到新地址
     (function () { var q = location.search; if (/[?&](period_from|period_to|bu_lv1|rep_office|seg)=/.test(q)) location.replace("overview.html" + q); })();
@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="css/launchpad.css">
   <link rel="stylesheet" href="css/drill.css">
   <link rel="stylesheet" href="css/horizon.css">
+  <link rel="stylesheet" href="css/scenes.css">
   <script src="js/common.js"></script>
   <script src="js/agent.js"></script>
   <script src="js/chat.js"></script>
@@ -98,18 +99,47 @@
   <button class="lp-peek" id="lp-peek" type="button" aria-live="polite" tabindex="-1"></button>
 
   <div class="lp-hud">
-    <button class="hud-scene" id="hud-scene" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="hud-pop" title="场景与设置"></button>
-    <button class="subtool" id="ambience" type="button" aria-label="湖畔环境音" aria-pressed="false" title="湖畔环境音">
+    <div class="scene-dial">
+      <button class="turn-scene" type="button" id="previous-scene" title="上一场景（[）" aria-label="上一场景">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5"/></svg>
+      </button>
+      <button class="hud-scene" id="hud-scene" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="hud-pop" title="场景与设置"></button>
+      <button class="turn-scene" type="button" id="next-scene" title="下一场景（]）" aria-label="下一场景">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg>
+      </button>
+    </div>
+    <button class="subtool" id="ambience" type="button" aria-label="环境声" aria-pressed="false" title="环境声">
       <svg viewBox="0 0 24 24"><path d="M10 6v12l-5-4H2v-4h3l5-4Z"/><path class="mute" d="m15 9 6 6m0-6-6 6"/><path class="play" d="M14 8q4 4 0 8m4-11q7 7 0 14"/></svg>
     </button>
     <button class="subtool" id="zen" type="button" aria-label="沉浸模式" title="沉浸模式" aria-pressed="false">
       <svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg>
     </button>
     <div class="hud-pop" id="hud-pop" role="dialog" aria-label="场景与设置" hidden>
-      <div class="pop-sec"><h3 id="hud-scenes-h">场景</h3><div class="pop-scenes" id="hud-scenes" role="radiogroup" aria-labelledby="hud-scenes-h"></div><p class="pop-hint" id="hud-scene-hint" aria-live="polite"></p></div>
-      <div class="pop-sec"><h3>冒点子的节奏</h3><div class="pop-seg" id="hud-pace" role="radiogroup" aria-label="冒点子的节奏"></div><p class="pop-hint" id="hud-pace-hint"></p></div>
-      <div class="pop-sec pop-row"><div><h3>提示音</h3><p class="pop-hint">冒出点子时轻响一声</p></div>
-        <button class="pop-switch" id="hud-sound" type="button" role="switch" aria-checked="false" aria-label="提示音"><i></i></button></div>
+      <div class="pop-sec">
+        <div class="gallery-header">
+          <h3 id="hud-scenes-h">切换场景</h3>
+          <button type="button" id="close-gallery" aria-label="关闭场景设置"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></svg></button>
+        </div>
+        <div class="pop-scenes" id="hud-scenes" role="radiogroup" aria-labelledby="hud-scenes-h"></div>
+        <p class="pop-hint" id="hud-scene-hint" aria-live="polite"></p>
+      </div>
+      <div class="pop-sec">
+        <div class="pop-row"><h3>点子节奏</h3><p class="pop-hint" id="hud-pace-hint"></p></div>
+        <div class="pop-seg" id="hud-pace" role="radiogroup" aria-label="点子节奏"></div>
+      </div>
+      <div class="pop-sec scene-mix">
+        <div class="pop-row">
+          <label for="ambient-level">环境音量</label>
+          <input type="range" id="ambient-level" min="0" max="100" step="5" value="55">
+          <output for="ambient-level" id="level-value">55%</output>
+        </div>
+        <div class="pop-row">
+          <label for="hud-motion">场景动画</label>
+          <button class="pop-switch" id="hud-motion" type="button" role="switch" aria-checked="true" aria-label="场景动画"><i></i></button>
+          <label for="hud-sound">点子提示音</label>
+          <button class="pop-switch" id="hud-sound" type="button" role="switch" aria-checked="false" aria-label="点子提示音"><i></i></button>
+        </div>
+      </div>
     </div>
   </div>
   <div class="lp-toast" id="lp-toast" role="status" aria-live="polite"></div>
@@ -117,5 +147,6 @@
   <script src="js/launchpad/scene-moon.js"></script>
   <script src="js/launchpad/main.js"></script>
   <script src="js/launchpad/horizon.js"></script>
+  <script src="js/launchpad/soundscape.js"></script>
 </body>
 </html>

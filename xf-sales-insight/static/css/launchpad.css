@@ -9,24 +9,6 @@ body.lp { height: 100vh; height: 100dvh; overflow: hidden; background: #000; col
 .lp .nav { z-index: 20; }
 .lp .nav .badge { background: rgba(255, 43, 43, .85); }
 
-/* ---------------- 问候 ---------------- */
-.lp-greet {
-  position: fixed; z-index: 3; pointer-events: none;
-  left: clamp(20px, 3vw, 52px); top: calc(var(--nav-h) + clamp(14px, 4.2vh, 48px));
-  text-shadow: 0 2px 22px rgba(0, 0, 0, .55), 0 1px 2px rgba(0, 0, 0, .4);
-}
-.lp-date { font-size: 12px; letter-spacing: .14em; color: rgba(255, 255, 255, .66); white-space: nowrap; }
-.lp-greet h1 {
-  margin: 6px 0 6px; font-size: clamp(30px, 3.3vw, 56px); font-weight: 300; letter-spacing: .05em; line-height: 1.12; white-space: nowrap;
-}
-.lp-greet h1 b { font-weight: 600; }
-.lp-head { margin: 0; font-size: clamp(14px, 1.12vw, 18px); color: rgba(255, 255, 255, .92); white-space: nowrap; }
-.lp-head b { font-weight: 600; color: #fff; font-variant-numeric: tabular-nums; }
-.lp-head .up { color: #ff8a80; }
-.lp-tag { margin: 8px 0 0; font-size: 13px; color: rgba(255, 255, 255, .58); white-space: nowrap; transition: opacity .5s; letter-spacing: .04em; }
-.lp-tag::before { content: ""; display: inline-block; width: 16px; height: 1px; background: rgba(255, 255, 255, .4); vertical-align: middle; margin-right: 8px; }
-.lp-head .short { display: none; }
-
 /* ---------------- 点子栏 ---------------- */
 .lp-rail {
   position: fixed; z-index: 6; right: 16px; top: calc(var(--nav-h) + 10px); bottom: 86px; width: 340px;
@@ -196,29 +178,6 @@ body.rail-open .lp-rail-tab { opacity: 0; pointer-events: none; transform: trans
 .idea-act .row .drill-btn { border-color: rgba(67, 211, 255, .45); color: #8fe6ff; }
 .rail-tabs button { padding: 3px 7px; }
 
-/* ======================= v2.3 视觉与交互优化 =======================
- * 依据：一个区域只有一个主操作；低频设置收起来（渐进披露）；重复信息只出现一次；
- * 深色背景上的小字对比度 ≥ 4.5:1（白字透明度不低于 .62）；可点区域 ≥ 36px（触屏 44px）。 */
-.lp-greet { pointer-events: none; max-width: min(560px, calc(100vw - 420px)); }
-.lp-sub { margin: 6px 0 0; font-size: 13px; color: rgba(255, 255, 255, .72); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.lp-sub:empty { display: none; }
-.lp-sub .lp-pt { color: inherit; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, .35); text-underline-offset: 3px; }
-.lp-sub .lp-pt:hover { color: #fff; text-decoration-color: rgba(255, 255, 255, .8); }
-@media (max-width: 760px) { .lp-sub { white-space: normal; } .lp-sub .lp-pt { white-space: nowrap; } }
-.lp-tag { color: rgba(255, 255, 255, .66); }
-/* 猜你想问：问候语下面直接给出前三个问题（可点） */
-.lp-asks { margin-top: 18px; display: grid; gap: 8px; justify-items: start; pointer-events: auto; }
-.lp-asks:empty { display: none; }
-.asks-head { display: flex; align-items: center; gap: 10px; font-size: 12px; letter-spacing: .08em; color: rgba(255, 255, 255, .72); }
-.asks-more { border: 0; background: none; padding: 2px 0; color: #9cd8ff; font-size: 12px; cursor: pointer; }
-.asks-more:hover { text-decoration: underline; text-underline-offset: 3px; }
-.ask-chip { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-height: 38px; padding: 8px 14px 8px 11px; border-radius: 999px; cursor: pointer;
-  background: rgba(12, 12, 16, .55); border: 1px solid rgba(255, 255, 255, .16); color: #fff; font-size: 13.5px; text-align: left;
-  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); transition: background .15s, border-color .15s, transform .15s; }
-.ask-chip:hover { background: rgba(255, 43, 43, .2); border-color: rgba(255, 90, 80, .75); transform: translateX(2px); }
-.ask-chip svg { width: 12px; height: 12px; color: #ffc53d; flex: none; }
-.ask-chip span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
 /* 底部：只留一个“场景与设置”按钮，画面保持安静 */
 .lp-hud { height: auto; padding: 0 0 18px 20px; background: none; bottom: 0; right: auto; pointer-events: none; }
 .hud-scene { pointer-events: auto; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px 0 12px; border-radius: 999px; cursor: pointer;
@@ -240,19 +199,7 @@ body.rail-open .lp-rail-tab { opacity: 0; pointer-events: none; transform: trans
 .pop-scenes button { display: grid; gap: 6px; padding: 0; border: 0; background: none; color: rgba(255, 255, 255, .82); font-size: 12.5px; text-align: center; cursor: pointer; border-radius: 10px; }
 .pop-scenes button b { font-weight: 500; white-space: nowrap; }
 .pop-scenes button.on b { color: #fff; font-weight: 600; }
-.pop-scenes .sw { position: relative; display: grid; place-items: center; height: 50px; border-radius: 10px; color: #fff;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); transition: box-shadow .15s, transform .15s; }
-.pop-scenes .sw > svg:first-child { width: 18px; height: 18px; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .5)); }
-.pop-scenes button:hover .sw { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .45); transform: translateY(-1px); }
-.pop-scenes button.on .sw { box-shadow: inset 0 0 0 2px #ffc53d, 0 0 0 3px rgba(255, 197, 61, .18); }
 .pop-scenes .check { position: absolute; right: 4px; top: 4px; width: 16px; height: 16px; padding: 2px; border-radius: 50%; background: #ffc53d; color: #1a1408; }
-/* 每个场景一块代表色，选之前就知道大概是什么氛围 */
-.sw-auto { background: conic-gradient(from 200deg, #e8774a, #2a3d7a, #21462f, #10264a, #e8774a); }
-.sw-road { background: linear-gradient(170deg, #3b2a5a 10%, #c8584a 62%, #f2a85b); }
-.sw-lantern { background: radial-gradient(circle at 68% 70%, #f0a24a 0, rgba(240, 162, 74, .35) 18%, transparent 40%), linear-gradient(170deg, #0b1230, #1c2a55); }
-.sw-space { background: radial-gradient(circle at 72% 30%, #57d6ff 0, #1d3d84 34%, #070a1c 78%); }
-.sw-forest { background: linear-gradient(170deg, #f1d27a 0, #6e9f4c 38%, #1f4d2e); }
-.sw-lake { background: radial-gradient(circle at 70% 28%, #f4f1d6 0, #f4f1d6 7%, transparent 9%), linear-gradient(170deg, #0a1530, #183a63 70%, #2a5a86); }
 .pop-scenes + .pop-hint { min-height: 18px; margin-top: 8px; }
 .pop-seg { display: grid; grid-template-columns: repeat(3, 1fr); padding: 3px; gap: 3px; border-radius: 9px; background: rgba(255, 255, 255, .06); }
 .pop-seg button { min-height: 34px; border: 0; border-radius: 7px; background: none; color: rgba(255, 255, 255, .78); font-size: 13px; cursor: pointer; }

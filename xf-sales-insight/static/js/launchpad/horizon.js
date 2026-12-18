@@ -116,46 +116,24 @@
 
   // 隐去业务信息时暂停推送，不改变用户的场景或点子节奏。
   function zen(on) {
-    if (on && $("lp-rail").classList.contains("open")) document.querySelector(".rail-close").click();
+    if (on) {
+      if ($("lp-rail").classList.contains("open")) document.querySelector(".rail-close").click();
+      if (!pop.hidden) prefs(false);
+    }
     document.body.classList.toggle("zen", on);
+    S.emit("zen",on);
     S.reframe();
-    for (const el of [welcome, nav.parentElement, $("lp-rail-tab")]) el.inert = on;
+    for (const el of [welcome, nav.parentElement, $("lp-rail-tab"), document.querySelector(".chat-panel")]) {
+      if (el) el.inert=on;
+    }
     $("zen").setAttribute("aria-pressed", String(on));
     $("zen").title = on ? "退出沉浸模式（Esc）" : "沉浸模式";
     $("zen").setAttribute("aria-label", $("zen").title);
   }
   $("zen").onclick = () => zen(!document.body.classList.contains("zen"));
   document.addEventListener("keydown", e => {
-    if (e.key !== "Escape") return;
+    if (e.key !== "Escape" || e.defaultPrevented) return;
     if (!pop.hidden) { prefs(false); toggle.focus(); }
     if (document.body.classList.contains("zen") && $("hud-pop").hidden) zen(false);
   });
-
-  // 程序合成连续湖浪，用户主动开启，不下载音频。
-  let sound;
-  $("ambience").onclick = async () => {
-    try {
-      if (!sound) {
-        const ac = new AudioContext(), buffer = ac.createBuffer(2,6*ac.sampleRate,ac.sampleRate);
-        for (let ch=0;ch<2;ch++) {
-          const samples = buffer.getChannelData(ch);
-          let amp=0;
-          for (let i=0;i<samples.length;i++) { amp=.986*amp+.014*(Math.random()*2-1); samples[i]=amp; }
-        }
-        const src=ac.createBufferSource(), wash=ac.createBiquadFilter(), gain=ac.createGain();
-        src.buffer=buffer; src.loop=true; wash.frequency.value=980; gain.gain.value=.0001;
-        const lfo=ac.createOscillator(), depth=ac.createGain();
-        lfo.frequency.value=.115; depth.gain.value=310;
-        lfo.connect(depth).connect(wash.frequency); lfo.start();
-        src.connect(wash).connect(gain).connect(ac.destination); src.start();
-        sound={ac,gain};
-      }
-      const on = $("ambience").getAttribute("aria-pressed") !== "true";
-      const {ac,gain} = sound;
-      if (on) await ac.resume();
-      gain.gain.setTargetAtTime(on ? .54 : .0001, ac.currentTime, .16);
-      $("ambience").setAttribute("aria-pressed", String(on));
-      if (!on) setTimeout(() => { if ($("ambience").getAttribute("aria-pressed") === "false") ac.suspend(); }, 1100);
-    } catch { LP.toast("当前设备不支持环境音"); }
-  };
 })();

@@ -412,7 +412,10 @@
     document.getElementById("nav-agent")?.addEventListener("click", () => setOpen(!state.open));
     setupFloating();
     document.addEventListener("keydown", e => {
-      if (e.key === "/" && !state.open && !e.target.closest("input, textarea, select, [contenteditable]")) { e.preventDefault(); setOpen(true); }
+      if (e.key === "/" && !e.defaultPrevented && !state.open && !document.body.classList.contains("zen") &&
+          !document.querySelector("dialog[open]") && !e.target.closest("input, textarea, select, [contenteditable]")) {
+        e.preventDefault(); setOpen(true);
+      }
     });
     paintProvider();
     setOpen(state.open);

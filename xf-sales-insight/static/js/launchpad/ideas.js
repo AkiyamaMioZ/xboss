@@ -83,11 +83,14 @@
   const paceSec = () => PACES[state.pace].sec;
   function schedule(sec) { nextAt = sec > 0 ? performance.now() + sec * 1000 : Infinity; paintFoot(); }
   function emitOne(manual) {
-    if (pending || !S.scene) return;
+    if (pending || !S.scene || document.body.classList.contains("zen")) return;
     const idea = pick();
     if (!idea) {
       if (manual) LP.toast("今天的点子都推过了，过一会儿再来");
       schedule(state.pace === "quiet" ? 0 : 60); paintFoot(); return;
+    }
+    if (manual && state.tab !== "today") {
+      state.tab="today"; openId=null; save(); renderList();
     }
     const carrier = S.scene.spawn(idea, S);
     carrier.color = TYPES[idea.type].color;
@@ -125,7 +128,20 @@
     detail: i.detail, evidence: i.evidence, link: i.link, ask: i.ask, period: i.period, dim: i.dim, value: i.value, segment: i.segment });
 
   // 场景切换时，还没揭晓的载体随旧场景一起消失：稍后重新冒
-  S.on("scene", () => { if (pending) { clearTimeout(pendingTimer); pending = null; schedule(2.4); } });
+  function cancelDelivery() {
+    if (!pending) return;
+    clearTimeout(pendingTimer);
+    pending = null;
+    schedule(state.pace === "quiet" ? 0 : 2.4);
+  }
+  S.on("scene", cancelDelivery);
+  S.on("zen", on => {
+    if (!on) return;
+    hidePeek();
+    cancelDelivery();
+    S.fx.length=0;
+    if (S.scene) S.scene.carriers.length=0;
+  });
   S.on("reveal", carrier => { if (pending && carrier.idea === pending.idea) deliver(carrier); });
   S.on("carrierclick", carrier => {
     if (!carrier.revealed) { S.reveal(carrier); return; }
@@ -154,7 +170,7 @@
   // ---------------------------------------------------------------- 声音（默认关闭）：一声轻柔的铃
   let actx = null;
   function chime(type) {
-    if (!state.sound) return;
+    if (!state.sound || document.hidden || document.body.classList.contains("zen")) return;
     try {
       actx = actx || new (window.AudioContext || window.webkitAudioContext)();
       const base = { good: 784, chance: 659.3, people: 587.3, risk: 493.9 }[type] || 659.3, t0 = actx.currentTime + 0.02;
@@ -260,13 +276,15 @@
   }
 
   function openIdea(id, scroll) {
-    if (state.tab !== "today" && !state.kept.some(k => k.id === id)) { state.tab = "today"; }
+    if (state.tab !== "today" && !(state.tab === "kept" && state.kept.some(k => k.id === id))) {
+      state.tab = "today"; save();
+    }
     if (!railOpen()) setRail(true);
     openId = openId === id && !scroll ? null : id;
     const b = state.basket.find(x => x.id === id);
     if (b && openId === id && !b.read) { b.read = true; save(); feedback(b, "open"); }
     renderList(); paintCount();
-    if (scroll) list.querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (scroll) list.querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest", behavior: S.reduceMotion ? "instant" : "smooth" });
   }
 
   function onListClick(e) {
@@ -386,7 +404,7 @@
       peekEl.addEventListener("click", () => { hidePeek(); openIdea(peekEl.dataset.id, true); });
       foot.querySelector(".now").addEventListener("click", () => LP.ideas.now());
       document.addEventListener("keydown", e => {
-        if (e.key === "Escape" && railOpen() && !document.querySelector("dialog[open],.chat-panel:not(.hidden)")) { openId = null; setRail(false,true); tabBtn.focus(); }
+        if (!e.defaultPrevented && e.key === "Escape" && railOpen() && !document.querySelector("dialog[open],.chat-panel:not(.hidden)")) { openId = null; setRail(false,true); tabBtn.focus(); }
       });
       setRail(Boolean(state.rail) && !mobile());
       window.addEventListener("resize", () => S.setSafeRight(railOpen() && !mobile() ? rail.offsetWidth + 24 : 0));
@@ -414,7 +432,15 @@
       });  // 数据更新后点子随之更新
     },
     now() { if (pending) { LP.toast("有个点子正在路上"); return; } emitOne(true); },
-    setPace(p) { if (!PACES[p]) return; state.pace = p; save(); schedule(p === "quiet" ? 0 : Math.min(PACES[p].sec, 6)); },
+    setPace(p) {
+      if (!PACES[p]) return;
+      state.pace = p;
+      if (p==="quiet" && pending) {
+        cancelDelivery();
+        S.scene.carriers.length=0;
+      }
+      save(); schedule(p === "quiet" ? 0 : Math.min(PACES[p].sec, 6));
+    },
     setSound(on) { state.sound = !!on; save(); if (on) chime("good"); },
     exposeAsks, openAsk, reload: loadAsks,
     showTab(tab) { state.tab = tab; openId = null; save(); if (!railOpen()) setRail(true); renderList(); },
