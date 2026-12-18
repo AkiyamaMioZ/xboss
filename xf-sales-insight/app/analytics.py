@@ -11,7 +11,7 @@ import random
 import re
 import sqlite3
 from collections import defaultdict
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from datetime import datetime
 from functools import cached_property, lru_cache
 from pathlib import Path
@@ -44,13 +44,12 @@ def _period(p):
 
 
 def _fen(amount):
-    try:
+    # Thousands separators must delimit groups of three, never hide invalid decimals.
+    if isinstance(amount, str) and re.fullmatch(r'[+-]?(?:(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{1,2})?|\.[0-9]{1,2})', amount):
         cents = Decimal(amount.replace(',', '')) * 100
-        if cents.is_finite() and abs(cents) <= 10**16 and cents == cents.to_integral():
+        if abs(cents) <= 10**16:
             return int(cents)
-    except InvalidOperation:
-        pass
-    raise ValueError('金额须为有效人民币金额，最多两位小数')
+    raise ValueError('金额须为有效人民币金额，最多两位小数，逗号仅用于千分位')
 
 
 def _read_csv(path):
@@ -142,7 +141,7 @@ class _Snapshot:
             raise ValueError('销售数据为空')
         self.latest = self.periods[-1]
         self.source = 'csv' if path else 'mock'
-        self.updated = (datetime.fromtimestamp(revision / 1e9).strftime('%Y-%m-%d %H:%M')
+        self.updated = (datetime.fromtimestamp(revision[0] / 1e9).strftime('%Y-%m-%d %H:%M')
                         if path else '2026-11-30')
         self.revision = hashlib.sha256(f'{path}:{revision}:demo1'.encode()).hexdigest()[:16]
 
@@ -192,6 +191,22 @@ class _Snapshot:
                           f'ORDER BY {order},contract_no {limit}')
 
     @cached_property
+    def customer_labels(self):
+        """When names are not one-to-one, use stable codes throughout the comparison."""
+        names, codes = defaultdict(set), defaultdict(set)
+        for r in self.query('DISTINCT customer_code,customer_name', {}):
+            names[r['customer_code']].add(r['customer_name'])
+            codes[r['customer_name']].add(r['customer_code'])
+        if all(len(v) == 1 for v in names.values()) and all(len(v) == 1 for v in codes.values()):
+            return {}
+        labels = {}
+        for code, aliases in names.items():
+            # A renamed customer keeps the same identity across accounting periods.
+            name = next(iter(aliases)) if len(aliases) == 1 else '客户'
+            labels[code] = f'{name}（{code}）' if len(aliases) > 1 or len(codes[name]) > 1 else name
+        return labels
+
+    @cached_property
     def meta(self):
         options = {k: [r[k] for r in self.agg([k], {})] for k in LABELS if k in DIMS and k != 'contract_no'}
         hierarchy = {}
@@ -204,17 +219,27 @@ class _Snapshot:
         fields = [dict(key=k, label=v, role='metric' if k == 'amount_cny' else 'id' if k == 'contract_no' else 'dim')
                   for k, v in LABELS.items()]
         return dict(periods=self.periods, fields=fields, options=options, hierarchy=hierarchy,
+                    customer_labels=self.customer_labels,
                     updated_at=self.updated, source=self.source, revision=self.revision)
+
+
+def _signature(path):
+    # Atomic replacement and some copy tools can preserve size and modification time.
+    st = Path(path).stat()
+    return st.st_mtime_ns, st.st_ctime_ns, st.st_dev, st.st_ino, st.st_size
 
 
 @lru_cache(maxsize=1)
 def _load(path, revision):
-    return _Snapshot(path, revision)
+    db = _Snapshot(path, revision)
+    if path and _signature(path) != revision:
+        raise ValueError('读取期间销售数据已更新，请重新打开分析')
+    return db
 
 
 def _data():
     path = os.environ.get('XBOSS_SALES_CSV')
-    return _load(path, Path(path).stat().st_mtime_ns if path else 0)
+    return _load(path, _signature(path) if path else 0)
 
 
 def _export(rows):
@@ -326,18 +351,20 @@ def _detail(filters):
     return 'detail.html?' + urlencode(filters, doseq=True)
 
 
-def summary():
-    db = _data()
+def summary(db=None):
+    db = db or _data()
     p = db.latest
     start = p[:4] + '01'
-    ytd = db.totals({'period_from': start, 'period_to': p})['amount']
+    missing = [_shift(start, i) for i in range(int(p[4:])) if _shift(start, i) not in db.periods]
+    ytd = None if missing else db.totals({'period_from': start, 'period_to': p})['amount']
     prior = db.totals({'period_from': _shift(start, -12), 'period_to': _shift(p, -12)})['amount']
     full = db.totals({'period_from': _shift(start, -12), 'period_to': _shift(start, -1)})['amount']
     monthly = [[r['period'], r['amount']] for r in db.agg(['period'], {})][-24:]
     same_period = _complete(db, dict(period_from=_shift(start, -12), period_to=_shift(p, -12)))
     full_year = _complete(db, dict(period_from=_shift(start, -12), period_to=_shift(start, -1)))
-    return dict(latest_period=p, latest_label=_month(p), ytd=ytd, ytd_yoy=_rate(ytd, prior) if same_period else None,
-                ytd_vs_last_full=ytd / full if full and full_year else None, monthly=monthly, source=db.source,
+    return dict(latest_period=p, latest_label=_month(p), ytd=ytd, ytd_complete=not missing, ytd_missing=missing,
+                ytd_yoy=_rate(ytd, prior) if not missing and same_period else None,
+                ytd_vs_last_full=ytd / full if not missing and full and full_year else None, monthly=monthly, source=db.source,
                 revision=db.revision, month=monthly[-1][1],
                 month_mom=_rate(monthly[-1][1], dict(monthly).get(_shift(p, -1))))
 
@@ -345,8 +372,10 @@ def summary():
 def _normalize(db, subject):
     if not isinstance(subject, dict) or not isinstance(subject.get('filters', {}), dict):
         raise ValueError('需要有效的分析对象和筛选条件')
+    if subject.get('revision') and subject['revision'] != db.revision:
+        raise ValueError('数据已更新，请重新打开分析以核对最新金额。')
     if subject.get('type') == 'idea' and 'filters' not in subject:
-        candidate = next((q for q in candidates() if q['id'] == subject.get('id')), None)
+        candidate = next((q for q in candidates(db) if q['id'] == subject.get('id')), None)
         if not candidate:
             raise ValueError('这条洞察已过期，请刷新首页')
         subject = {**candidate['subject'], 'from': '今日点子'}
@@ -403,23 +432,34 @@ def _comparison(db, filters, group, compare):
     before = _previous(filters, compare)
     if not _complete(db, filters):
         raise ValueError('所选范围缺少会计期，请调整起止时间')
-    present = {r[group]: r for r in db.agg([group], filters, cents=True)}
+    labels = db.customer_labels if group == 'customer_name' else {}
+    key = 'customer_code' if labels else group
+    present = {r[key]: r for r in db.agg([key], filters, cents=True)}
     available = _complete(db, before)
-    previous = {r[group]: r for r in db.agg([group], before, cents=True)} if available else {}
+    previous = {r[key]: r for r in db.agg([key], before, cents=True)} if available else {}
     cur = sum(r['amount'] for r in present.values())
     prev = sum(r['amount'] for r in previous.values()) if available else None
     parts = []
-    for name in sorted(present.keys() | previous.keys()):
-        a = present.get(name, {}).get('amount', 0)
-        b = previous.get(name, {}).get('amount', 0) if available else None
+    for identity in sorted(present.keys() | previous.keys()):
+        name = labels.get(identity, identity)
+        a = present.get(identity, {}).get('amount', 0)
+        b = previous.get(identity, {}).get('amount', 0) if available else None
         delta = (a - b) / 100 if available else None
         share, old = a / cur if cur else None, b / prev if prev else None
         change = share - old if share is not None and old is not None else None
         parts.append(dict(name=name, cur=a / 100, ly=b / 100 if available else None, delta=delta, share=share, prev_share=old,
-                          share_change=change, cnt=present.get(name, {}).get('cnt', 0),
-                          prev_cnt=previous.get(name, {}).get('cnt', 0) if available else None))
+                          share_change=change, cnt=present.get(identity, {}).get('cnt', 0),
+                          prev_cnt=previous.get(identity, {}).get('cnt', 0) if available else None))
+        if labels:
+            parts[-1]['customer_code'] = identity
     parts.sort(key=lambda r: -abs(r['delta'] if available else r['cur']))
     return cur / 100, prev / 100 if available else None, parts
+
+
+def _row_filter(group, row):
+    if 'customer_code' in row:
+        return {'customer_code': row['customer_code']}
+    return {group: row['name']}
 
 
 def _next(group, filt):
@@ -490,8 +530,9 @@ def drill(subject):
     delta = round(cur - prev, 2) if prev is not None else None
     for part in parts:
         name = part['name']
-        filters = dict(filt, **{group: name})
-        part['detail_url'] = _detail(filters if part['cnt'] else dict(previous, **{group: name}))
+        selected = _row_filter(group, part)
+        filters = dict(filt, **selected)
+        part['detail_url'] = _detail(filters if part['cnt'] else dict(previous, **selected))
         nxt = _next(group, filters)
         part['subject'] = dict(subject, filters=filters, group=nxt, dim=nxt, value=name,
                                title=f'{name}的{GROUPS[nxt]}表现如何？') if nxt else None
@@ -628,13 +669,13 @@ def answers(d):
             dict(angle='risk', angle_label='风险提示', title=rtitle, text=risk)]
 
 
-def candidates():
+def candidates(db=None):
     """Compute candidate questions from the most recent posted month.
 
     IDs stay stable across calendar days. Only the dataset and the selected
     scope determine the actual signal. The ranking layer personalizes order.
     """
-    db = _data()
+    db = db or _data()
     p = db.latest
     out = []
 
@@ -656,7 +697,9 @@ def candidates():
             label = '收入占比' + sign + '变化'
             anomaly = min(1., abs(change) * 10)
         elif kind == 'amount':
-            hit = max(rows, key=lambda r: r['cur'])
+            hit = max((r for r in rows if r['cnt']), key=lambda r: r['cur'], default=None)
+            if not hit:
+                return
             num = _money(hit['cur'])
             label, anomaly = '本期报告金额', .4
         else:
@@ -683,7 +726,8 @@ def candidates():
                         type={'fall': 'risk', 'rise': 'good'}.get(kind, 'chance'), kpi='报告金额',
                         text=prompt, why=title, evidence=evidence, anomaly=anomaly, period=p, ask=prompt,
                         num=num, note=_month(p), detail=title + '。可对照合同明细核实构成。',
-                        link=dict(page='detail.html', label='合同明细', params={**filt, group: value})))
+                        link=dict(page='detail.html', label='合同明细', params={**(filt if hit['cnt'] else _previous(filt, compare)),
+                                                                     **_row_filter(group, hit)})))
 
     add('product_name', 'mom', 'fall', .94, '哪个产品拖累了本月收入？')
     add('customer_name', 'yoy', 'rise', .90, '哪些客户贡献了最多同比增量？')

@@ -24,11 +24,13 @@ def _prepare(key, items):
 
 
 def warmup():
-    sm = analytics.summary()
-    key = (datetime.now(_TZ).date().isoformat(), sm['revision'])
+    # The two public feeds must describe a single CSV snapshot, even during an import.
     with _lock:
+        db = analytics._data()
+        sm = analytics.summary(db)
+        key = (datetime.now(_TZ).date().isoformat(), sm['revision'])
         if _daily.get('key') != key:
-            items = analytics.candidates()
+            items = analytics.candidates(db)
             _daily.update(key=key, questions=items, ready=False, generated=0)
             threading.Thread(target=_prepare, args=(key, [dict(c) for c in items]), daemon=True).start()
         return sm, dict(_daily)
@@ -38,19 +40,14 @@ def home(uid, path):
     sm, day = warmup()
     ranked = learning.rank(uid, day['questions'])
     if path == 'questions':
-        return {'questions': ranked, 'day': day['key'][0], 'ready': day['ready'],
+        return {'questions': ranked, 'day': day['key'][0], 'ready': day['ready'], 'revision': sm['revision'],
                 'model_count': day['generated'], 'personalized': any('近期' in c['why'] for c in ranked)}
     ideas = [dict(c, score=c['rank_score'], evidence=list(c['evidence'].items())) for c in ranked]
     return {'summary': sm, 'ideas': ideas, 'generated_at': day['key'][0]}
 
 
 def drill(body):
-    subject = body.get('subject')
-    d = analytics.drill(subject)
-    if subject.get('revision') and subject['revision'] != d['revision']:
-        raise ValueError('数据已更新，请重新打开分析以核对最新金额。')
-    d['subject']['revision'] = d['revision']
-    return d
+    return analytics.drill(body.get('subject'))
 
 
 def explain(uid, body):
@@ -146,7 +143,7 @@ def _amounts(text, filters):
         if (op and suffix) or text[m.end():].startswith(('月', '年', '个', '笔', '%', '％', 'e', 'E')):
             raise ValueError('请列出明确的单笔合同金额条件')
         amount = Decimal(value) * {'亿': 10**8, '万': 10**4, None: 1}[scale]
-        cents = analytics._fen(str(amount))
+        cents = analytics._fen(format(amount.normalize(), 'f'))
         op = op or suffix
         if op in ('超过', '高于', '大于', '>'):
             cents += 1
@@ -265,6 +262,10 @@ def _entities(text, meta, filters):
             for child in _CHILDREN.get(key, ()):
                 filters.pop(child, None)
     for key, value in explicit.items():
+        if key == 'customer_name' and meta.get('customer_labels'):
+            codes = analytics.sales('agg', {'customer_name': [value], 'dims': ['customer_code']})['rows']
+            if len(codes) != 1 or meta['customer_labels'].get(codes[0]['customer_code']) != value:
+                raise ValueError('客户名称与编码不是一一对应，请使用客户编码查询')
         if filters.get(key) != value:
             for child in _CHILDREN.get(key, ()):
                 filters.pop(child, None)
@@ -274,6 +275,8 @@ def _entities(text, meta, filters):
 
 def _subject(text, parent):
     meta = analytics.sales('meta', {})
+    if parent.get('revision') and parent['revision'] != meta['revision']:
+        raise ValueError('数据已更新，请重新打开分析后再追问。')
     period = meta['periods'][-1]
     filters = dict(parent.get('filters', {}))
     filters.setdefault('period_from', period)
@@ -290,7 +293,8 @@ def _subject(text, parent):
         if not filters['period_from'] <= contract['period'] <= filters['period_to']:
             raise ValueError('该合同不在所选会计期内，请核对合同号或月份')
     compare = parent.get('compare', 'mom')
-    if dated and filters['period_from'] != filters['period_to']:
+    annual = '累计' in compact or (not _MONTH.search(compact) and re.search(r'半年|今年|去年|全年|\d{4}年', compact))
+    if dated and (filters['period_from'] != filters['period_to'] or annual):
         compare = 'yoy'
     if '同比' in compact or '去年同期' in compact:
         compare = 'yoy'
@@ -309,10 +313,12 @@ def _subject(text, parent):
     if '占比' in text and contract and group in ('', 'contract_no'):
         group, target = 'contract_no', filters.pop('contract_no')
     elif '占比' in text and code and group in ('', 'customer_name'):
-        names = analytics.sales('agg', {'customer_code': [code], 'dims': ['customer_name']})['rows']
-        if len(names) != 1:
-            raise ValueError('该客户编码有多个名称，请先核对客户档案')
-        group, target = 'customer_name', names[0]['customer_name']
+        group, target = 'customer_name', meta.get('customer_labels', {}).get(code)
+        if not target:
+            names = analytics.sales('agg', {'customer_code': [code], 'dims': ['customer_name']})['rows']
+            if len(names) != 1:
+                raise ValueError('该客户编码有多个名称，请先核对客户档案')
+            target = names[0]['customer_name']
         filters.pop('customer_code')
     elif '占比' in text and named and (not group or group in named):
         # A named numerator is a point of interest inside the peer group, not a filter on the denominator.
@@ -330,7 +336,7 @@ def _subject(text, parent):
         elif code:
             group = 'customer_name'
     focus = 'share' if '占比' in text else ('fall' if re.search('减少|风险|下降|回落|下滑|拖累', text) else 'rise')
-    subject = dict(type='sales', id=parent.get('id', 'ask.' + group), title=text, group=group, dim=group,
+    subject = dict(type='sales', id=parent.get('id', 'ask.' + group), revision=meta['revision'], title=text, group=group, dim=group,
                    filters=filters, compare=compare, rule=f'{group}.{compare}.{focus}')
     if target:
         subject['share_target'] = target
