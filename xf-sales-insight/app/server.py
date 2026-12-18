@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import analytics, flow, learning
+from . import __version__, analytics, flow, learning
 
 STATIC = Path(__file__).resolve().parents[1] / 'static'
 
@@ -18,7 +18,7 @@ def api(method, path, query, body):
     uid = (query.get('uid') or ['anon'])[0] if method == 'GET' else body.get('uid', 'anon')
     if method == 'GET':
         if path == 'meta':
-            return dict(analytics.sales(path, query), local_sales_only=True)
+            return dict(analytics.sales(path, query), local_sales_only=True, version=__version__)
         if path in analytics.PATHS:
             return analytics.sales(path, query)
         if path in ('questions', 'ideas'):
@@ -32,7 +32,7 @@ def api(method, path, query, body):
         if path == 'chat/catalog':
             return {'voice': {'server_stt': False}}
         if path == 'health':
-            return {'ok': True, 'module': 'sales', 'source': analytics.sales('meta', {})['source']}
+            return {'ok': True, 'version': __version__, 'module': 'sales', 'source': analytics.sales('meta', {})['source']}
     else:
         if path in ('events', 'ideas/feedback'):
             return learning.events(body)
