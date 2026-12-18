@@ -1,0 +1,26 @@
+# Builds and local QA artifacts
+/outputs/
+**/__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+node_modules/
+.DS_Store
+*.log
+
+# Dataset imports, user feedback, local credentials
+*.db
+*.db-*
+*.sqlite*
+*.csv
+*.xlsx
+*.xls
+*.pem
+*.key
+.env*
+!.env.example
+config.local.json
+xf-sales-insight/data/*
+!xf-sales-insight/data/samples/
+xf-sales-insight/data/samples/*
+!xf-sales-insight/data/samples/伙伴作战地图-演示.xlsx

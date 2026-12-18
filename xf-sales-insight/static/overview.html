@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>经营总览 · xBoss</title>
+  <script>try{var t=new URLSearchParams(location.search).get("theme")||localStorage.getItem("xf-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+  <link rel="icon" href="img/favicon.svg">
+  <link rel="stylesheet" href="css/app.css">
+  <script src="vendor/echarts.min.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/modules.js"></script>
+  <script src="js/agent.js"></script>
+  <script src="js/chat.js"></script>
+</head>
+<body class="screen-mode">
+  <main class="screen">
+    <div class="screen-head">
+      <div class="title-block">
+        <span class="eyebrow">Business Overview</span>
+        <h1>经营总览</h1>
+        <div class="sub" id="scope-text">加载中…</div>
+      </div>
+      <div class="toolbar">
+        <div id="period-ctl" style="display:contents"></div>
+        <div id="f-bu"></div>
+        <div id="f-office"></div>
+        <span class="spacer"></span>
+        <a class="btn ghost" id="to-detail" href="detail.html"><span class="lbl">查看</span>明细 →</a>
+        <button class="btn dark" id="fullscreen" type="button" title="全屏展示（F11 亦可）">⛶<span class="lbl"> 全屏</span></button>
+      </div>
+    </div>
+
+    <section class="kpis" id="kpis" data-module-id="kpi_overview"></section>
+    <section class="board" id="board"></section>
+  </main>
+  <script src="js/home.js"></script>
+</body>
+</html>

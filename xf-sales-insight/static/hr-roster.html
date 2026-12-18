@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>人员盘点表 · xBoss 人力资源</title>
+  <script>try{var t=new URLSearchParams(location.search).get("theme")||localStorage.getItem("xf-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+  <link rel="icon" href="img/favicon.svg">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/hr.css">
+  <script src="vendor/echarts.min.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/agent.js"></script>
+  <script src="js/chat.js"></script>
+  <script src="js/hr-common.js"></script>
+  <script src="js/hr-ui.js"></script>
+  <script src="js/hr-talent.js"></script>
+</head>
+<body class="screen-mode hr-refresh">
+  <main class="screen">
+    <div class="screen-head">
+      <div class="title-block">
+        <span class="eyebrow">Talent Roster</span>
+        <h1>人员盘点表</h1>
+        <div class="sub" id="scope-text">加载中…</div>
+      </div>
+      <div class="toolbar">
+        <div id="filters" style="display:contents"></div>
+        <select class="select" id="box-sel" title="按九宫格筛选"></select>
+        <input class="input" id="q" type="search" placeholder="姓名 / 工号 / 最小部门" style="width:180px">
+        <span class="spacer"></span>
+        <a class="btn ghost" id="to-review" href="hr-review.html">← 人才盘点</a>
+      </div>
+    </div>
+    <section class="card roster-card fill" data-module-id="hr_roster_table">
+      <div class="card-head"><h3>人员盘点表</h3>
+        <div class="tools"><span class="hint" id="tbl-count"></span><button class="btn" id="export" type="button">导出 CSV</button></div>
+      </div>
+      <div class="table-wrap"><table class="data dense" id="tbl"></table></div>
+    </section>
+  </main>
+  <script src="js/hr-roster.js"></script>
+</body>
+</html>

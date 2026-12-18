@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>合同详情 · xFusion 经营分析</title>
+  <script>try{var t=new URLSearchParams(location.search).get("theme")||localStorage.getItem("xf-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+  <link rel="icon" href="img/favicon.svg">
+  <link rel="stylesheet" href="css/app.css">
+  <script src="js/common.js"></script>
+  <script src="js/agent.js"></script>
+  <script src="js/chat.js"></script>
+</head>
+<body>
+  <main class="page">
+    <div class="page-head">
+      <div>
+        <div class="sub"><a href="javascript:history.back()">← 返回</a></div>
+        <h1 id="title">合同详情</h1>
+      </div>
+      <form id="jump" style="display:flex;gap:8px">
+        <input class="input" name="no" placeholder="输入合同号跳转" style="width:220px">
+        <button class="btn">查看</button>
+      </form>
+    </div>
+    <div id="body"><div class="card empty">加载中…</div></div>
+  </main>
+  <script src="js/contract.js"></script>
+</body>
+</html>

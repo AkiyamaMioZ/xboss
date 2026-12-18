@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>客户洞察 · xFusion 经营分析</title>
+  <script>try{var t=new URLSearchParams(location.search).get("theme")||localStorage.getItem("xf-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+  <link rel="icon" href="img/favicon.svg">
+  <link rel="stylesheet" href="css/app.css">
+  <script src="vendor/echarts.min.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/agent.js"></script>
+  <script src="js/chat.js"></script>
+</head>
+<body>
+  <main class="page">
+    <div class="page-head">
+      <div><h1>客户洞察</h1><div class="sub">左侧选择最终客户，右侧查看客户画像、趋势与合同</div></div>
+    </div>
+    <div class="split">
+      <aside class="card sticky-col" data-module-id="customer_list">
+        <div class="card-head"><h3>客户排行</h3><span class="hint" id="cust-count"></span></div>
+        <div style="display:flex;gap:8px;margin-bottom:10px">
+          <input class="input" id="cq" placeholder="搜索客户名称 / 编码" style="flex:1">
+          <select class="select" id="cind"><option value="">全部子行业</option></select>
+        </div>
+        <div class="table-wrap" style="max-height:calc(100vh - 240px)">
+          <table class="data" id="clist">
+            <thead><tr><th>#</th><th data-sort="customer_name">客户</th><th data-sort="amount" class="r">报告金额</th><th data-sort="cnt" class="r">合同</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </aside>
+
+      <section id="profile">
+        <div class="card"><div class="empty">加载中…</div></div>
+      </section>
+    </div>
+  </main>
+  <script src="js/customer.js"></script>
+</body>
+</html>

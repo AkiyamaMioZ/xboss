@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>人力资源效果预览</title>
+<style>
+  :root { --bg: #0d0d0f; --surface: #151517; --text: #ededef; --text-2: #a3a5ac; --brand: #ff2b2b; --border: #26262a; }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) { --bg: #f2f2f3; --surface: #ffffff; --text: #121214; --text-2: #55575e; --brand: #f70000; --border: #e3e3e6; }
+  }
+  :root[data-theme="light"] { --bg: #f2f2f3; --surface: #ffffff; --text: #121214; --text-2: #55575e; --brand: #f70000; --border: #e3e3e6; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  header { border-top: 3px solid var(--brand); padding: 20px 16px 8px; max-width: 1200px; margin: 0 auto; }
+  h1 { margin: 0; font-size: 18px; display: flex; gap: 10px; align-items: center; }
+  h1::before { content: ""; width: 4px; height: 16px; background: var(--brand); }
+  header p { margin: 6px 0 0; color: var(--text-2); font-size: 13px; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; max-width: 1200px; margin: 12px auto 0; padding: 0 16px; }
+  .tabs button { border: 1px solid var(--border); background: var(--surface); color: var(--text-2); padding: 6px 12px; border-radius: 4px; cursor: pointer; font: inherit; font-size: 13px; }
+  .tabs button.on { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 600; }
+  figure { max-width: 1200px; margin: 12px auto 24px; padding: 0 16px; }
+  figure img { width: 100%; height: auto; display: block; border: 1px solid var(--border); border-radius: 6px; }
+  figcaption { color: var(--text-2); font-size: 13px; margin-top: 8px; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>xBoss 人力资源 · 人才结构 / 人才盘点</h1>
+    <p>本地服务的实际渲染截图（演示数据：304 人，均为虚构）。点击切换查看。</p>
+  </header>
+  <div class="tabs" role="tablist"></div>
+  <figure>
+    <img data-i="0" src="hr-structure-dark.png" alt="人才结构深色截图">
+    <img data-i="1" src="hr-structure-light.png" alt="人才结构浅色截图" hidden>
+    <img data-i="2" src="hr-module.png" alt="部门画像专题页截图" hidden>
+    <img data-i="3" src="hr-review-demo.png" alt="人才盘点九宫格示意截图" hidden>
+    <img data-i="4" src="hr-review-now.png" alt="人才盘点当前状态截图" hidden>
+    <figcaption id="cap"></figcaption>
+  </figure>
+<script>
+  const shots = [
+    ["hr-structure-dark.png", "人才结构 · 深色", "一屏放下：5 个 KPI + 11 张卡片，覆盖部门、岗位、年龄、司龄、职级、学历。点卡片进入二级专题页；点图形下钻到人才盘点名单。"],
+    ["hr-structure-light.png", "人才结构 · 浅色", "同一页面的浅色主题。右上角「经营分析 | 人力资源」可在 xBoss 子系统之间切换。"],
+    ["hr-module.png", "二级专题页 · 部门画像", "点任一 KPI 进入：四个部门的平均年龄、司龄、职级、硕士及以上占比对比，右侧为关键数字，下方可排序明细表并可导出 CSV。"],
+    ["hr-review-demo.png", "人才盘点 · 九宫格（示意）", "九宫格最终效果。注意：截图中的潜力分来自一个临时示意公式，仅用于验证页面渲染，已从代码中移除；正式算法待补充。"],
+    ["hr-review-now.png", "人才盘点 · 当前状态", "代码当前状态：潜力算法未实现时，九宫格给出提示，KPI、绩效分和人员盘点表照常可用。补上 potentialScore() 后即变为上一张的样子。"],
+  ];
+  const tabs = document.querySelector(".tabs"), imgs = document.querySelectorAll("figure img"), cap = document.getElementById("cap");
+  shots.forEach(([, name], i) => { const b = document.createElement("button"); b.textContent = name; b.onclick = () => show(i); tabs.appendChild(b); });
+  function show(i) {
+    cap.textContent = shots[i][2];
+    imgs.forEach(im => { im.hidden = +im.dataset.i !== i; });
+    [...tabs.children].forEach((b, j) => b.classList.toggle("on", j === i));
+  }
+  show(0);
+</script>
+</body>
+</html>

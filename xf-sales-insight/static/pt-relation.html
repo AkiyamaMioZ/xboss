@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN" class="pt-room">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>关系与动作 · xBoss 伙伴看板</title>
+  <!-- 主题：记住的选择 > 系统偏好；伙伴页面在 <html> 上写明 data-theme，pt.css 的深浅两套令牌按它切换 -->
+  <script>(function(){var d=document.documentElement,t;try{t=new URLSearchParams(location.search).get("theme")||localStorage.getItem("xf-theme")}catch(e){}if(t!=="light"&&t!=="dark")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";d.setAttribute("data-theme",t);d.classList.add("pt-room")})()</script>
+  <link rel="icon" href="img/favicon.svg">
+  <link rel="preload" href="vendor/fonts/BarlowCondensed-SemiBold.woff" as="font" type="font/woff" crossorigin>
+  <link rel="preload" href="vendor/fonts/WR-Display.woff" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/hr.css">
+  <link rel="stylesheet" href="css/pt.css">
+  <script src="vendor/echarts.min.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/agent.js"></script>
+  <script src="js/chat.js"></script>
+  <script src="js/hr-common.js"></script>
+  <script src="js/hr-ui.js"></script>
+  <script src="js/pt-common.js"></script>
+</head>
+<body class="screen-mode pt">
+  <main class="screen">
+    <header class="wr-head">
+      <div class="wr-id">
+        <div class="wr-eyebrow"><i aria-hidden="true"></i>PARTNER OPS<span>/</span>02 RELATIONS</div>
+        <h1 class="wr-title">关系与动作</h1>
+      </div>
+      <div class="wr-meta"><div><span class="k">DIMENSION</span><span class="v">① 组织型关系 · ② 关键拓展动作</span></div><div class="wide"><span class="k">VIEW</span><span class="v" id="scope-text">对等三层 + 七项动作的节奏</span></div><div><span class="k">DATA AS OF</span><span class="v" id="period">—</span></div></div>
+      <div class="wr-tools">
+        <div class="seg" id="pool" role="radiogroup" aria-label="伙伴范围">
+          <button type="button" data-v="focus" role="radio">作战地图全部</button><button type="button" data-v="战核" role="radio">战核</button></div>
+        <div id="f-owner"></div>
+        <input class="input" id="q" type="search" placeholder="搜伙伴" aria-label="搜索伙伴" style="width:160px;height:30px">
+        <button class="btn primary" id="quick" type="button">快捷录入</button>
+      </div>
+    </header>
+    <section class="ptmain two fill">
+      <article class="card grow" data-module-id="pt_relation_table">
+        <div class="card-head"><h3>每家伙伴的对等关系与七项动作</h3><span class="hint" id="t-hint"></span></div>
+        <div class="grow-body table-wrap"><table class="data dense" id="tbl"></table></div>
+      </article>
+      <div class="ptstack">
+        <article class="card grow" data-module-id="pt_owner_board">
+          <div class="card-head"><h3>伙伴经理</h3><span class="hint">点名字看人力画像（客户经营已计入伙伴动作）</span></div>
+          <div class="grow-body table-wrap"><table class="data dense" id="owners"></table></div>
+        </article>
+        <article class="card grow" data-module-id="pt_action_trend">
+          <div class="card-head"><h3>每月关键动作</h3><span class="hint" id="rules"></span></div>
+          <div class="chart grow-body" id="trend" style="min-height:180px"></div>
+        </article>
+      </div>
+    </section>
+  </main>
+  <script src="js/pt-relation.js"></script>
+</body>
+</html>

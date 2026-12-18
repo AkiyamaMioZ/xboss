@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>数据维护 · xBoss 人力资源</title>
+  <script>try{var t=new URLSearchParams(location.search).get("theme")||localStorage.getItem("xf-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+  <link rel="icon" href="img/favicon.svg">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/hr.css">
+  <script src="vendor/echarts.min.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/agent.js"></script>
+  <script src="js/chat.js"></script>
+  <script src="js/hr-common.js"></script>
+  <script src="js/hr-ui.js"></script>
+</head>
+<body class="screen-mode hr2">
+  <main class="screen">
+    <div class="screen-head">
+      <div class="title-block">
+        <span class="eyebrow">Data Maintenance</span>
+        <h1>数据维护</h1>
+        <div class="sub">直接改，或粘贴 Excel、爬取数据：先预览再写入，每次修改都可撤销</div>
+      </div>
+      <div class="toolbar">
+        <div class="tabs2" role="tablist" id="tabs">
+          <button type="button" role="tab" data-tab="line">BP 线目标</button>
+          <button type="button" role="tab" data-tab="expect">岗位预期</button>
+          <button type="button" role="tab" data-tab="output">岗位产出</button>
+          <button type="button" role="tab" data-tab="person">个人目标与产出</button>
+          <button type="button" role="tab" data-tab="history">修订记录</button>
+        </div>
+        <span class="spacer"></span>
+        <span id="legend"></span>
+      </div>
+    </div>
+    <section class="data-main fill">
+      <div class="card grow" id="left" data-module-id="hr_data_grid">
+        <div class="card-head"><h3 id="grid-title">表格</h3>
+          <div class="tools"><input class="input hidden" id="grid-q" type="search" placeholder="筛选" style="height:28px;width:180px" aria-label="筛选表格">
+            <span class="hint" id="grid-hint"></span><button class="btn ghost hidden" id="discard" type="button">放弃修改</button>
+            <button class="btn primary hidden" id="save" type="button">保存</button></div></div>
+        <div class="table-wrap"><table class="data grid-ed" id="grid"></table></div>
+      </div>
+      <div class="card grow imp" id="right" data-module-id="hr_data_import">
+        <div class="card-head"><h3>批量导入</h3><span class="hint">Excel 粘贴 · CSV · 爬取数据</span></div>
+        <div class="grow-body" style="overflow:auto">
+          <div class="steps" id="steps"><b>① 选范围和来源</b><i>›</i><span>② 粘贴或上传</span><i>›</i><span>③ 预览差异</span><i>›</i><span>④ 确认写入</span></div>
+          <div class="row">
+            <select class="select" id="imp-scope" aria-label="导入范围">
+              <option value="line">BP 线目标</option><option value="expect">岗位预期</option><option value="output">岗位产出</option><option value="person">个人目标与产出</option></select>
+            <div class="seg" role="radiogroup" aria-label="数据来源" id="imp-src">
+              <button type="button" role="radio" data-src="import" aria-checked="true" class="on">表格导入</button>
+              <button type="button" role="radio" data-src="crawl" aria-checked="false">爬取数据</button></div>
+            <button class="btn ghost" id="tpl" type="button">下载模板（含当前值）</button>
+          </div>
+          <textarea id="imp-text" spellcheck="false" aria-label="粘贴的数据" placeholder="从 Excel 复制整块（含表头）粘贴到这里，或选择 CSV 文件"></textarea>
+          <div class="row"><label class="btn" for="imp-file" style="cursor:pointer">选择 CSV 文件</label><input type="file" id="imp-file" accept=".csv,.txt" class="sr-only"><span class="muted" id="imp-fname" style="font-size:12px"></span>
+            <span class="spacer" style="flex:1"></span><button class="btn" id="preview" type="button">预览差异</button></div>
+          <div id="imp-result" aria-live="polite"></div>
+          <details style="margin-top:12px"><summary class="muted" style="font-size:12px;cursor:pointer">爬虫或其他系统怎么接入</summary>
+            <p class="muted" style="font-size:12px;line-height:1.6">直接 POST 到 <code>/api/hr/import</code>，来源写 <code>crawl</code>；先带 <code>"dry_run": true</code> 看差异，再去掉它写入：</p>
+            <pre style="font-size:11.5px;background:var(--surface-2);padding:8px;border-radius:8px;overflow:auto">{"scope": "person", "source": "crawl", "dry_run": true,
+ "rows": [{"key": "00051234", "field": "output_ytd", "value": 1234.5}]}</pre></details>
+          <details style="margin-top:8px"><summary class="muted" style="font-size:12px;cursor:pointer">考勤、报销、拜访等原始数据的模板</summary>
+            <p class="muted" style="font-size:12px;line-height:1.6">这些按月的原始数据走离线导入：下载模板 → 补数据 → 放进同一个 xlsx 的对应 sheet → 运行 <code>scripts/import_hr_xlsx.py</code>。缺哪张，画像里对应的维度就显示“数据不足”。</p>
+            <div class="chips2" id="sheets"></div></details>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script src="js/hr-data.js"></script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN" class="pt-room">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>投入与经营 · xBoss 伙伴看板</title>
+  <!-- 主题：记住的选择 > 系统偏好；伙伴页面在 <html> 上写明 data-theme，pt.css 的深浅两套令牌按它切换 -->
+  <script>(function(){var d=document.documentElement,t;try{t=new URLSearchParams(location.search).get("theme")||localStorage.getItem("xf-theme")}catch(e){}if(t!=="light"&&t!=="dark")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";d.setAttribute("data-theme",t);d.classList.add("pt-room")})()</script>
+  <link rel="icon" href="img/favicon.svg">
+  <link rel="preload" href="vendor/fonts/BarlowCondensed-SemiBold.woff" as="font" type="font/woff" crossorigin>
+  <link rel="preload" href="vendor/fonts/WR-Display.woff" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/hr.css">
+  <link rel="stylesheet" href="css/pt.css">
+  <script src="vendor/echarts.min.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/agent.js"></script>
+  <script src="js/chat.js"></script>
+  <script src="js/hr-common.js"></script>
+  <script src="js/hr-ui.js"></script>
+  <script src="js/pt-common.js"></script>
+</head>
+<body class="screen-mode pt">
+  <main class="screen">
+    <header class="wr-head">
+      <div class="wr-id">
+        <div class="wr-eyebrow"><i aria-hidden="true"></i>PARTNER OPS<span>/</span>04 INVEST · REVENUE</div>
+        <h1 class="wr-title">投入与经营</h1>
+      </div>
+      <div class="wr-meta"><div><span class="k">DIMENSION</span><span class="v">④ 资源投入排名 · ⑤ 经营数据</span></div><div class="wide"><span class="k">VIEW</span><span class="v" id="sub">人财物投入排名 · 认证级别经营数据</span></div><div><span class="k">DATA AS OF</span><span class="v" id="period">—</span></div></div>
+      <div class="wr-tools">
+        <div class="tabs2" id="tabs" role="tablist" aria-label="视图">
+          <button type="button" role="tab" data-v="resources">资源投入排名</button><button type="button" role="tab" data-v="business">经营数据</button></div>
+        <div id="f-tier"></div>
+        <input class="input" id="q" type="search" placeholder="搜伙伴" aria-label="搜索伙伴" style="width:150px;height:30px">
+        <a class="btn ghost" id="to-sales" href="overview.html">经营分析 →</a>
+      </div>
+    </header>
+    <section class="k2row" id="kpis" aria-label="核心指标"></section>
+    <section class="ptmain two fill" id="pt-body"></section>
+  </main>
+  <script src="js/pt-business.js"></script>
+</body>
+</html>

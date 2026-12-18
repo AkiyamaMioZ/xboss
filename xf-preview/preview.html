@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>大屏效果预览</title>
+<style>
+  :root { --bg: #0d0d0f; --surface: #151517; --text: #ededef; --text-2: #a3a5ac; --brand: #ff2b2b; --border: #26262a; }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) { --bg: #f2f2f3; --surface: #ffffff; --text: #121214; --text-2: #55575e; --brand: #f70000; --border: #e3e3e6; }
+  }
+  :root[data-theme="light"] { --bg: #f2f2f3; --surface: #ffffff; --text: #121214; --text-2: #55575e; --brand: #f70000; --border: #e3e3e6; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; }
+  header { border-top: 3px solid var(--brand); padding: 20px 16px 8px; max-width: 1200px; margin: 0 auto; }
+  h1 { margin: 0; font-size: 18px; display: flex; gap: 10px; align-items: center; }
+  h1::before { content: ""; width: 4px; height: 16px; background: var(--brand); }
+  header p { margin: 6px 0 0; color: var(--text-2); font-size: 13px; }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; max-width: 1200px; margin: 12px auto 0; padding: 0 16px; }
+  .tabs button { border: 1px solid var(--border); background: var(--surface); color: var(--text-2); padding: 6px 12px; border-radius: 4px; cursor: pointer; font: inherit; font-size: 13px; }
+  .tabs button.on { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 600; }
+  figure { max-width: 1200px; margin: 12px auto 24px; padding: 0 16px; }
+  figure img { width: 100%; height: auto; display: block; border: 1px solid var(--border); border-radius: 6px; }
+  figcaption { color: var(--text-2); font-size: 13px; margin-top: 8px; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>xFusion 经营分析大屏 · 效果预览</h1>
+    <p>1920×1080 实际渲染截图（feat/bigscreen-ui 分支最新版本）。点击切换查看。</p>
+  </header>
+  <div class="tabs" role="tablist">
+    <button class="on" data-i="0" role="tab">首页 · 深色</button>
+    <button data-i="1" role="tab">首页 · 浅色</button>
+    <button data-i="2" role="tab">二级专题页</button>
+    <button data-i="3" role="tab">智能助手操作专题页</button>
+  </div>
+  <figure>
+    <img data-i="0" src="show-home-dark.png" alt="首页大屏深色模式截图">
+    <img data-i="1" src="show-home-light.png" alt="首页大屏浅色模式截图" hidden>
+    <img data-i="2" src="show-module.png" alt="二级专题页截图" hidden>
+    <img data-i="3" src="show-agent.png" alt="智能助手操作专题页截图" hidden>
+    <figcaption id="cap"></figcaption>
+  </figure>
+<script>
+  const shots = [
+    ["show-home-dark.png", "首页 · 深色", "一屏放下：5 个 KPI + 12 张卡片（3 行 × 12 栏），不滚动。点卡片标题、空白处或右上角 ↗ 进入二级专题页；点图形下钻到明细。"],
+    ["show-home-light.png", "首页 · 浅色", "黑色品牌顶栏在浅色模式下保持不变；红色只用于强调（顶条、选中态、KPI 竖线、标题标记）。"],
+    ["show-module.png", "二级专题页", "代表处排名专题：完整数据大图 + 右侧关键数字 + 可排序数据表 + 导出。← / → 切换专题，Esc 返回总览。"],
+    ["show-agent.png", "智能助手操作专题页", "顶栏「智能助手」（快捷键 /）打开右侧抽屉。依次说“展开代表处排名”“只看北京代表处”，每一步执行状态实时显示。"],
+  ];
+  const cap = document.getElementById("cap");
+  function show(i) {
+    document.querySelectorAll("figure img").forEach(im => { im.hidden = +im.dataset.i !== i; });
+    cap.textContent = shots[i][2];
+    document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", +b.dataset.i === i));
+  }
+  document.querySelector(".tabs").addEventListener("click", e => { if (e.target.dataset.i) show(+e.target.dataset.i); });
+  show(0);
+</script>
+</body>
+</html>

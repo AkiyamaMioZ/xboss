@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>人员画像 · xBoss 人力资源</title>
+  <script>try{var t=new URLSearchParams(location.search).get("theme")||localStorage.getItem("xf-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+  <link rel="icon" href="img/favicon.svg">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/hr.css">
+  <script src="vendor/echarts.min.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/agent.js"></script>
+  <script src="js/chat.js"></script>
+  <script src="js/hr-common.js"></script>
+  <script src="js/hr-ui.js"></script>
+</head>
+<body class="screen-mode hr2">
+  <main class="screen">
+    <div class="screen-head">
+      <div class="title-block">
+        <span class="eyebrow">People Profile</span>
+        <h1>人员画像</h1>
+        <div class="sub" id="scope-text">每个人的六维画像：业绩、客户、成长、投入、费用、价值观</div>
+      </div>
+      <div class="toolbar">
+        <div id="f-dept"></div>
+        <div id="f-position"></div>
+        <div id="f-role"></div>
+        <div class="chips2" id="tags" role="group" aria-label="标签筛选"></div>
+        <span class="spacer"></span>
+        <span class="hint muted" id="period"></span>
+        <button class="btn" id="export" type="button">导出名单</button>
+      </div>
+    </div>
+    <section class="people-main fill">
+      <aside class="card plist" data-module-id="hr_people_list">
+        <div class="pl-tools">
+          <input class="input" id="q" type="search" placeholder="搜姓名、工号、团队、岗位" aria-label="搜索人员">
+          <div class="row"><label class="muted" for="sort" style="font-size:12px">排序</label>
+            <select class="select" id="sort" style="height:28px;font-size:12px"><option value="composite">综合分</option></select></div>
+        </div>
+        <div class="pl-count"><span id="count"></span><span id="line-chip"></span></div>
+        <div class="pl-items" id="items" role="listbox" aria-label="人员名单"></div>
+      </aside>
+      <section class="card pane" id="pane" data-module-id="hr_people_profile" aria-live="polite"></section>
+    </section>
+  </main>
+  <script src="js/hr-people.js"></script>
+</body>
+</html>

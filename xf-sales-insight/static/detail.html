@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>明细查询 · xFusion 经营分析</title>
+  <script>try{var t=new URLSearchParams(location.search).get("theme")||localStorage.getItem("xf-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+  <link rel="icon" href="img/favicon.svg">
+  <link rel="stylesheet" href="css/app.css">
+  <script src="js/common.js"></script>
+  <script src="js/agent.js"></script>
+  <script src="js/chat.js"></script>
+</head>
+<body>
+  <main class="page">
+    <div class="page-head">
+      <div><h1>明细查询</h1><div class="sub">多条件组合筛选 · 点击合同号查看合同详情 · 点击客户进入客户洞察</div></div>
+    </div>
+
+    <section class="card" data-module-id="detail_filters">
+      <div class="filter-panel" id="filters">
+        <label class="f"><span>会计期 起</span><select class="select" id="p-from"></select></label>
+        <label class="f"><span>会计期 止</span><select class="select" id="p-to"></select></label>
+        <label class="f"><span>关键字（合同号/客户/项目）</span><input class="input" id="q" placeholder="如 BJ26、银行、智算"></label>
+        <label class="f"><span>金额下限（万元）</span><input class="input" id="a-min" type="number" min="0" step="any"></label>
+        <label class="f"><span>金额上限（万元）</span><input class="input" id="a-max" type="number" min="0" step="any"></label>
+      </div>
+      <div class="filter-actions">
+        <div class="chips" id="chips" style="flex:1"></div>
+        <button class="btn" id="reset" type="button">重置</button>
+        <button class="btn primary" id="search" type="button">查询</button>
+      </div>
+    </section>
+
+    <div class="summary-line" id="summary"></div>
+
+    <section class="card" style="padding:0" data-module-id="detail_table">
+      <div class="table-wrap" style="border:0;border-radius:12px;max-height:calc(100vh - 220px)">
+        <table class="data" id="tbl"><thead></thead><tbody></tbody></table>
+      </div>
+    </section>
+    <div class="pager" id="pager"></div>
+  </main>
+  <script src="js/detail.js"></script>
+</body>
+</html>

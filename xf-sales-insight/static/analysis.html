@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>多维分析 · xFusion 经营分析</title>
+  <script>try{var t=new URLSearchParams(location.search).get("theme")||localStorage.getItem("xf-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+  <link rel="icon" href="img/favicon.svg">
+  <link rel="stylesheet" href="css/app.css">
+  <script src="vendor/echarts.min.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/agent.js"></script>
+  <script src="js/chat.js"></script>
+</head>
+<body>
+  <main class="page">
+    <div class="page-head">
+      <div><h1>多维分析</h1><div class="sub">自选分析维度与拆分维度，图表与透视表同步生成</div></div>
+    </div>
+
+    <div class="toolbar">
+      <div id="period-ctl" style="display:contents"></div>
+    </div>
+    <div class="toolbar">
+      <span class="label">分析维度</span><select class="select" id="dim"></select>
+      <span class="label">拆分维度</span><select class="select" id="split"></select>
+      <span class="label">指标</span>
+      <div class="seg" id="measure"><button data-v="amount" class="on">报告金额</button><button data-v="cnt">合同数</button></div>
+      <span class="label">展示</span>
+      <div class="seg" id="ctype">
+        <button data-v="bar" class="on">柱状</button><button data-v="hbar">条形</button>
+        <button data-v="line">折线</button><button data-v="pie">饼图</button>
+      </div>
+      <span class="label">Top</span>
+      <select class="select" id="top"><option>10</option><option selected>15</option><option>20</option><option value="0">全部</option></select>
+    </div>
+    <div class="toolbar" id="fbar"><span class="label">筛选</span></div>
+
+    <section class="grid">
+      <div class="card span-12" data-module-id="analysis_chart">
+        <div class="card-head"><h3 id="chart-title">分析图表</h3><span class="hint" id="chart-hint"></span></div>
+        <div class="chart tall" id="c-main"></div>
+      </div>
+      <div class="card span-12" data-module-id="analysis_pivot">
+        <div class="card-head"><h3>透视表</h3>
+          <div class="tools"><button class="btn" id="export" type="button">导出 CSV</button></div>
+        </div>
+        <div class="table-wrap" style="max-height:520px"><table class="data" id="pivot"></table></div>
+      </div>
+    </section>
+  </main>
+  <script src="js/analysis.js"></script>
+</body>
+</html>

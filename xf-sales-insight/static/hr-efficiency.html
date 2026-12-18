@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>岗位人效 · xBoss 人力资源</title>
+  <script>try{var t=new URLSearchParams(location.search).get("theme")||localStorage.getItem("xf-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+  <link rel="icon" href="img/favicon.svg">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/hr.css">
+  <script src="vendor/echarts.min.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/agent.js"></script>
+  <script src="js/chat.js"></script>
+  <script src="js/hr-common.js"></script>
+  <script src="js/hr-ui.js"></script>
+</head>
+<body class="screen-mode hr2">
+  <main class="screen">
+    <div class="screen-head">
+      <div class="title-block">
+        <span class="eyebrow">Position Productivity</span>
+        <h1>岗位人效</h1>
+        <div class="sub" id="scope-text">投入多少人、产出多少、花了多少费用、结果是否符合预期</div>
+      </div>
+      <div class="toolbar">
+        <div id="f-bg"></div>
+        <div id="f-line"></div>
+        <span id="legend"></span>
+        <span class="spacer"></span>
+        <span class="hint muted" id="period"></span>
+        <button class="btn" id="export" type="button">导出 CSV</button>
+        <a class="btn ghost" href="hr-data.html?tab=expect">批量维护 →</a>
+      </div>
+    </div>
+    <section class="k2row" id="kpis" data-module-id="hr_eff_kpi"></section>
+    <section class="eff-main fill">
+      <div class="card grow" data-module-id="hr_eff_table">
+        <div class="card-head"><h3>岗位人效表</h3><span class="hint" id="tbl-hint">点“产出”“预期人均”可直接修改 · 点行看各 BP 线</span></div>
+        <div class="table-wrap"><table class="data eff" id="tbl"></table></div>
+      </div>
+      <div class="eff-side">
+        <div class="card grow" data-module-id="hr_eff_scatter">
+          <div class="card-head"><h3>投入与产出</h3><span class="hint">横轴 人均成本 · 纵轴 人均产出 · 面积 人数</span></div>
+          <div class="chart" id="c-scatter"></div>
+        </div>
+        <div class="card grow" id="breakdown" data-module-id="hr_eff_lines"></div>
+      </div>
+    </section>
+  </main>
+  <script src="js/hr-efficiency.js"></script>
+</body>
+</html>
