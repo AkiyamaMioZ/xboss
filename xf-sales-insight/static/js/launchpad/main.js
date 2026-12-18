@@ -4,18 +4,17 @@
   const {stage:S, state, scenes} = LP;
   const $ = id => document.getElementById(id);
   const order = ["moon","road","lantern","space","forest","lake"].filter(id => scenes[id]);
-  const autoScene = (hour = new Date().getHours()) => {
-    if (hour<5 || hour>=23) return "lake";
-    if (hour<10) return "forest";
-    if (hour<16) return "space";
-    if (hour<19) return "road";
-    return hour<21 ? "moon" : "lantern";
-  };
+  const schedule = [[5,"forest"],[10,"space"],[16,"road"],[19,"moon"],[21,"lantern"],[23,"lake"]];
+  function dailyCycle() {
+    const hour=new Date().getHours(), next=schedule.findIndex(([h])=>h>hour);
+    const i=next<0?0:next, [time,key]=schedule[i];
+    return {now:schedule.at(i-1)[1], next:key, time:String(time).padStart(2,"0")+":00"};
+  }
   const visible = key => order.includes(key) ? key : order[0];
   const fromQuery = new URLSearchParams(location.search).get("scene");
   let forced = order.includes(fromQuery) ? fromQuery : null;
   let selected = forced || (state.scene==="auto" ? "auto" : visible(state.scene));
-  const target = () => visible(selected==="auto" ? autoScene() : selected);
+  const target = () => visible(selected==="auto" ? dailyCycle().now : selected);
   const dial=$("hud-scene"), gallery=$("hud-pop"), grid=$("hud-scenes"), caption=$("hud-scene-hint");
   const pace=$("hud-pace"), chime=$("hud-sound"), motion=$("hud-motion");
   const caret = '<svg class="caret" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg>';
@@ -28,9 +27,13 @@
   if (!order.length) return;
 
   function hint(id=selected) {
+    if (id==="auto") {
+      const {next,time}=dailyCycle();
+      caption.textContent="下一景 · "+time+"  "+scenes[visible(next)].name;
+      return;
+    }
     const sc=scenes[id];
-    caption.textContent=id==="auto" ? "随本地时段换景，当前为"+scenes[target()].name :
-      S.reduceMotion ? sc.tagline : sc.art?.hint || sc.tagline;
+    caption.textContent=S.reduceMotion ? sc.tagline : sc.art?.hint || sc.tagline;
   }
 
   // 缩略图仅在第一次打开面板时请求。随后原地更新状态，保留焦点与滚动位置。
@@ -41,10 +44,12 @@
       const sc=scenes[id];
       return '<button '+attr+' data-s="'+id+'"><img alt="" decoding="async" src="'+XF.esc(sc.art.src)+'" style="object-position:'+
         sc.art.focus*100+'% 50%">'+check+'<b>'+XF.esc(sc.name)+'</b></button>';
-    }).join("")+'<button '+attr+' data-s="auto">'+clock+'<b>随时间切换</b>'+check+'</button>';
+    }).join("")+'<button '+attr+' data-s="auto">'+clock+'<b>随时间切换</b><span class="auto-name"></span>'+check+'</button>';
   }
   function paintScenes() {
     const sc=scenes[target()];
+    const auto=grid.querySelector(".auto-name");
+    if (auto) auto.textContent="此刻 · "+scenes[visible(dailyCycle().now)].name;
     dial.innerHTML=sc.icon+'<span class="nm">'+XF.esc(sc.name)+'</span>'+
       (selected==="auto"?'<span class="auto">自动</span>':"")+caret;
     dial.setAttribute("aria-label","场景与设置，当前为"+sc.name+(selected==="auto"?"，自动切换":""));
@@ -129,7 +134,9 @@
 
   // 自动模式也要覆盖电脑从休眠恢复、浏览器从后台切回的情况。
   function recalc() {
-    if(!document.hidden && selected==="auto" && S.scene?.id!==target()) S.setScene(scenes[target()]);
+    if (document.hidden) return;
+    if (selected==="auto" && S.scene?.id!==target()) S.setScene(scenes[target()]);
+    if (!gallery.hidden) paintScenes();
   }
   setInterval(recalc,60000);
   document.addEventListener("visibilitychange",recalc);

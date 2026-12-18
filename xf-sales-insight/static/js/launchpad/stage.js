@@ -131,6 +131,27 @@
 
   // 布局、原画与动态细节使用同一坐标系。手机的主景在上半屏，沉浸时重新取景并铺满。
   const sky = () => document.getElementById("skyline");
+  let retryTimer;
+  function loadArt(src, firstAttempt = true) {
+    clearTimeout(retryTimer);
+    const el = sky();
+    el.dataset.src = src;
+    el.onload = () => el.style.removeProperty("background-image");
+    el.onerror = () => {
+      if (S.scene?.art?.src !== src || !el.complete || el.naturalWidth) return;
+      // 首屏没有可退回的旧图。保留画布互动，用暗色渐变代替破图。
+      el.removeAttribute("src");
+      el.style.backgroundImage = "radial-gradient(ellipse at 70% 37%, #476987, rgb(var(--panel)) 66%)";
+      if (firstAttempt) retryTimer = setTimeout(retryArt, 1200);
+      else LP.toast("原画暂时无法载入，重新选择当前场景可重试");
+    };
+    el.src = src;
+  }
+  function retryArt() {
+    // 只重试仍在显示的场景。缩放、重新取景和失败的重试均不再触发自动请求。
+    const el = sky(), src = S.scene?.art?.src;
+    if (src && el.dataset.src === src && !el.hasAttribute("src")) loadArt(src, false);
+  }
   function fitArt() {
     const { W, H, scene } = S, art = scene.art;
     document.body.dataset.scene = scene.id;
@@ -145,10 +166,7 @@
     const y = portrait && !zen ? -h * (art.mobileY || 0) : (H - h) * (art.cropY ?? .47);
     S.frame = {x,y,w,h};
     const el = sky();
-    if (el.dataset.src !== art.src) {
-      el.src = art.src;
-      el.dataset.src = art.src;
-    }
+    if (el.dataset.src !== art.src) loadArt(art.src);
     Object.assign(el.style, {display:"block", width:w+"px", height:h+"px", left:x+"px", top:y+"px"});
   }
   S.reframe = () => {
@@ -184,7 +202,7 @@
     if (!def) return;
     const token = ++request;
     if (S.fadeDir === 1) { S._pendingSwap = null; S.fadeDir = -1; }
-    if (def === S.scene) return;
+    if (def === S.scene) { retryArt(); return; }
     if (def.art && S.scene) {
       const preview = new Image();
       preview.src = def.art.src;
@@ -309,6 +327,7 @@
     S.cv = canvas; S.g = canvas.getContext("2d");
     resize();
     window.addEventListener("resize", resize);
+    window.addEventListener("online", retryArt);
     motionQuery.addEventListener("change", e => {
       S.setMotion(!e.matches && !LP.state.still);
     });

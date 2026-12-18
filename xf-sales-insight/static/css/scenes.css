@@ -56,11 +56,14 @@ body.lp[data-scene=lantern] {--tint:#ffdb9e;--panel:14 27 47}
 .lp .pop-scenes button[aria-checked=true] {box-shadow:0 0 0 1.75px var(--tint)}
 .lp .pop-scenes .check {top:6px;right:6px;color:#0b2339;background:var(--tint);stroke-width:2.3}
 .lp .pop-scenes [aria-checked=false] .check {display:none}
-.lp .hud-pop .pop-scenes button[data-s=auto] {background:#ffffff0c;gap:8px;padding:8px 12px;min-height:36px}
+.lp .hud-pop .pop-scenes button[data-s=auto] {
+  display:flex;align-items:center;grid-column:1/-1;background:#ffffff0c;
+  gap:8px;padding:8px 12px;min-height:39px;white-space:nowrap;
+}
+.lp .hud-pop .pop-scenes button[data-s=auto]:hover {background:#ffffff18}
 .lp .hud-pop .pop-scenes button[data-s=auto] b {font-size:13px;font-weight:400;margin:0}
-.lp .hud-pop .pop-scenes button[data-s=auto] .check {margin-left:auto;position:static;background:var(--tint)}
-.lp .hud-pop .pop-scenes button[data-s=auto]::after {content:"清晨至深夜";font-size:12px;color:#c8d6e6b3;margin-left:auto}
-.lp .hud-pop .pop-scenes button[data-s=auto][aria-checked=true]::after {content:none}
+.lp .hud-pop .pop-scenes button[data-s=auto] .check {position:static;background:var(--tint)}
+.lp .hud-pop .pop-scenes .auto-name {font-size:12px;color:#c8d6e6;margin-left:auto}
 .lp .pop-hint {font-size:12px;line-height:1.5;color:#c0d2e4}
 .lp #hud-scene-hint {margin-top:10px;color:var(--tint);text-align:center}
 .lp .pop-sec + .pop-sec {margin-top:15px;padding-top:15px;border-color:#dfefff21}
@@ -158,4 +161,26 @@ body.lp[data-scene=lantern] {--tint:#ffdb9e;--panel:14 27 47}
   .lp .askbar {margin-top:6px;min-height:34px;padding-block:1px}
   .lp .lp-rail-tab,.lp .scene-dial,.lp .subtool {height:35px}
   .lp .subtool {width:35px}
+}
+
+@media (orientation:portrait) and (max-width:760px) {
+  .lp .askbar {scroll-margin-bottom:72px}
+}
+.lp .welcome.keyboard {
+  position:fixed;display:block;top:var(--nav-h);bottom:calc(var(--keyboard) + 10px);
+  margin:0;transform:none;overflow-y:auto;overscroll-behavior:contain;pointer-events:auto;
+}
+.lp .welcome.keyboard .askbar {scroll-margin-bottom:4px}
+.lp .welcome.keyboard .measures {margin-top:30px}
+/* 键盘压低窗口时保留完整输入区，让滚动内容在导航下方收住。 */
+@media (max-width:930px) and (max-height:510px) {
+  .lp:has(.askbar:focus-within) .nav {background:linear-gradient(#061931f7 72%,#061931e6)}
+  .lp:has(.askbar:focus-within) .lp-vignette {background:linear-gradient(90deg,#051429ed,#05203991 52%,#03112433)}
+  .lp .welcome:has(.askbar:focus-within) :is(.almanac,h1) {display:none}
+  .lp .welcome:has(.askbar:focus-within) .measures {margin-top:20px}
+}
+@media (max-width:930px) and (max-height:440px) {
+  .lp .welcome:has(.askbar:focus-within) .measures button {display:none}
+  .lp .welcome:has(.askbar:focus-within) .measures {margin-top:0;min-height:0}
+  .lp .welcome:has(.askbar:focus-within) .measure-source {position:static}
 }
