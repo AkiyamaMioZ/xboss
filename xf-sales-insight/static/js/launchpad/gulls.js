@@ -24,6 +24,11 @@ export function flock(canvas) {
   });
   let last=-1;
   return {
+    dispose() {
+      renderer.clear();
+      wing.dispose(); body.dispose(); feather.dispose();
+      renderer.dispose();
+    },
     resize(w,h) {
       camera.aspect=w/h;camera.updateProjectionMatrix();
       renderer.setPixelRatio(Math.min(1.55,devicePixelRatio));renderer.setSize(w,h,false);

@@ -8,7 +8,6 @@
     // 经营总览原来就在首页：带筛选参数的旧链接（/?bu_lv1=…）自动转到新地址
     (function () { var q = location.search; if (/[?&](period_from|period_to|bu_lv1|rep_office|seg)=/.test(q)) location.replace("overview.html" + q); })();
   </script>
-  <link rel="preload" href="img/moonlake.png" as="image">
   <link rel="icon" href="img/favicon.svg">
   <link rel="stylesheet" href="css/app.css">
   <link rel="stylesheet" href="css/launchpad.css">
@@ -18,6 +17,7 @@
   <script src="js/agent.js"></script>
   <script src="js/chat.js"></script>
   <script src="js/launchpad/stage.js"></script>
+  <script src="js/launchpad/water.js"></script>
   <script src="js/launchpad/scene-road.js"></script>
   <script src="js/launchpad/scene-lantern.js"></script>
   <script src="js/launchpad/scene-space.js"></script>
@@ -27,7 +27,7 @@
   <script src="js/launchpad/ideas.js"></script>
 </head>
 <body class="lp">
-  <div id="skyline" aria-hidden="true"></div>
+  <img id="skyline" alt="" fetchpriority="high" draggable="false">
   <canvas id="depth" aria-hidden="true"></canvas>
   <canvas id="lp-stage" aria-label="启动台动画场景：画面里会不时冒出点子，点一下可以展开"></canvas>
   <div class="lp-vignette" aria-hidden="true"></div>

@@ -118,6 +118,7 @@
   function zen(on) {
     if (on && $("lp-rail").classList.contains("open")) document.querySelector(".rail-close").click();
     document.body.classList.toggle("zen", on);
+    S.reframe();
     for (const el of [welcome, nav.parentElement, $("lp-rail-tab")]) el.inert = on;
     $("zen").setAttribute("aria-pressed", String(on));
     $("zen").title = on ? "退出沉浸模式（Esc）" : "沉浸模式";

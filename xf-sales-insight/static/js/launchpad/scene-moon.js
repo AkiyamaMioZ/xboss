@@ -1,38 +1,33 @@
 /* 月映雪峰。背景始终是原画。星光、月影和流星用画布独立绘制，飞鸟在独立的 Three.js 透视场景中飞行。 */
 (() => {
   const {stage:S,u:U} = LP;
-  const sky = document.getElementById("skyline");
   const depth = document.getElementById("depth");
   let frame, gl, loading = false;
   const rand = U.rng(19);
   const stars = Array.from({length:168}, () => [rand(),rand()*.32,rand(),rand()*9]);
   const wavelets = Array.from({length:240},() => [rand()+rand()+rand()-1.5,rand(),rand()*7,rand()]);
   const rings = [];
-  function fit() {
-    const portrait = S.W / S.H < .98;
-    const width = Math.max(S.W, S.H * (portrait ? 1.02 : 1672/941));
-    const h = width*941/1672;
-    const x = Math.min(0,S.W*(portrait ? .78 : .68) - width*.682);
-    const y = Math.min(0,S.H*(portrait ? .206 : .305) - h*.305);
-    frame = {x,y,w:width,h};
-    sky.style.cssText = "width:"+width+"px;height:"+h+"px;left:"+x+"px;top:"+y+"px;";
-    gl?.resize(S.W,S.H);
-  }
   const scene = LP.scene({
     id:"moon", name:"月映雪峰",tagline:"月光落在雪山与帆影之间",
     icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M2 19 10 6l5 8 3-5 5 10H2Z M7 11l3 1 2-2M13 19l3-6"/><circle cx="17" cy="5" r="2.5"/></svg>',
+    art: {src:"img/scenes/moon.webp",focus:.682,ratio:1672/941,mobileX:.78,cropY:.40,hint:"轻点湖面，泛起涟漪"},
     init() {
       document.body.classList.add("moonlight");
-      fit();
-      if (S.reduceMotion || loading) return;
+      frame=S.frame;
+      depth.hidden=S.reduceMotion;
+      gl?.resize(S.W,S.H);
+      if (S.reduceMotion || loading || gl) return;
       loading = true;
       // 低功耗浏览器、禁用 WebGL 以及离线预览保留画布场景。
       if (location.protocol !== "file:" && depth.getContext("webgl2",{alpha:true,antialias:true})) {
-        import("./gulls.js").then(({flock}) => { gl=flock(depth); gl.resize(S.W,S.H); }).catch(() => {});
+        import("./gulls.js").then(({flock}) => {
+          if (S.scene===scene && !gl && !S.reduceMotion) { gl=flock(depth); gl.resize(S.W,S.H); }
+        }).catch(() => {}).finally(() => { loading=false; });
       }
     },
     dispose() {
       document.body.classList.remove("moonlight"); rings.length=0;
+      gl?.dispose(); gl=null;
     },
     spawn(idea) {
       const carrier = {idea,age:0,r:24,alive:true,x:S.W*.72,y:S.H*.24};
@@ -91,7 +86,7 @@
     }
   });
   document.addEventListener("pointerdown",e=>{
-    if (S.scene!==scene || e.target!==S.cv || e.clientY < frame.y+frame.h*.68) return;
+    if (S.reduceMotion || S.scene!==scene || e.target!==S.cv || e.clientY < frame.y+frame.h*.68) return;
     rings.push({x:e.clientX,y:e.clientY,ts:S.t});
     if (rings.length>8) rings.shift();
   });

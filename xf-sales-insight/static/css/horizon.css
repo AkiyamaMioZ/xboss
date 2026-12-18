@@ -8,8 +8,8 @@ body.lp {
   background: #061931; color:#fcfcff; font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
 }
 #skyline,#depth {position:fixed;inset:0;display:none;pointer-events:none}
-.moonlight #skyline {display:block;background:center/100% 100% url("../img/moonlake.png")}
-.moonlight #depth {display:block}
+#skyline {max-width:none;user-select:none;right:auto;bottom:auto}
+.moonlight #depth:not([hidden]) {display:block}
 .lp-vignette {background:linear-gradient(90deg,#030f22c7, #03152c70 35%,transparent 64%),linear-gradient(#020b1d55,transparent 25%,transparent 68%,#030e2080)}
 .moonlight .lp-vignette {background:linear-gradient(90deg,#0415308c,#06173630 34%,transparent 55%),linear-gradient(#0613284d,transparent 28%,transparent 76%,#020e2070)}
 .lp .nav {
@@ -144,8 +144,8 @@ body.lp {
 }
 @media(max-width:760px){
   body.lp {--edge:20px;--nav-h:58px}
-  .moonlight #skyline {mask-image:linear-gradient(#000 71%,transparent 100%)}
-  .moonlight .lp-vignette {background:linear-gradient(#02132630,transparent 20%,#06193180 36%,#061931 58%),linear-gradient(90deg,#06162a8c,transparent 75%)}
+  .lp:not(.zen) #skyline {mask-image:linear-gradient(#000 71%,transparent 100%)}
+  .lp .lp-vignette {background:linear-gradient(#02132630,transparent 20%,#06193180 36%,#061931 58%),linear-gradient(90deg,#06162a8c,transparent 75%)}
   .lp .nav {justify-content:space-between}
   .lp .nav-brand .title {font-size:19px}
   .lp .nav-menu {position:static;transform:none}
@@ -231,4 +231,48 @@ body.lp {
   .lp .welcome h1 {margin-bottom:13px}
   .lp .suggest {margin-top:13px}
   .lp .lp-hud,.lp .lp-rail-tab {background:#091d37;border-radius:24px}
+}
+
+
+/* 正文透明处仍可触摸场景。气泡、按钮等交互区维持自己的点击目标。 */
+.welcome {pointer-events:none}
+.lp:not(.zen) .welcome :is(button,input,a,form) {pointer-events:auto}
+@media (max-width:760px) and (orientation:portrait) {
+  .lp:not(.zen) :is(#lp-stage,#depth) {mask-image:linear-gradient(black 42%,transparent 60%)}
+}
+/* 模糊远处高光，给顶端导航留出对比度。小屏保持 40% 左右的观景空间。 */
+.lp .lp-vignette::before {
+  content:"";position:absolute;inset:0 0 auto;height:calc(var(--nav-h)*1.8);
+  background:linear-gradient(#020e20a6,#03142655 47%,transparent);
+}
+.lp[data-scene=moon] .lp-vignette::before {opacity:.45}
+.lp.zen .lp-vignette::before {display:none}
+@media (max-width:760px) and (orientation:portrait) {
+  .lp .nav {background:transparent}
+  .lp .lp-vignette {
+    background:linear-gradient(#02132628,transparent 26%,#06193155 39%,#061931 56%),
+      radial-gradient(ellipse 68% 24% at 15% 19%,#0013269e,transparent);
+  }
+  .lp:not(.zen) #skyline {mask-image:linear-gradient(#000 79%,transparent 100%)}
+  .lp .welcome h1,.lp .almanac {text-shadow:0 1px 12px #02152bbd}
+}
+@media (max-width:760px) and (orientation:portrait) and (max-height:765px) {
+  .lp .welcome {top:calc(var(--nav-h) + 14px);bottom:64px}
+  .lp .suggest {margin-top:14px}
+  .lp .suggest header {margin-bottom:5px}
+  .lp .askbar {margin-top:9px}
+  .lp .suggestion {min-height:39px}
+  .lp .welcome h1 {font-size:36px;margin-block:5px auto}
+}
+@media (max-width:760px) and (orientation:portrait) and (max-height:690px) {
+  .lp .welcome {position:relative;top:auto;bottom:auto;margin:calc(var(--nav-h) + 10px) 0 80px;min-height:calc(100dvh - var(--nav-h) - 76px)}
+  .lp .welcome h1 {margin-bottom:auto}
+  .lp .measures {margin-top:max(72px,calc(36dvh - 142px))}
+  .lp .nav {background:linear-gradient(#05192c78,transparent)}
+  .lp .lp-vignette {background:linear-gradient(transparent 26%,#061931d9 43%,#061931 55%),linear-gradient(90deg,#06162a88,transparent 72%)}
+  .lp .suggest {margin-top:9px}
+  .lp .suggestion {min-height:37px}
+  .lp .askbar {min-height:40px;padding-block:3px}
+  .lp .m-value {font-size:24px}
+  .lp .lp-hud,.lp .lp-rail-tab {bottom:10px}
 }

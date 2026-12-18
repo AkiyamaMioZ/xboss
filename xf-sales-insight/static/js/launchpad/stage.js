@@ -111,7 +111,8 @@
     scene: null, fade: 0, fadeDir: 0, paused: false,
     fx: [], listeners: {},
   });
-  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let reduceMotion = motionQuery.matches;
   S.motion = reduceMotion ? 0.25 : 1;
   S.reduceMotion = reduceMotion;
 
@@ -121,6 +122,35 @@
   const SCENES = (LP.scenes = {});
   LP.scene = def => { SCENES[def.id] = def; return def; };
 
+  // 布局、原画与动态细节使用同一坐标系。手机的主景在上半屏，沉浸时重新取景并铺满。
+  const sky = () => document.getElementById("skyline");
+  function fitArt() {
+    const { W, H, scene } = S, art = scene.art;
+    document.body.dataset.scene = scene.id;
+    if (!art) { S.frame = {x:0, y:0, w:W, h:H}; sky().removeAttribute("style"); return; }
+    const portrait = W <= 760 && W < H;
+    const zen = document.body.classList.contains("zen");
+    const ratio = art.ratio || 1672 / 941;
+    const h = Math.max(W / ratio, portrait && !zen ? H * (art.mobileH || .574) : H);
+    const w = h * ratio;
+    const anchor = portrait ? (zen ? (art.zenX ?? .54) : (art.mobileX ?? .72)) : (art.desktopX ?? .685);
+    const x = U.clamp(W * anchor - w * art.focus, W - w, 0);
+    const y = portrait && !zen ? -h * (art.mobileY || 0) : (H - h) * (art.cropY ?? .47);
+    S.frame = {x,y,w,h};
+    const el = sky();
+    if (el.dataset.src !== art.src) {
+      el.src = art.src;
+      el.dataset.src = art.src;
+    }
+    Object.assign(el.style, {display:"block", width:w+"px", height:h+"px", left:x+"px", top:y+"px"});
+  }
+  S.reframe = () => {
+    if (!S.scene) return;
+    fitArt();
+    S.scene.init(S, true);
+    S.emit("resize");
+  };
+
   let maxDpr = Math.min(2, window.devicePixelRatio || 1);
   function resize() {
     const W = innerWidth, H = innerHeight, dpr = Math.min(maxDpr, window.devicePixelRatio || 1);
@@ -129,8 +159,7 @@
     S.cv.width = Math.round(W * dpr); S.cv.height = Math.round(H * dpr);
     S.g.setTransform(dpr, 0, 0, dpr, 0, 0);
     S.updateSafe();
-    if (S.scene) S.scene.init(S, true);
-    S.emit("resize");
+    S.reframe();
   }
   /** 安全区：右侧点子栏展开时，场景把主体和载体放在剩余区域的中间 */
   let safeRight = 0;
@@ -142,17 +171,39 @@
     S.safe.cy = (S.safe.t + S.safe.b) / 2;
   };
 
-  /** 切换场景：先淡出到黑，再换景淡入 */
-  S.setScene = (def, instant) => {
-    if (!def || def === S.scene) return;
+  // 先在后台解码下一幅原画。连续切换时仅提交最后一次请求，失败则继续展示当前场景。
+  let request = 0;
+  S.setScene = async (def, instant) => {
+    if (!def) return;
+    const token = ++request;
+    if (S.fadeDir === 1) { S._pendingSwap = null; S.fadeDir = -1; }
+    if (def === S.scene) return;
+    if (def.art && S.scene) {
+      const preview = new Image();
+      preview.src = def.art.src;
+      try { await preview.decode(); }
+      catch {
+        if (token === request) S.emit("sceneerror", def);
+        return;
+      }
+      if (token !== request) return;
+    }
     const swap = () => {
-      if (S.scene && S.scene.dispose) S.scene.dispose(S);
+      if (S.scene) {
+        S.scene.dispose?.(S);
+        S.scene.carriers = [];
+      }
+      S.fx.length = 0;
+      slowUntil = 0;
+      S.ts = 1;
       S.scene = def; def.carriers = [];
+      fitArt();
       def.init(S, false);
-      S.fadeDir = -1;
+      S.fadeDir = reduceMotion ? 0 : -1;
+      S.fade = reduceMotion ? 0 : 1;
       S.emit("scene", def);
     };
-    if (instant || !S.scene) { S.fade = 1; swap(); return; }
+    if (instant || !S.scene || reduceMotion) { swap(); return; }
     S.fadeDir = 1; S._pendingSwap = swap;
   };
 
@@ -169,7 +220,7 @@
 
   /** 粒子迸发（屏幕坐标，所有场景共用） */
   S.burst = (x, y, color, n = 26) => {
-    if (reduceMotion) n = 8;
+    if (reduceMotion) return;
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, v = U.rand(40, 220);
       S.fx.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, life: 1, decay: U.rand(0.7, 1.3), r: U.rand(4, 11), color });
@@ -215,18 +266,18 @@
     const avg = frames.reduce((a, b) => a + b, 0) / frames.length;
     frames.length = 0;
     window.__lpFps = Math.round(1000 / avg);
-    if (avg > 26 && maxDpr > 1) { maxDpr = maxDpr > 1.5 ? 1.5 : 1; resize(); }
+    if (avg > 48 && !reduceMotion && maxDpr > 1) { maxDpr = maxDpr > 1.5 ? 1.5 : 1; resize(); }
   }
 
-  let last = 0, frameNo = 0, grainPat = null;
+  let last = 0;
   function loop(now) {
     requestAnimationFrame(loop);
     if (S.paused || document.documentElement.classList.contains("drill-lock")) { last = now; return; }
     // 经营摘要和设置是 HTML。背景独立限帧，减少驻留时的功耗。
-    if (S.scene?.id === "moon" && now-last < 1000/36 && !S.fadeDir) return;
-    const raw = last ? Math.min(0.05, (now - last) / 1000) : 0.016;
-    if (last) adapt(now - last);
-    last = now; frameNo++;
+    if (!S.fadeDir && now-last < (reduceMotion ? 120 : 1000/36)) return;
+    const raw = last ? Math.min(reduceMotion ? .16 : .08, (now - last) / 1000) : 0.016;
+    if (last && !S.fadeDir) adapt(now - last);
+    last = now;
     // 揭晓时世界放慢：先快速降到 0.22，再缓缓回到正常
     S.tsTarget = now < slowUntil ? 0.22 : 1;
     S.ts += (S.tsTarget - S.ts) * Math.min(1, raw * (S.tsTarget < S.ts ? 6 : 1.4));
@@ -240,25 +291,23 @@
     drawFx(g, raw);
     // 场景切换的淡入淡出
     if (S.fadeDir) {
-      S.fade = U.clamp(S.fade + S.fadeDir * raw * (S.fadeDir > 0 ? 3.2 : 1.6), 0, 1);
+      S.fade = U.clamp(S.fade + S.fadeDir * raw * (S.fadeDir > 0 ? 4.2 : 2.6), 0, 1);
       if (S.fade >= 1 && S.fadeDir > 0) { S.fadeDir = 0; S._pendingSwap && S._pendingSwap(); S._pendingSwap = null; }
       else if (S.fade <= 0 && S.fadeDir < 0) S.fadeDir = 0;
     }
     if (S.fade > 0) { g.fillStyle = `rgba(0,0,0,${S.fade})`; g.fillRect(0, 0, S.W, S.H); }
-    // 胶片颗粒（每帧换位置）：让大面积渐变不发“塑料感”
-    if (!reduceMotion && S.scene?.id !== "moon") {
-      grainPat = grainPat || g.createPattern(U.grain(), "repeat");
-      g.save(); g.globalAlpha = 0.55;
-      g.translate(-((frameNo * 37) % 160), -((frameNo * 61) % 160));
-      g.fillStyle = grainPat; g.fillRect(0, 0, S.W + 160, S.H + 160);
-      g.restore();
-    }
   }
 
   S.init = canvas => {
     S.cv = canvas; S.g = canvas.getContext("2d");
     resize();
     window.addEventListener("resize", resize);
+    motionQuery.addEventListener("change", e => {
+      S.reduceMotion = reduceMotion = e.matches;
+      S.motion = reduceMotion ? .25 : 1;
+      S.fx.length = 0;
+      S.reframe();
+    });
     document.addEventListener("visibilitychange", () => { S.paused = document.hidden; S.emit("visibility", !document.hidden); });
     canvas.addEventListener("click", e => { const c = carrierAt(e.clientX, e.clientY); if (c) S.emit("carrierclick", c); });
     canvas.addEventListener("pointermove", e => { canvas.style.cursor = carrierAt(e.clientX, e.clientY) ? "pointer" : ""; });
