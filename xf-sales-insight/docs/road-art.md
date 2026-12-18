@@ -1,15 +1,9 @@
-# 西部公路 · 迟来的晴天
+# 西部公路 · 红色敞篷车
 
-内置 imagegen 生成空旷的赤岩峡谷与雨后公路，原始画幅 1672 × 941。首页加载同尺寸的 [WebP 底图](../static/img/scenes/road.webp)。[场景脚本](../static/js/launchpad/scene-road.js) 负责以消失点校准车道，实时投影来往车辆、车灯与湿地反光。远处的阵雨、盘旋的鹰和双翼机均由画布绘制。
+[场景脚本](../static/js/launchpad/scene-road.js) 在 Canvas 中绘制起伏公路，按相机位置和朝向投影路面、沿途植被和动物。天空、方山和车身分开绘制。进入沉浸模式时，驾驶位移到屏幕中间。
 
-点击路面可让一辆车驶向落日。带着灵感飞来的双翼机会自动揭晓问题，点击飞机可提前查看。开启减弱动效后，车流停下，灵感直接出现。
+按 W 加速，S 刹车，A、D 横向变道。拖动视角，或按 Q、E 左右转头，I、K 抬头低头。R 回正，P 停车或恢复巡航，F 切换沉浸模式。点击空白处或按空格鸣笛，能看到风滚草和走鹃交替穿过公路。
 
-## 生成提示词
+首页的喜讯由广告牌或年度里程碑展示，机会见绿色路牌，人才点子由骑鸵鸟的牛仔带来。野牛横穿公路时，车会减速礼让并揭晓需要留意的问题。可以点击载体提前收取点子。停车或关闭动画时，新点子直接进入点子栏。
 
-```text
-Use case: photorealistic-natural
-Asset type: original cinematic background plate, widescreen landscape 2048 × 1152, 16:9 full bleed
-Create a breathtaking, quiet American West road movie still, an endless two-lane asphalt highway disappearing through the vast vermilion desert and iconic, beautifully weathered monumental sandstone buttes of the Colorado Plateau, last light after a desert thunderstorm. Seen by a camera at a modest elevated roadside height (about 6 m), looking forward along the road. The road starts wide at the lower center edge of the frame and runs straight over distant undulating dips, with accurately converging weather-beaten yellow center lines, pale edge lines and narrow gravel shoulders. The distant road vanishing point and the setting golden sun are vertically aligned AROUND 68% FROM THE LEFT, well RIGHT of center horizon at 54% height. The road is COMPLETELY EMPTY of vehicles; it will be used for adding moving vehicles in a separate pass. The sun sits a little above the horizon. The orange sunlight breaks through the indigo storm and side-lights a few wildly sculptural red-orange sandstone towers towards the right edge. Vast vista, magnificent layers of mountain atmosphere dissolving to dusty peach in the distance. Wispy rose-gold, coral and lilac clouds streak across deep blue-violet sky. Very subtle gold reflections on the damp road, no flooding. Distinct natural wiry roadside desert grasses and sagebrush. Deep shadows, rich filmic color separation, Kodachrome, poetic cinematic realism, crisp fine detail. Evoke freedom, hope, and the peace of a long drive.
-Important composition: The entire left third of the frame is subdued shadowy deep navy and dusky plum shaded mesa slopes under blue clouds with very little detail. All intense light, road, and major rock formations remain on the right two thirds. Interesting sun-drenched towering buttes asymmetrically silhouetted either side of the sun against the brighter sky on that side. The sun should be small and golden, no blown out whites.
-Absolutely NO text, no typography or graphic elements, no road signs, no logos, no watermarks, no vehicles, no people, no lens flare rings or stylized starbursts, no borders and no UI. Just the immersive photograph.
-```
+[选景缩略图](../static/img/scenes/road.webp)由驾驶场景实时截取。参见[全部场景与快捷键](场景生成记录.md)。

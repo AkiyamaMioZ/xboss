@@ -18,7 +18,7 @@ def api(method, path, query, body):
     uid = (query.get('uid') or ['anon'])[0] if method == 'GET' else body.get('uid', 'anon')
     if method == 'GET':
         if path == 'meta':
-            return dict(analytics.sales(path, query), local_sales_only=True, version=__version__)
+            return dict(analytics.sales(path, query), local_sales_only=True, version=__version__, presentation='first-person')
         if path in analytics.PATHS:
             return analytics.sales(path, query)
         if path in ('questions', 'ideas'):
@@ -32,7 +32,8 @@ def api(method, path, query, body):
         if path == 'chat/catalog':
             return {'voice': {'server_stt': False}}
         if path == 'health':
-            return {'ok': True, 'version': __version__, 'module': 'sales', 'source': analytics.sales('meta', {})['source']}
+            return {'ok': True, 'version': __version__, 'presentation': 'first-person',
+                    'module': 'sales', 'source': analytics.sales('meta', {})['source']}
     else:
         if path in ('events', 'ideas/feedback'):
             return learning.events(body)

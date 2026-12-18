@@ -10,14 +10,14 @@
 sh ./run.sh
 ```
 
-访问[本机首页](http://127.0.0.1:8765/)，按 Ctrl+C 退出。可以用 `sh ./run.sh --port 8769` 更换端口。直接打开 HTML 无法查询数据。也可访问[服务状态](http://127.0.0.1:8765/api/health)核对版本与数据源。
+访问[本机首页](http://127.0.0.1:8765/)，按 Ctrl+C 退出。可以用 `sh ./run.sh --port 8769` 更换端口。直接打开 HTML 无法查询数据。也可访问[服务状态](http://127.0.0.1:8765/api/health)核对版本与数据源。第一人称版的 `presentation` 字段为 `first-person`。
 
 ## 试用路径
 
 1. 从「猜你想问」进入「哪个产品拖累了本月收入？」。左图可点月份，右图可按产品、客户、销售项目追到合同。点解读中的 F 编号核对金额和筛选条件。切换维度或同比后可以逐层返回。
 2. 点「换一批」，找带代表处和报表项的题目，追问「再看哪些客户采购减少了」。核对标题下的月份、代表处、报表项。输入「以后先看风险」或「恢复默认偏好」即可调整后续解读。也可以从首页右上角指定偏好。
 3. 反馈可以跳过。也可选 A、选 B、都不喜欢，或提交自写答案 C。在[反馈核验](http://127.0.0.1:8765/review.html)复核 C 并查看离线排序器状态。训练和发布条件见[推荐与反馈](docs/推荐与反馈.md)。
-4. 左下角有六景选择器、环境声和沉浸模式。切换点子节奏能控制推送频率，右下角的「今日点子」可以打开推荐、收藏、查看依据或继续下钻。WebGL2 不可用时仅跳过三维飞鸟，其他画面和查询仍可使用。详见[六景玩法和生成记录](docs/场景生成记录.md)。
+4. 左下角有六景选择器、环境声和沉浸模式。切换点子节奏能控制推送频率，右下角的「今日点子」可以打开推荐、收藏、查看依据或继续下钻。按 F 切换到第一人称沉浸模式，拖动环视、WASD 移动、空格互动。手机可用左下摇杆，禁用 WebGL 仍可运行。详见[六景玩法和实现](docs/场景生成记录.md)。
 
 ## 销售数据
 
@@ -62,9 +62,10 @@ python3 -B -m unittest discover -s tests -v
 export XBOSS_BROWSER=/usr/bin/google-chrome
 python3 -B qa/check_scenes.py
 python3 -B qa/check_recovery.py
+python3 -B qa/check_overlays.py
 python3 -B qa/check_sales.py
 python3 -B qa/check_sources.py
 python3 -B qa/check_learning.py
 ```
 
-使用 Playwright 自带 Chromium 时无需设置 `XBOSS_BROWSER`。为 `check_scenes.py` 指定 `XBOSS_SHOTS` 目录可另存桌面和手机模拟截图。
+使用 Playwright 自带 Chromium 时无需设置 `XBOSS_BROWSER`。为 `check_scenes.py` 指定 `XBOSS_SHOTS` 目录可另存桌面和手机模拟截图。`check_overlays.py` 使用模拟麦克风和转写结果，验证进入沉浸模式时的输入焦点、录音取消和小屏布局。

@@ -10,6 +10,8 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "outputs"
+SCENES = ("road", "lantern", "space", "forest", "lake", "moon")
+DEMO_FILE = "xf-sales-insight/data/samples/伙伴作战地图-演示.xlsx"
 
 
 def git(*args):
@@ -22,11 +24,19 @@ def verify_archive(path, prefix, commit):
         if broken or archive.comment.decode() != commit:
             raise ValueError(f"归档校验未通过 {broken or '提交号不匹配'}")
         names = set(archive.namelist())
-        required = ("run.sh", "xf-sales-insight/run.sh", "xf-sales-insight/app/server.py",
-                    "xf-sales-insight/static/index.html", "xf-sales-insight/data/samples/伙伴作战地图-演示.xlsx")
+        static = "xf-sales-insight/static/"
+        required = (
+            "run.sh", "xf-sales-insight/run.sh", "xf-sales-insight/app/server.py", DEMO_FILE,
+            static + "index.html", static + "css/view.css",
+            static + "vendor/echarts.min.js", static + "vendor/three.module.min.js",
+            *(static + "js/launchpad/" + name + ".js"
+              for name in ("main", "stage", "view", "horizon", "ideas", "soundscape")),
+            *(static + "js/launchpad/scene-" + key + ".js" for key in SCENES),
+            *(static + "img/scenes/" + key + ".webp" for key in SCENES),
+        )
         for item in required:
-            if prefix + item not in names:
-                raise ValueError(f"缺少必需文件 {item}")
+            if prefix + item not in names or not archive.getinfo(prefix + item).file_size:
+                raise ValueError(f"必需文件缺失或为空 {item}")
         for name in names:
             relative = name.removeprefix(prefix)
             if not relative or name.endswith("/"):
@@ -34,7 +44,7 @@ def verify_archive(path, prefix, commit):
             item = Path(relative)
             data = relative.startswith("xf-sales-insight/data/")
             if (not name.startswith(prefix) or ".." in item.parts or
-                    (data and relative != required[-1]) or item.name.startswith(".env") or
+                    (data and relative != DEMO_FILE) or item.name.startswith(".env") or
                     item.name == "config.local.json" or "__pycache__" in item.parts or
                     re.search(r"\.(?:csv|db(?:-.*)?|sqlite.*|pyc|pem|key)$", relative, re.I)):
                 raise ValueError(f"请检查归档中的本机文件 {relative}")
