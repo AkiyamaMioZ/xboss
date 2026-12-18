@@ -95,12 +95,19 @@
   }
 
   function setOpen(open) {
+    if (open && document.body.classList.contains("zen")) open = false;
+    if (!open) cancelVoice();
     state.open = open; save();
     panel.classList.toggle("hidden", !open);
     fab.classList.toggle("hidden", open);  // 打开时隐藏悬浮球，收起时显示
     fab.setAttribute("aria-expanded", String(open));
     document.getElementById("nav-agent")?.classList.toggle("on", open);
-    if (open) { renderMessages(); setTimeout(() => input.focus(), 50); }
+    if (open) {
+      placeWindow(); renderMessages();
+      setTimeout(() => {
+        if (state.open && !document.body.classList.contains("zen")) input.focus({ preventScroll: true });
+      }, 50);
+    }
   }
   function setStatus(text, kind) {
     statusLine.textContent = text || "";
@@ -186,7 +193,22 @@
 
   // ---------- 语音输入 ----------
   // 优先级：服务端转写（已配置 XF_STT_PROVIDER）> 浏览器内置识别 > 不可用
-  const voice = { mode: "none", active: false, rec: null, media: null, chunks: [] };
+  const voice = { mode: "none", active: false, session: null };
+  function cancelVoice() {
+    const session = voice.session;
+    if (!session) return;
+    // 先让所有回调失效，再释放录音设备。关窗后迟到的授权和转写不得继续发送。
+    voice.session = null;
+    session.request?.abort();
+    try { session.rec?.abort(); } catch (_) { /* 识别可能已经结束 */ }
+    try { if (session.media?.state === "recording") session.media.stop(); } catch (_) { /* 已停止 */ }
+    session.stream?.getTracks().forEach(track => track.stop());
+    if (session.partial != null && input.value === session.partial) input.value = session.draft;
+    stopUI();
+    setStatus("");
+  }
+  document.addEventListener("visibilitychange", () => { if (document.hidden) cancelVoice(); });
+  window.addEventListener("pagehide", cancelVoice);
   const autoSend = () => { try { return localStorage.getItem(PREF) === "1"; } catch (e) { return false; } };
 
   async function detectVoice() {
@@ -198,7 +220,11 @@
     micBtn.title = { server: "语音输入（服务端转写）", browser: "语音输入（浏览器识别）", none: "当前浏览器不支持语音识别，且服务端未配置转写" }[voice.mode];
   }
 
-  function finishVoice(text) {
+  function finishVoice(session, text) {
+    if (voice.session !== session) return;
+    if (!state.open || document.hidden || document.body.classList.contains("zen")) { cancelVoice(); return; }
+    voice.session = null;
+    stopUI();
     text = (text || "").trim();
     if (!text) { setStatus("没有识别到内容，请重试", "warn"); return; }
     input.value = text;
@@ -208,64 +234,87 @@
     input.focus();
   }
 
-  function startBrowserSR() {
+  function startBrowserSR(session) {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     const rec = new SR();
     rec.lang = "zh-CN"; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
     let finalText = "";
     rec.onresult = ev => {
+      if (voice.session !== session) return;
       let interim = "";
       for (let i = ev.resultIndex; i < ev.results.length; i++) {
         const r = ev.results[i];
         r.isFinal ? (finalText += r[0].transcript) : (interim += r[0].transcript);
       }
-      input.value = finalText + interim;  // 实时显示临时结果
+      session.partial = finalText + interim;
+      input.value = session.partial;  // 实时显示临时结果
     };
     rec.onerror = ev => {
+      if (voice.session !== session) return;
+      cancelVoice();
       const msg = { "not-allowed": "麦克风权限被拒绝", "service-not-allowed": "浏览器禁止了语音识别服务",
         "no-speech": "没有听到声音", "audio-capture": "没有找到麦克风",
         network: "浏览器语音识别需要连接浏览器厂商的云服务，当前网络不可用；可在服务端配置转写（XF_STT_PROVIDER）" }[ev.error] || `识别出错：${ev.error}`;
       setStatus(msg, "warn");
     };
-    rec.onend = () => { stopUI(); if (statusLine.classList.contains("warn")) return; finishVoice(finalText || input.value); };
-    voice.rec = rec;
+    rec.onend = () => finishVoice(session, finalText || session.partial);
+    session.rec = rec;
     rec.start();
   }
 
-  async function startServerRec() {
+  async function startServerRec(session) {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (voice.session !== session) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    session.stream = stream;
     const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find(t => MediaRecorder.isTypeSupported(t)) || "";
     const media = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
-    voice.chunks = [];
-    media.ondataavailable = ev => { if (ev.data.size) voice.chunks.push(ev.data); };
+    const chunks = [];
+    media.ondataavailable = ev => { if (voice.session === session && ev.data.size) chunks.push(ev.data); };
     media.onstop = async () => {
+      if (voice.session !== session) return;
       stream.getTracks().forEach(t => t.stop());
+      session.stream = null;
       stopUI();
-      const blob = new Blob(voice.chunks, { type: media.mimeType || "audio/webm" });
+      const blob = new Blob(chunks, { type: media.mimeType || "audio/webm" });
       setStatus("正在转写…");
+      session.request = new AbortController();
       try {
-        const res = await fetch("/api/voice/transcribe", { method: "POST", headers: { "Content-Type": blob.type.split(";")[0] }, body: blob });
+        const res = await fetch("/api/voice/transcribe", { method: "POST", headers: { "Content-Type": blob.type.split(";")[0] }, body: blob, signal: session.request.signal });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || res.statusText);
-        finishVoice(data.text);
-      } catch (e) { setStatus("转写失败：" + e.message, "warn"); }
+        finishVoice(session, data.text);
+      } catch (e) {
+        if (voice.session !== session) return;
+        cancelVoice();
+        setStatus("转写失败：" + e.message, "warn");
+      }
     };
-    voice.media = media;
+    session.media = media;
     media.start();
   }
 
   async function toggleVoice() {
-    if (voice.active) {  // 再按一次结束
-      voice.rec ? voice.rec.stop() : voice.media && voice.media.state !== "inactive" && voice.media.stop();
-      return;
-    }
+    if (!state.open || document.hidden || document.body.classList.contains("zen")) return;
+    let session = voice.session;
     try {
-      voice.active = true; voice.rec = null; voice.media = null;
+      if (voice.active) {  // 再按一次结束，授权尚未返回则放弃录音
+        if (session.rec) session.rec.stop();
+        else if (session.media?.state === "recording") session.media.stop();
+        else cancelVoice();
+        return;
+      }
+      cancelVoice();
+      session = voice.session = { draft: input.value };
+      voice.active = true;
       micBtn.classList.add("recording"); micBtn.setAttribute("aria-pressed", "true");
       setStatus("正在聆听…说完后再点一次麦克风结束", "rec");
-      voice.mode === "server" ? await startServerRec() : startBrowserSR();
+      voice.mode === "server" ? await startServerRec(session) : startBrowserSR(session);
     } catch (e) {
-      stopUI();
+      if (voice.session !== session) return;
+      cancelVoice();
       setStatus(e.name === "NotAllowedError" ? "麦克风权限被拒绝" : "无法开始录音：" + e.message, "warn");
     }
   }
@@ -282,18 +331,42 @@
     set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 忽略 */ } },
   };
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-  const mobile = () => window.innerWidth < 760;
+  const mobile = () => window.innerWidth <= 760;
   const topLimit = () => (document.querySelector(".nav")?.offsetHeight || 0) + 8;
 
+  // 软键盘可能只改变可视视口，双指缩放时则保留原来的布局尺寸。
+  function availableArea() {
+    const v = window.visualViewport;
+    const useVisual = v && v.scale === 1;
+    const top = useVisual ? Math.max(0, v.offsetTop) : 0;
+    const bottom = useVisual ? Math.min(innerHeight, top + v.height) : innerHeight;
+    const y = bottom - top < 280 ? top : Math.max(top + 8, topLimit());
+    return { y, bottom };
+  }
+  function resizeLimits(x, y, bottom) {
+    const maxH = Math.max(1, bottom - y);
+    panel.classList.toggle("short", maxH < 220);
+    panel.style.setProperty("--chat-height-limit", maxH + "px");
+    panel.style.setProperty("--chat-width-limit", innerWidth - x - 8 + "px");
+  }
+  let placedW, placedH;
   function placeWindow() {
-    if (mobile()) { panel.removeAttribute("style"); return; }  // 手机：底部弹层，由 CSS 控制
+    const area = availableArea();
+    if (mobile()) {
+      panel.removeAttribute("style");
+      panel.style.setProperty("--chat-bottom", innerHeight - area.bottom + "px");
+      resizeLimits(0, area.y, area.bottom);
+      return;
+    }
     const w = store.get(WIN_KEY);
-    const W = clamp(w.w || 400, 320, window.innerWidth - 16);
-    const H = clamp(w.h || 580, 360, window.innerHeight - topLimit() - 8);
+    const W = clamp(w.w || 400, 320, innerWidth - 16);
+    const H = Math.min(Math.max(w.h || 580, 360), Math.max(1, area.bottom - area.y - 8));
     // 页面可以声明右侧有常驻面板（如启动台的点子栏），默认位置就避开它
     const offR = typeof XF.chatOffsetRight === "function" ? XF.chatOffsetRight() : 0;
     const x = clamp(w.x ?? window.innerWidth - W - 24 - offR, 8, window.innerWidth - W - 8);
-    const y = clamp(w.y ?? window.innerHeight - H - 24, topLimit(), window.innerHeight - H - 8);
+    const y = clamp(w.y ?? area.bottom - H - 24, area.y, area.bottom - H - 8);
+    resizeLimits(x, y, area.bottom - 8);
+    placedW = Math.round(W); placedH = Math.round(H);
     Object.assign(panel.style, { left: x + "px", top: y + "px", width: W + "px", height: H + "px" });
   }
   function placeBall() {
@@ -320,7 +393,8 @@
       if (!moved && Math.hypot(dx, dy) < 4) return;
       moved = true; el.classList.add("dragging");
       el.style.left = clamp(start.left + dx, 8, window.innerWidth - start.w - 8) + "px";
-      el.style.top = clamp(start.top + dy, topLimit(), window.innerHeight - start.h - 8) + "px";
+      const area = availableArea();
+      el.style.top = clamp(start.top + dy, area.y, area.bottom - start.h - 8) + "px";
     });
     const end = () => {
       if (!start) return;
@@ -334,21 +408,30 @@
 
   function setupFloating() {
     const head = panel.querySelector(".chat-head");
-    draggable(panel, head, r => store.set(WIN_KEY, { ...store.get(WIN_KEY), x: Math.round(r.left), y: Math.round(r.top) }));
+    draggable(panel, head, r => {
+      store.set(WIN_KEY, { ...store.get(WIN_KEY), x: Math.round(r.left), y: Math.round(r.top) });
+      resizeLimits(r.left, r.top, availableArea().bottom - 8);
+    });
     head.addEventListener("dblclick", e => {  // 双击标题栏：复位到右下角默认大小
       if (e.target.closest("button")) return;
       store.set(WIN_KEY, {}); placeWindow();
     });
-    // 右下角拖拽缩放（CSS resize）后记住大小
+    // 只记录用户手动缩放后的尺寸。旋屏或键盘挤压时不覆盖个人设置。
     let t;
     new ResizeObserver(() => {
       if (mobile() || panel.classList.contains("hidden")) return;
+      const w = panel.offsetWidth, h = panel.offsetHeight;
+      if (w === placedW && h === placedH) return;
+      placedW = w; placedH = h;
       clearTimeout(t);
-      t = setTimeout(() => store.set(WIN_KEY, { ...store.get(WIN_KEY), w: panel.offsetWidth, h: panel.offsetHeight }), 300);
+      t = setTimeout(() => store.set(WIN_KEY, { ...store.get(WIN_KEY), w, h }), 150);
     }).observe(panel);
     const wasDragged = draggable(fab, fab, r => store.set(BALL_KEY, { x: Math.round(r.left), y: Math.round(r.top) }));
     fab.addEventListener("click", e => { if (wasDragged()) e.stopImmediatePropagation(); }, true);  // 拖完松手不触发打开
     window.addEventListener("resize", () => { placeWindow(); placeBall(); });
+    for (const event of ["resize", "scroll"]) {
+      window.visualViewport?.addEventListener(event, () => { if (state.open) placeWindow(); });
+    }
     placeWindow(); placeBall();
   }
 
@@ -421,7 +504,16 @@
     setOpen(state.open);
     detectVoice();
     // 供其他页面模块调用（如启动台点子上的“问助手”）：打开浮窗并直接提问
-    window.XF.chat = { open: () => setOpen(true), ask: text => { setOpen(true); if (busy) { input.value = text; return; } send(text); } };
+    window.XF.chat = {
+      open: () => setOpen(true),
+      close: () => setOpen(false),
+      ask(text) {
+        setOpen(true);
+        if (!state.open) return;
+        if (busy) { input.value = text; return; }
+        send(text);
+      },
+    };
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount);
