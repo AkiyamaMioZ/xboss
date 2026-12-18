@@ -162,7 +162,12 @@
       });
       g.addEventListener("focusout", () => setTimeout(() => { if (!g.contains(document.activeElement)) setOpen(g, false); }, 0));
       if (hoverable) {
-        g.addEventListener("pointerenter", () => { clearTimeout(t); closeAll(g); setOpen(g, true); });
+        // 退出沉浸会让菜单出现在静止的鼠标下，启动台只响应真正的移动。
+        g.addEventListener(document.body.classList.contains("lp") ? "pointermove" : "pointerenter", e => {
+          if (e.pointerType==="touch") return;
+          clearTimeout(t);
+          if (!g.classList.contains("open")) {closeAll(g); setOpen(g, true);}
+        });
         g.addEventListener("pointerleave", () => { clearTimeout(t); t = setTimeout(() => setOpen(g, false), 160); });
       }
     });

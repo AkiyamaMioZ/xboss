@@ -162,6 +162,14 @@
     if (on) {
       if ($("lp-rail").classList.contains("open")) document.querySelector(".rail-close").click();
       if (!pop.hidden) prefs(false);
+      if(document.querySelector(".chat-panel:not(.hidden)")) XF.chat?.close?.();
+    }
+    if (!on && location.protocol!=="file:") {
+      const url=new URL(location.href);
+      if (url.searchParams.has("play")) {
+        url.searchParams.delete("play");
+        history.replaceState(null,"",url);
+      }
     }
     document.body.classList.toggle("zen", on);
     S.emit("zen",on);
@@ -170,10 +178,11 @@
       if (el) el.inert=on;
     }
     $("zen").setAttribute("aria-pressed", String(on));
-    $("zen").title = on ? "退出沉浸模式（Esc）" : "沉浸模式";
+    $("zen").title = on ? "退出沉浸模式（Esc）" : $("drive-title").textContent+"（F）";
     $("zen").setAttribute("aria-label", $("zen").title);
   }
   $("zen").onclick = () => zen(!document.body.classList.contains("zen"));
+  if(new URLSearchParams(location.search).get("play")==="1") zen(true);
   document.addEventListener("keydown", e => {
     if (e.key !== "Escape" || e.defaultPrevented) return;
     if (!pop.hidden) { prefs(false); toggle.focus(); }

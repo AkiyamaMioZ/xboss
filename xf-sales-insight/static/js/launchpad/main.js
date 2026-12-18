@@ -22,6 +22,7 @@
   const clock = '<svg class="clock" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M10 5v5l3 2"/></svg>';
 
   XF.renderNav("index.html",{overlay:true,theme:false});
+  if(new URLSearchParams(location.search).get("play")==="1") document.body.classList.add("zen");
   S.init($("lp-stage"));
   if (state.still) S.setMotion(false);
   if (!order.length) return;
@@ -42,8 +43,8 @@
     const attr='type="button" role="radio" tabindex="-1" aria-checked="false" aria-describedby="hud-scene-hint"';
     grid.innerHTML=order.map(id=>{
       const sc=scenes[id];
-      return '<button '+attr+' data-s="'+id+'"><img alt="" decoding="async" src="'+XF.esc(sc.art.src)+'" style="object-position:'+
-        sc.art.focus*100+'% 50%">'+check+'<b>'+XF.esc(sc.name)+'</b></button>';
+      return '<button '+attr+' data-s="'+id+'"><img alt="" decoding="async" src="'+XF.esc(sc.art?.src || "img/scenes/"+id+".webp")+'" style="object-position:'+
+        (sc.art?.focus??.5)*100+'% 50%">'+check+'<b>'+XF.esc(sc.name)+'</b></button>';
     }).join("")+'<button '+attr+' data-s="auto">'+clock+'<b>随时间切换</b><span class="auto-name"></span>'+check+'</button>';
   }
   function paintScenes() {
@@ -127,9 +128,8 @@
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.repeat || !gallery.hidden ||
         e.target.closest('input,button[role="radio"],textarea,select,[contenteditable],dialog,.chat-panel') ||
         document.querySelector("dialog[open]")) return;
-    const zen=document.body.classList.contains("zen");
-    if(e.key==="[" || (zen && e.key==="ArrowLeft")) {e.preventDefault();advance(-1);}
-    if(e.key==="]" || (zen && e.key==="ArrowRight")) {e.preventDefault();advance(1);}
+    if(e.key==="[") {e.preventDefault();advance(-1);}
+    if(e.key==="]") {e.preventDefault();advance(1);}
   });
 
   // 自动模式也要覆盖电脑从休眠恢复、浏览器从后台切回的情况。

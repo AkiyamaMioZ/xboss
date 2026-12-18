@@ -7,11 +7,7 @@ body.lp {
   --frost: #e4f2ff;
   background: #061931; color:#fcfcff; font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
 }
-#skyline,#depth {position:fixed;inset:0;display:none;pointer-events:none}
-#skyline {max-width:none;user-select:none;right:auto;bottom:auto}
-.moonlight #depth:not([hidden]) {display:block}
 .lp-vignette {background:linear-gradient(90deg,#030f22c7, #03152c70 35%,transparent 64%),linear-gradient(#020b1d55,transparent 25%,transparent 68%,#030e2080)}
-.moonlight .lp-vignette {background:linear-gradient(90deg,#0415308c,#06173630 34%,transparent 55%),linear-gradient(#0613284d,transparent 28%,transparent 76%,#020e2070)}
 .lp .nav {
   background:none;border:none;padding:0 var(--edge);gap:0;--nav-text:#d7e3f2;
 }
@@ -124,8 +120,6 @@ body.lp {
 .lp .subtool:hover {background:#ffffff20}
 .welcome,.lp .nav,.lp .lp-rail-tab,.lp .lp-vignette {transition:opacity .45s ease}
 .lp.zen :is(.welcome,.nav,.lp-rail-tab,.lp-peek,.lp-vignette,.chat-panel,.lp-spark) {opacity:0;pointer-events:none}
-.lp.zen .lp-hud {opacity:.45;transition:opacity .4s}
-.lp.zen .lp-hud:hover,.lp.zen .lp-hud:focus-within {opacity:1}
 @media (max-width:1200px){
   .lp .nav-agent {padding:0;width:36px;justify-content:center}
   .lp .nav-agent span {display:none}
@@ -148,7 +142,6 @@ body.lp {
 }
 @media(max-width:760px){
   body.lp {--edge:20px;--nav-h:58px}
-  .lp:not(.zen) #skyline {mask-image:linear-gradient(#000 71%,transparent 100%)}
   .lp .lp-vignette {background:linear-gradient(#02132630,transparent 20%,#06193180 36%,#061931 58%),linear-gradient(90deg,#06162a8c,transparent 75%)}
   .lp .nav {justify-content:space-between}
   .lp .nav-brand .title {font-size:19px}
@@ -235,9 +228,6 @@ body.lp {
 /* 正文透明处仍可触摸场景。气泡、按钮等交互区维持自己的点击目标。 */
 .welcome {pointer-events:none}
 .lp:not(.zen) .welcome :is(button,input,a,form) {pointer-events:auto}
-@media (max-width:760px) and (orientation:portrait) {
-  .lp:not(.zen) :is(#lp-stage,#depth) {mask-image:linear-gradient(black 42%,transparent 60%)}
-}
 /* 模糊远处高光，给顶端导航留出对比度。小屏保持 40% 左右的观景空间。 */
 .lp .lp-vignette::before {
   content:"";position:absolute;inset:0 0 auto;height:calc(var(--nav-h)*1.8);
@@ -251,7 +241,6 @@ body.lp {
     background:linear-gradient(#02132628,transparent 26%,#06193155 39%,#061931 56%),
       radial-gradient(ellipse 68% 24% at 15% 19%,#0013269e,transparent);
   }
-  .lp:not(.zen) #skyline {mask-image:linear-gradient(#000 79%,transparent 100%)}
   .lp .welcome h1,.lp .almanac {text-shadow:0 1px 12px #02152bbd}
 }
 @media (max-width:760px) and (orientation:portrait) and (max-height:765px) {

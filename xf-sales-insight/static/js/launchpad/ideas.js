@@ -41,7 +41,7 @@
   const refs = arr => Array.isArray(arr) ? arr.filter(b=>b && typeof b.id==="string")
     .map(({id,ts,read})=>({id,ts,read:!!read})) : [];
   const stored=read(STORE);
-  const state = { ...fresh(), pace:"daily", scene:"moon", rail:false, sound:false, tab:"today", ...prefs(stored) };
+  const state = { ...fresh(), pace:"daily", scene:"road", rail:false, sound:false, tab:"today", ...prefs(stored) };
   if (!Object.hasOwn(PACES,state.pace)) state.pace="daily";
   if (!["today","kept","ask"].includes(state.tab)) state.tab="today";
   // 迁移旧版的收藏、冷却和已读标记。无法确认来源的旧卡片不得跟随另一张表显示。
@@ -129,6 +129,7 @@
   function schedule(sec) { nextAt = sec > 0 ? performance.now() + sec * 1000 : Infinity; paintFoot(); }
   function emitOne(manual) {
     if (pending || !S.scene || document.body.classList.contains("zen")) return;
+    if (!manual && S.scene.playing) { schedule(12); return; }
     if (ideaError) { if (manual) reload(); return; }
     if (!summary.revision) { if (manual) LP.toast("正在读取点子…"); return; }
     const idea = pick();
@@ -138,6 +139,10 @@
     }
     if (manual && state.tab !== "today") {
       state.tab="today"; openId=null; save(); renderList();
+    }
+    if (S.reduceMotion || S.view.parked || S.scene.playing) {
+      pending={idea,why:whyText(idea)};
+      deliver(null); return;
     }
     const carrier = S.scene.spawn(idea, S);
     carrier.color = TYPES[idea.type].color;
@@ -183,6 +188,12 @@
     schedule(state.pace === "quiet" ? 0 : 2.4);
   }
   S.on("scene", cancelDelivery);
+  function finishPending() {
+    if (pending) deliver(null);
+    if (S.scene) S.scene.carriers.length=0;
+  }
+  S.on("motion",enabled=>{if(!enabled)finishPending();});
+  S.on("park",finishPending);
   S.on("zen", on => {
     if (!on) return;
     hidePeek();
