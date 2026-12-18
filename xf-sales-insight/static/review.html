@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>反馈核验 · xBoss</title>
+  <script>try{var t=new URLSearchParams(location.search).get("theme")||localStorage.getItem("xf-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+  <link rel="icon" href="img/favicon.svg">
+  <link rel="stylesheet" href="css/app.css">
+  <script src="js/common.js"></script>
+  <script src="js/agent.js"></script>
+  <script src="js/chat.js"></script>
+  <style>
+    main.page { max-width: 1200px; padding-top: 34px; }
+    .rv-stats,.rv-item { background:var(--surface); border:1px solid var(--border); border-radius:10px; padding:20px 24px; }
+    .rv-stats { display:grid; grid-template-columns:1.7fr repeat(3,1fr); gap:18px; }
+    .rv-stats div + div { padding-left:20px; border-left:1px solid var(--border); }
+    .rv-stats span,.rv-meta,.rv-facts,.rv-runs { color:var(--text-2); font-size:13px; }
+    .rv-stats b { display:block; margin-top:4px; font-size:25px; font-variant-numeric:tabular-nums; }
+    .rv-stats progress { width:95%; height:7px; display:block; margin-top:6px; accent-color:var(--c2); }
+    .rv-runs { margin:12px 2px 30px; line-height:1.8; }
+    .rv-runs p { max-width:76ch; }
+    .rv-runs li { margin-bottom:10px; }
+    .rv-runs ol { padding-left:22px; }
+    .rv-runs button { margin-top:6px; }
+    .rv-bar,.rv-act { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+    .rv-bar { justify-content:space-between; margin-bottom:12px; }
+    .rv-bar h2 { margin:0; font-size:17px; }
+    .rv-bar .seg button { min-height:36px; }
+    .rv { display:grid; gap:12px; }
+    .rv-item { overflow-wrap:anywhere; min-width:0; }
+    .rv-item h3 { margin:0 0 5px; font-size:16px; }
+    .rv-text { margin:14px 0 8px; padding:12px; background:var(--surface-2); border-left:3px solid var(--c2); white-space:pre-wrap; line-height:1.7; }
+    .rv-facts { margin:12px 0; display:grid; gap:6px 20px; grid-template-columns:1fr 1fr; }
+    .rv-facts div { display:flex; align-items:baseline; gap:12px; border-bottom:1px solid var(--border); padding:6px 0; }
+    .rv-facts b { flex:none; color:var(--text); font-variant-numeric:tabular-nums; }
+    .rv-facts span { flex:1; }
+    .rv-choice { padding:6px 0; }
+    .rv-act { margin-top:14px; }
+    .rv-act button { min-height:36px; }
+    .rv-alert,.rv-meta.bad { color:var(--brand-ink); }
+    .rv-alert { margin:8px 0; }
+    summary { cursor:pointer; }
+    @media (max-width:1023px) {
+      .chat-fab,.nav-agent kbd { display:none; }
+      .nav-agent { display:inline-flex; width:34px; justify-content:center; padding:0; }
+      .nav-agent .spark { width:17px; height:17px; }
+      .nav { gap:8px; padding:0 10px; }
+      .nav-right { gap:6px; }
+    }
+    @media (max-width:580px) {
+      .nav-brand svg,.nav-menu > a.nav-item,.page-head > .btn { display:none; }
+      .nav-brand .title { display:block; color:#fff; }
+      .nav-item { padding:0 5px; gap:2px; }
+      .nav-item .caret { width:9px; }
+      .nav-group.active > .nav-item::after { left:5px; right:5px; }
+      .nav-menu { overflow-x:auto; scrollbar-width:none; }
+    }
+    @media (max-width:370px) {
+      .nav-item .caret { display:none; }
+      .nav { padding:0 6px; gap:4px; }
+      .nav-item { font-size:12px; padding:0 2px; }
+      .nav-right { gap:2px; }
+    }
+    @media (max-width:760px) {
+      main.page { padding-top:20px; }
+      .rv-stats,.rv-item { padding:16px; }
+      .rv-stats { grid-template-columns:1fr 1fr; gap:14px; }
+      .rv-stats div:nth-child(3) { border:none; padding-left:0; }
+      .rv-stats b { font-size:20px; }
+      .rv-facts { grid-template-columns:1fr; }
+      .rv-bar .seg button { padding:6px 10px; }
+      .rv-runs { margin-bottom:24px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="page-head">
+      <div><span class="eyebrow">Feedback Review</span><h1>反馈核验</h1>
+        <div class="sub">核对自填解读的事实和口径，查看本机离线偏好学习进度。</div></div>
+      <a href="index.html" class="btn">返回启动台</a>
+    </header>
+    <section id="stats" class="rv-stats" aria-label="偏好学习进度"></section>
+    <details class="rv-runs" id="runs">
+      <summary>离线 DPO 如何影响解读顺序？</summary>
+      <p>选择 A 或 B 形成一对偏好。自填 C 通过人工核验和数字检查后，分别与 A、B 比较，两对合计一次。相同用户对同一问题、同一份数据只计一次。选择“两版都不喜欢”只作记录。</p>
+      <p>本机每积累 200 次有效反馈，就锁定该批样本并在后台训练解读排序器。它调整增长与风险两种角度的默认先后顺序，个人明确设置优先。此过程不修改大语言模型。</p>
+      <p>评测按问题留出约 20% 的样本，复核事实数字。整体与单独 A/B 的偏好命中率均须达到 60%，并且都比原版高至少 5 个百分点，才会启用新版本。</p>
+      <div id="history"></div>
+    </details>
+    <div class="rv-bar">
+      <h2>自填答案 C</h2>
+      <div class="seg" id="tabs" role="group" aria-label="核验状态">
+        <button type="button" aria-pressed="true" data-s="pending" class="on">待核验</button>
+        <button type="button" aria-pressed="false" data-s="verified">已通过</button>
+        <button type="button" aria-pressed="false" data-s="rejected">已驳回</button>
+      </div>
+    </div>
+    <div id="notice" class="rv-alert" role="alert"></div>
+    <section class="rv" id="list" aria-live="polite"></section>
+  </main>
+  <script>
+  (() => {
+    XF.renderNav("review.html");
+    const $ = id => document.getElementById(id), esc = XF.esc;
+    const states = {running:"评测中",released:"已发布",rejected:"未达标",rolled_back:"已回退",failed:"任务失败",interrupted:"中断后已解锁"};
+    const pct = n => (100*n).toFixed(1) + "%";
+    const version = n => n ? "V" + n : "初始版";
+    let status = "pending", timer, generation = 0;
+
+    function renderStats(s) {
+      const running = s.runs.some(run => run.state === "running");
+      $("tabs").querySelector('[data-s="pending"]').textContent = s.pending ? "待核验 " + s.pending : "待核验";
+      $("stats").innerHTML = `
+        <div><span>${running ? "下一批有效反馈" : "本批有效反馈"}</span>
+          <b>${s.ready} <span>/ ${s.threshold} 次</span></b>
+          <progress aria-label="本批有效反馈" value="${s.ready}" max="${s.threshold}"></progress></div>
+        <div><span>累计有效反馈</span><b>${s.valid} <span>次</span></b></div>
+        <div><span>累计偏好对</span><b>${s.pairs} <span>对</span></b></div>
+        <div><span>线上排序版本</span><b>${version(s.version)}</b><span>${running ? "后台评测中" : "积累反馈中"}</span></div>`;
+      $("history").innerHTML = s.runs.length ? "<strong>最近批次</strong><ol>" + s.runs.map(r => {
+        const e = r.report;
+        return `<li>V${r.id} · ${states[r.state]} · 基于${version(r.base)}
+          ${e.count ? `<br>数字复核通过 ${e.checked} / ${e.count} 次，训练 ${e.train_pairs} 对，留出 ${e.held_questions} 个问题` : ""}
+          ${e.candidate != null ? `<br>总体命中率 ${pct(e.baseline)} → ${pct(e.candidate)}，A/B 命中率 ${pct(e.ab_baseline)} → ${pct(e.ab_candidate)}` : ""}
+          ${e.reason ? "<br>" + esc(e.reason) : ""}</li>`;
+      }).join("") + "</ol>" : "<p>还没有完成的训练批次。</p>";
+      if (s.version && !running) {
+        $("history").insertAdjacentHTML("beforeend", `<button type="button" class="btn" data-version="${s.version}">回退至${version(s.base)}</button>`);
+      }
+      clearTimeout(timer);
+      if (running) timer = setTimeout(() => XF.api("analysis/stats").then(renderStats).catch(showError), 1800);
+    }
+
+    function answer(it) {
+      const checked = /找不到|重复|缺少|已有反馈|未核实|完全相同|不一致|不存在|请提供/.test(it.check_note);
+      const detail = (it.facts[0] || {}).source;
+      const {period_from, period_to, ...filters} = it.subject.filters || {};
+      const scope = [
+        period_from === period_to ? period_from : [period_from, period_to].filter(Boolean).join(" – "),
+        it.subject.compare === "yoy" ? "同比" : it.subject.compare === "mom" ? "环比" : "",
+        ...Object.values(filters)
+      ].filter(Boolean).join(" · ");
+      const link = detail && /^detail\.html\?/.test(detail.url) ? `<a href="${esc(detail.url)}">核对合同明细 ↗</a>` : "";
+      return `<article class="rv-item" data-id="${it.id}">
+        <h3>${esc(it.question || it.subject.title || "")}</h3>
+        <div class="rv-meta">${new Date(it.ts * 1000).toLocaleString("zh-CN")} · 本机用户 ${esc(it.uid.slice(-6))}</div>
+        <div class="rv-meta">${esc(scope)}</div>
+        <div class="rv-text">${esc(it.text)}</div>
+        <div class="rv-meta ${checked ? 'bad' : ''}">${esc(it.check_note)}
+          ${status === "verified" ? (it.eligible ? " · 已计入两对偏好" : " · 不计入训练") : ""}</div>
+        <div class="rv-facts">${it.facts.map(f => `<div>${esc(f.id)}<span>${esc(f.label)}</span><b>${esc(f.text)}</b></div>`).join("")}</div>
+        <details class="rv-meta"><summary>对照原始解读</summary>
+          ${it.answers.map((a, i) => `<div class="rv-choice"><b>${i ? "B" : "A"} · ${esc(a.angle_label)}</b>　${esc(a.text)}</div>`).join("")}
+        </details>
+        <div class="rv-act">${status === "pending" ? `<button type="button" class="btn primary" data-v="verified">核验通过</button>
+          <button type="button" class="btn" data-v="rejected">驳回</button>` : ""}${link}</div>
+      </article>`;
+    }
+
+    function showError(error) { $("notice").textContent = error.message || "请检查本地服务。"; }
+    async function load() {
+      const request = ++generation;
+      $("notice").textContent = "";
+      $("list").textContent = "正在读取反馈…";
+      try {
+        const [s, data] = await Promise.all([XF.api("analysis/stats"), XF.api("analysis/review", {status})]);
+        if (generation !== request) return;
+        renderStats(s);
+        $("list").innerHTML = data.items.length ? data.items.map(answer).join("") : `<div class="empty-state">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M20 12V5H4v15h9m-5-10h8m-8 5h3m4 3 2 2 5-6" stroke-linejoin="round" stroke-linecap="round"/></svg>
+          <b>${{pending:"暂无待核验的答案",verified:"还没有核验通过的答案",rejected:"还没有驳回的答案"}[status]}</b>
+          ${status === "pending" ? "<p>在启动台点开一个推荐问题，选择「写下我的答案」，就可以在这里核验。</p>" : ""}
+          </div>`;
+      } catch (err) { if (generation === request) { $("list").textContent = ""; showError(err); } }
+    }
+
+    $("tabs").addEventListener("click", e => {
+      const b = e.target.closest("button[data-s]");
+      if (!b) return;
+      status = b.dataset.s;
+      $("tabs").querySelectorAll("button").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); });
+      load();
+    });
+    document.addEventListener("click", async e => {
+      const b = e.target.closest("button[data-v],button[data-version]");
+      if (!b) return;
+      const rollback = b.hasAttribute("data-version");
+      if (rollback && !confirm("确认回退线上排序版本？不会清除反馈记录。")) return;
+      b.disabled = true;
+      try {
+        if (rollback) await XF.post("analysis/rollback", {version: +b.dataset.version});
+        else await XF.post("analysis/review", {id:+b.closest(".rv-item").dataset.id, status:b.dataset.v});
+        await load();
+      } catch (err) { showError(err); b.disabled = false; }
+    });
+    XF.agent.register("review.html", {getState: () => ({status})});
+    load().finally(() => document.dispatchEvent(new Event("xf:ready")));
+  })();
+  </script>
+</body>
+</html>

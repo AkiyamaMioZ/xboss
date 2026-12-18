@@ -1,0 +1,542 @@
+/* 公共模块：导航、主题、API、格式化、图表注册、筛选状态、多选组件。
+ * 无构建步骤、无框架，所有页面通过 <script src> 引入，挂在 window.XF 上。 */
+(function () {
+  "use strict";
+
+  // ---------------- 主题 ----------------
+  const THEME_KEY = "xf-theme";
+  const mql = window.matchMedia("(prefers-color-scheme: dark)");
+  function effectiveTheme() {
+    const t = document.documentElement.getAttribute("data-theme");
+    return t || (mql.matches ? "dark" : "light");
+  }
+  function setTheme(t) {
+    document.documentElement.setAttribute("data-theme", t);
+    try { localStorage.setItem(THEME_KEY, t); } catch (e) { /* 隐私模式等场景忽略 */ }
+    themeChanged();
+  }
+  function toggleTheme() { setTheme(effectiveTheme() === "dark" ? "light" : "dark"); }
+  mql.addEventListener("change", () => { if (!document.documentElement.getAttribute("data-theme")) themeChanged(); });
+  function themeChanged() {
+    paintThemeIcon();
+    Charts.rerenderAll();
+    window.dispatchEvent(new CustomEvent("xf:theme", { detail: { theme: effectiveTheme() } }));   // 自己画图（不走 Charts 注册）的页面靠它重画
+  }
+
+  // ---------------- 导航 ----------------
+  const LOGO = `<svg viewBox="80 170 1700 230" aria-label="xFusion" role="img">
+    <g fill="var(--logo-ink)">
+      <path d="M1090,267.1c-16.2-2.2-58.2-7.1-86.2-11.9-15.2-2.6-27.3-7.1-26.3-18,1.4-15.1,32.2-21.1,64.3-20,31.4,1.1,53.3,7.7,66.5,21.4l39.9-21.2c-19.1-27.5-55.8-39.9-104.9-41.6-56.9-2-94.4,12.7-107.6,36.6-17,31-1.4,69.9,54.6,80,9.5,1.7,60.5,7.5,88.5,12.4,15.2,2.6,32.6,8.9,26.4,24.8-4.8,12.4-27.5,21.4-68.1,20-37.3-1.3-62.8-8.4-74.7-33.6l-39,20.7c10.8,22.4,29.4,37,51.6,44.1,18.4,5.9,39,9.6,60.6,10.4,18,.6,36.8-1.2,55.6-4.7,18.5-3.5,43.3-15.2,54.1-33.6,23.5-40.2-4.2-78.7-55.3-85.7Z"/>
+      <path d="M1515.6,258c-6.7-40.9-31.2-67.6-71.2-76.3-18.5-4-34.5-5.8-53.3-5.8h0s0,0,0,0h0s0,0,0,0c-18.8,0-34.8,1.7-53.3,5.8-40.1,8.7-64.5,35.4-71.2,76.3-2.8,16.8-2.6,34.9.2,51.7,6.7,39.9,30.8,65.9,69.6,75.1,18.6,4.4,39.2,6.5,54.7,6.5h0s0,0,0,0c15.5,0,36.1-2.1,54.7-6.5,38.8-9.2,62.9-35.2,69.6-75.1,2.8-16.8,3-34.9.2-51.7ZM1391.1,349.7c-70.9,0-82.4-28.8-82.7-66.1-.3-37.1,13.2-66.4,82.7-66.4s83,29.3,82.7,66.4c-.3,37.3-11.8,66.1-82.7,66.1Z"/>
+      <polygon points="1763 385.2 1720.7 385.2 1592 242.7 1592 385.2 1549.6 385.2 1549.6 182.2 1597.2 182.2 1718.8 316.8 1718.8 182.2 1763 182.2 1763 385.2"/>
+      <polygon points="623.8 270 623.8 311.6 473.9 311.6 473.9 385.3 429 385.3 429 385.3 429 182.3 623.8 182.3 623.8 222.8 473.9 222.8 473.9 270 623.8 270"/>
+      <rect x="1186.2" y="182.2" width="44.1" height="203"/>
+      <path d="M893.4,182.3h-44.9s0,63.5,0,93.5c0,50.6-20.8,72.7-70.9,72.7s-70.9-22.1-70.9-72.7c0-30,0-93.5,0-93.5h-44.9s-.1,72.6,0,107.3c0,70.6,53,100.4,115.8,100.4s115.8-29.9,115.8-100.4c.1-34.7,0-107.3,0-107.3Z"/>
+    </g>
+    <g fill="var(--brand)">
+      <path d="M382.2,182.3c-3.2,0-32.7.7-64.7,24.2-10.7,7.8-23,20.7-34.7,36.3-10.9-15-23.2-27.7-36.6-37.7-28.8-21.4-59.5-22.8-65.4-22.8-55.9,0-101.3,45.6-101.3,101.5s45.4,101.6,101.2,101.6h.2c3.5,0,35.5-.7,65.8-23.2,26.6-19.8,42-45,56.8-69.4,11.2-18.5,21.8-35.9,36.3-48.4,11.7-10.1,26.8-16.7,42.5-18.6h.9v-43.5h-1ZM257.7,283.8c-10.7,18.6-23.3,33.4-37.4,43.8-18.3,13.6-38.7,14.2-39.5,14.2-32,0-57.9-26.1-57.9-58.1s26-58.1,58-58.1c.2,0,20.6.3,39.4,14.2,14.1,10.4,26.6,25.2,37.4,43.8Z"/>
+      <path d="M343.1,326.1c-7.5-5.5-17.9-16.8-27.2-29.5-7.8,12.7-15.9,25.5-25.8,37.5,9.5,11.5,18.9,20.9,27.4,27.1,32.1,23.5,61.4,24.1,64.7,24.1h1v-43.5h-1c-.2,0-18.3-.6-39.1-15.8Z"/>
+    </g></svg>`;
+  const ICON_SUN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>`;
+  const ICON_MOON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>`;
+  // xBoss 的菜单：启动台是首页；经营分析、人力资源、伙伴看板的各个页面收在二级菜单里
+  const MENU = [
+    { key: "home", name: "启动台", href: "index.html" },
+    { key: "sales", name: "经营分析", items: [
+      ["overview.html", "经营总览", "一屏看清经营全貌"],
+      ["analysis.html", "多维分析", "任选两个角度交叉对比"],
+      ["detail.html", "明细查询", "按任意条件查每一笔合同"],
+      ["customer.html", "客户洞察", "客户排行与客户画像"],
+      ["review.html", "反馈核验", "核验用户自填的分析答案"]] },
+    { key: "hr", name: "人力资源", items: [
+      ["hr-cockpit.html", "人力驾驶舱", "组织、干部、员工，HRBP 与主管双视角"],
+      ["hr-plan.html", "战略到人", "SP → BP → 组织配置 → 个人目标"],
+      ["hr-efficiency.html", "岗位人效", "投入、产出、费用，是否符合预期"],
+      ["hr-people.html", "人员画像", "六维画像，点任何人看全貌"],
+      ["hr-review.html", "人才盘点", "绩效 × 潜力九宫格"],
+      ["hr.html", "人才结构", "部门、年龄、司龄、职级、学历"],
+      ["hr-roster.html", "人员盘点表", "按格子、按梯队看名单"],
+      ["hr-data.html", "数据维护", "预期与产出的录入、导入和修订记录"]] },
+    { key: "partner", name: "伙伴看板", items: [
+      ["pt-cockpit.html", "伙伴经营面板", "态势图 + 六个考察维度 + 今日提醒"],
+      ["pt-relation.html", "关系与动作", "组织型关系、七项关键动作与节奏"],
+      ["pt-people.html", "关键人物", "伙伴侧人物画像，一句话快捷录入"],
+      ["pt-business.html", "投入与经营", "人财物投入排名、认证级别经营数据"],
+      ["pt-watch.html", "动态与名单", "黑黄名单交叉检查、伙伴动态、飞书提醒"],
+      ["pt-map.html", "作战地图", "原表表头、项目机会点、业务设计"]] },
+  ];
+  // 不在菜单里的二级页面（专题、合同、客户画像）归属到哪个分组
+  const PAGE_GROUP = { "module.html": "sales", "contract.html": "sales", "hr-module.html": "hr" };
+  const ICON_CARET = `<svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const ICON_SPARK = `<svg class="spark" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 9.4 6.6 14.5 8 9.4 9.4 8 14.5 6.6 9.4 1.5 8 6.6 6.6Z" fill="currentColor"/></svg>`;
+
+  /** renderNav(active, {app, meta, overlay, theme})
+   *  active：当前页面文件名；app：sales | hr | partner（专题等不在菜单里的页面用来决定高亮哪个分组）；
+   *  overlay：启动台用的透明顶栏；theme=false 时不显示主题切换；meta 为返回 {updated_at, source} 的 Promise */
+  function renderNav(active, opts = {}) {
+    const groupOf = key => MENU.find(m => m.key === key);
+    const activeGroup = active === "index.html" ? "home"
+      : (MENU.find(m => (m.items || []).some(([h]) => h === active)) || groupOf(PAGE_GROUP[active] || opts.app || "sales")).key;
+    const nav = document.createElement("header");
+    nav.className = "nav" + (opts.overlay ? " nav-overlay" : "");
+    nav.innerHTML = `
+      <a class="nav-brand" href="index.html" title="回到启动台">${LOGO}<span class="sep"></span><span class="title">xBoss</span></a>
+      <nav class="nav-menu" aria-label="主菜单">${MENU.map(m => {
+        if (!m.items) return `<a class="nav-item${activeGroup === m.key ? " active" : ""}" href="${m.href}"${activeGroup === m.key ? ' aria-current="page"' : ""}>${ICON_SPARK}<span>${m.name}</span></a>`;
+        const cur = m.items.find(([h]) => h === active);
+        return `<div class="nav-group${activeGroup === m.key ? " active" : ""}" data-group="${m.key}">
+          <button class="nav-item" type="button" aria-haspopup="true" aria-expanded="false"><span>${m.name}</span>${cur ? `<span class="nav-cur">${cur[1]}</span>` : ""}${ICON_CARET}</button>
+          <div class="nav-drop" role="menu" aria-label="${m.name}">${m.items.map(([h, name, desc]) =>
+            `<a role="menuitem" href="${h}" class="${h === active ? "on" : ""}"${h === active ? ' aria-current="page"' : ""}><b>${name}</b><span>${desc}</span></a>`).join("")}</div>
+        </div>`;
+      }).join("")}</nav>
+      <div class="nav-right">
+        <span class="badge" id="nav-source" title="当前为虚拟演示数据">演示数据</span>
+        <span class="updated" id="nav-updated"></span>
+        <span class="nav-clock" id="nav-clock"></span>
+        <button class="nav-agent" id="nav-agent" type="button" aria-label="打开智能助手（快捷键 /）" title="智能助手（快捷键 /）">${ICON_SPARK}<span>智能助手</span><kbd>/</kbd></button>
+        ${opts.theme === false ? "" : `<button class="icon-btn" id="theme-btn" type="button" aria-label="切换浅色/深色模式" title="切换浅色/深色模式"></button>`}
+      </div>`;
+    document.body.prepend(nav);
+    // 无障碍：键盘用户第一下 Tab 可以直接跳过导航进入正文
+    const main = document.querySelector("main") || document.querySelector(".lp-greet");
+    if (main) {
+      if (!main.id) main.id = "main";
+      if (!main.hasAttribute("tabindex")) main.setAttribute("tabindex", "-1");
+      const skip = document.createElement("a");
+      skip.className = "skip-link"; skip.href = "#" + main.id; skip.textContent = "跳到主要内容";
+      document.body.prepend(skip);
+    }
+    nav.querySelector("#theme-btn")?.addEventListener("click", toggleTheme);
+    bindNavMenus(nav);
+    // 大屏时钟：每 15 秒刷新
+    const clock = nav.querySelector("#nav-clock");
+    const tick = () => {  // 日期部分在窄屏下隐藏，只留时间
+      const d = new Date(), p = n => String(n).padStart(2, "0");
+      clock.innerHTML = `<span class="c-date">${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} 周${"日一二三四五六"[d.getDay()]} </span>${p(d.getHours())}:${p(d.getMinutes())}`;
+    };
+    tick(); setInterval(tick, 15000);
+    paintThemeIcon();
+    (opts.meta || getMeta()).then(m => {
+      if (m.local_sales_only) {
+        // 保留原系统的全部路由。只有本地销售服务使用随附的历史材料。
+        const hr = nav.querySelector('[data-group="hr"] .nav-drop');
+        const pt = nav.querySelector('[data-group="partner"] .nav-drop');
+        if (hr) hr.innerHTML = [
+          ["人才结构","hr-structure-dark"], ["部门画像","hr-module"], ["人才盘点","hr-review-demo"]
+        ].map(([label,file]) => '<a role="menuitem" target="_blank" rel="noopener" href="archive/'+file+'.png"><b>'+label+' ↗</b><span>历史演示截图 · 人力库未连接</span></a>').join("");
+        if (pt) pt.innerHTML = '<a role="menuitem" href="samples/partner.xlsx" download="伙伴作战地图-演示.xlsx"><b>下载伙伴作战地图 ↓</b><span>演示 Excel · 伙伴库未连接</span></a>';
+      }
+      if (m.updated_at) {
+        nav.querySelector("#nav-updated").textContent = `数据更新 ${m.updated_at}`;
+        nav.querySelector("#nav-source").title = `当前为虚拟演示数据 · 数据更新 ${m.updated_at}`;  // 窄屏隐藏更新时间后仍可悬停查看
+      }
+      if (m.source && m.source !== "mock") nav.querySelector("#nav-source").remove();
+    }).catch(() => {});
+    return nav;
+  }
+
+  /** 二级菜单：鼠标悬停展开（离开后稍等再收，便于斜着移到菜单上）；点击、键盘（Enter / ↓ / Esc）同样可用 */
+  function bindNavMenus(nav) {
+    const groups = [...nav.querySelectorAll(".nav-group")];
+    const hoverable = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+    const setOpen = (g, open) => {
+      g.classList.toggle("open", open);
+      g.querySelector(".nav-item").setAttribute("aria-expanded", String(open));
+    };
+    const closeAll = except => groups.forEach(g => { if (g !== except) setOpen(g, false); });
+    groups.forEach(g => {
+      const btn = g.querySelector(".nav-item");
+      let t = null;
+      // 鼠标设备上悬停已经展开，点击只负责“保持展开”，避免悬停展开后一点击反而收起
+      btn.addEventListener("click", e => { e.stopPropagation(); const open = hoverable || !g.classList.contains("open"); closeAll(g); setOpen(g, open); });
+      btn.addEventListener("keydown", e => {
+        if (e.key === "ArrowDown") { e.preventDefault(); closeAll(g); setOpen(g, true); g.querySelector(".nav-drop a")?.focus(); }
+      });
+      g.addEventListener("keydown", e => {
+        const links = [...g.querySelectorAll(".nav-drop a")], i = links.indexOf(document.activeElement);
+        if (e.key === "Escape") { setOpen(g, false); btn.focus(); }
+        if (i >= 0 && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+          e.preventDefault(); links[(i + (e.key === "ArrowDown" ? 1 : links.length - 1)) % links.length].focus();
+        }
+      });
+      g.addEventListener("focusout", () => setTimeout(() => { if (!g.contains(document.activeElement)) setOpen(g, false); }, 0));
+      if (hoverable) {
+        g.addEventListener("pointerenter", () => { clearTimeout(t); closeAll(g); setOpen(g, true); });
+        g.addEventListener("pointerleave", () => { clearTimeout(t); t = setTimeout(() => setOpen(g, false), 160); });
+      }
+    });
+    document.addEventListener("click", e => { if (!nav.contains(e.target)) closeAll(); });
+  }
+
+  function paintThemeIcon() {
+    const b = document.getElementById("theme-btn");
+    if (b) b.innerHTML = effectiveTheme() === "dark" ? ICON_SUN : ICON_MOON;
+  }
+
+  // ---------------- API ----------------
+  function toQuery(obj) {
+    const sp = new URLSearchParams();
+    Object.entries(obj || {}).forEach(([k, v]) => {
+      if (v === undefined || v === null || v === "") return;
+      if (Array.isArray(v)) v.forEach(x => sp.append(k, x));
+      else sp.append(k, v);
+    });
+    return sp.toString();
+  }
+  async function api(path, params) {
+    const qs = toQuery(params);
+    const res = await fetch(`/api/${path}${qs ? "?" + qs : ""}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || res.statusText);
+    return data;
+  }
+  let metaPromise = null;
+  function getMeta() { return metaPromise || (metaPromise = api("meta")); }
+
+  // ---------------- 筛选状态 <-> URL ----------------
+  const SCALAR_KEYS = ["period_from", "period_to", "q", "amount_min", "amount_max", "customer_code", "project_name"];
+  const MULTI_KEYS = ["rep_office", "bu_lv1", "bu_lv2", "product_seg", "product_name",
+    "sub_industry", "sub_industry_detail", "report_item_l2", "customer_name"];
+  function filtersFromURL(search) {
+    const sp = new URLSearchParams(search ?? location.search);
+    const f = {};
+    MULTI_KEYS.forEach(k => { const v = sp.getAll(k); if (v.length) f[k] = v; });
+    SCALAR_KEYS.forEach(k => { const v = sp.get(k); if (v) f[k] = v; });
+    return f;
+  }
+  function detailURL(filters) { return "detail.html?" + toQuery(filters); }
+
+  // ---------------- 格式化 ----------------
+  const fmt = {
+    money(v) {  // 紧凑：亿/万
+      if (v == null || isNaN(v)) return "-";
+      const a = Math.abs(v);
+      if (a >= 1e8) return (v / 1e8).toFixed(2) + "亿";
+      if (a >= 1e4) return (v / 1e4).toFixed(a >= 1e6 ? 0 : 1) + "万";
+      return v.toFixed(0) + "元";
+    },
+    yuan(v) { return v == null ? "-" : v.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); },
+    int(v) { return v == null ? "-" : Math.round(v).toLocaleString("zh-CN"); },
+    pct(v, d = 1) { return v == null || !isFinite(v) ? "-" : (v * 100).toFixed(d) + "%"; },
+    period(p) { return p ? `${p.slice(0, 4)}-${p.slice(4)}` : ""; },
+    periodRange(a, b) { return a && b ? (a === b ? fmt.period(a) : `${fmt.period(a)} ~ ${fmt.period(b)}`) : "全部期间"; },
+  };
+  function esc(s) {
+    return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+  function shiftPeriod(p, months) {
+    const idx = +p.slice(0, 4) * 12 + (+p.slice(4) - 1) + months;
+    return `${Math.floor(idx / 12)}${String(idx % 12 + 1).padStart(2, "0")}`;
+  }
+  /** 同比变化：返回 {ratio, text, cls}；上期为 0 或缺失时 ratio 为 null */
+  function delta(cur, prev) {
+    if (prev == null || !prev) return { ratio: null, text: "无同期", cls: "" };
+    const r = (cur - prev) / Math.abs(prev);
+    return { ratio: r, text: `${r >= 0 ? "▲" : "▼"} ${fmt.pct(Math.abs(r))}`, cls: r >= 0 ? "delta-up" : "delta-down" };
+  }
+
+  // ---------------- 图表主题 & 注册 ----------------
+  function readTheme() {
+    const cs = getComputedStyle(document.documentElement);
+    const v = n => cs.getPropertyValue(n).trim();
+    return {
+      dark: effectiveTheme() === "dark",
+      palette: ["--c1", "--c2", "--c3", "--c4", "--c5", "--c6", "--c7"].map(v),
+      other: v("--c-other"),
+      seq: ["--seq-0", "--seq-1", "--seq-2", "--seq-3", "--seq-4"].map(v),
+      div: [v("--div-neg"), v("--div-mid"), v("--div-pos")],
+      brand: v("--brand"), text: v("--text"), text2: v("--text-2"), text3: v("--text-3"),
+      surface: v("--surface"), surface2: v("--surface-2"), grid: v("--grid"), axis: v("--axis"),
+      border: v("--border-strong"), up: v("--up"), down: v("--down"),
+    };
+  }
+  /** 公共图表骨架：发丝网格、次级文字色、统一 tooltip */
+  function baseOption(T) {
+    return {
+      backgroundColor: "transparent",
+      color: T.palette,
+      textStyle: { color: T.text2, fontFamily: "system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif" },
+      tooltip: {
+        backgroundColor: T.surface, borderColor: T.border, borderWidth: 1, padding: [8, 12],
+        textStyle: { color: T.text, fontSize: 12 }, extraCssText: "box-shadow:0 6px 20px rgba(0,0,0,.15);border-radius:8px;",
+      },
+      legend: { textStyle: { color: T.text2 }, icon: "roundRect", itemWidth: 10, itemHeight: 10, itemGap: 14 },
+      grid: { left: 8, right: 16, top: 36, bottom: 8, containLabel: true },
+      animationDuration: 500,
+    };
+  }
+  function catAxis(T, extra) {
+    return Object.assign({
+      type: "category", axisLine: { lineStyle: { color: T.axis } }, axisTick: { show: false },
+      axisLabel: { color: T.text2, fontSize: 11 },
+    }, extra);
+  }
+  function valAxis(T, extra) {
+    return Object.assign({
+      type: "value", splitLine: { lineStyle: { color: T.grid, type: "solid" } },
+      axisLabel: { color: T.text3, fontSize: 11, formatter: v => fmt.money(v) },
+    }, extra);
+  }
+
+  const Charts = {
+    items: [],
+    /** build(T, data) 返回 ECharts option；数据变化调用 item.set(data)；主题变化自动重绘 */
+    mount(el, build, onClick) {
+      const inst = echarts.init(el, null, { renderer: "canvas" });
+      const item = {
+        el, inst, build, data: null,
+        set(data) { item.data = data; item.h = el.clientHeight; inst.setOption(build(readTheme(), data, el), true); },
+        loading(on) { el.classList.toggle("loading", !!on); },
+      };
+      if (onClick) inst.on("click", p => onClick(p, item.data));
+      // 尺寸变化：先缩放；高度变化较大时按新高度重绘（例如排名条数随卡片高度增减）
+      new ResizeObserver(() => { inst.resize(); if (item.data && Math.abs(el.clientHeight - (item.h || 0)) > 24) item.set(item.data); }).observe(el);
+      this.items.push(item);
+      return item;
+    },
+    rerenderAll() { this.items.forEach(i => { if (i.data) i.set(i.data); }); },
+  };
+
+  /** 固定的"实体→颜色"映射：颜色跟随实体而不是排名，筛选后幸存者不换色 */
+  function colorMap(keys, T) {
+    const m = {};
+    keys.forEach((k, i) => { m[k] = i < T.palette.length ? T.palette[i] : T.other; });
+    return m;
+  }
+
+  // ---------------- 同色系深浅（内外环图：外环继承内环色系） ----------------
+  const hexRgb = h => { const x = h.replace("#", ""); const f = x.length === 3 ? x.split("").map(c => c + c).join("") : x; return [0, 2, 4].map(i => parseInt(f.slice(i, i + 2), 16)); };
+  const rgbHex = c => "#" + c.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join("");
+  /** a 与 b 按 t（0~1）混合 */
+  function mixColor(a, b, t) { const x = hexRgb(a), y = hexRgb(b); return rgbHex(x.map((v, i) => v + (y[i] - v) * t)); }
+  /** 由同一个基色生成 n 个由深到浅的色阶（先给金额大的），深色端略加黑、浅色端加白 */
+  function shades(base, n) {
+    if (n <= 1) return [mixColor(base, "#ffffff", 0.28)];
+    return Array.from({ length: n }, (_, i) => {
+      const t = -0.22 + 0.7 * (i / (n - 1));  // -0.22（加深）→ 0.48（变浅）
+      return t < 0 ? mixColor(base, "#000000", -t) : mixColor(base, "#ffffff", t);
+    });
+  }
+  /** 在该底色上可读的文字颜色 */
+  function inkOn(bg) {
+    const [r, g, b] = hexRgb(bg).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.36 ? "#141416" : "#ffffff";
+  }
+  /** 内外环数据：内环各类用不同色系，外环子项继承父色系、按值由深到浅 */
+  function nestedRing(parents, cm) {
+    return parents.map(p => {
+      const kids = p.children.slice().sort((a, b) => b.value - a.value), cs = shades(cm[p.name], kids.length);
+      return Object.assign({}, p, {
+        itemStyle: { color: cm[p.name] }, label: { color: inkOn(cm[p.name]) },
+        children: kids.map((k, i) => Object.assign({}, k, { itemStyle: { color: cs[i] }, label: { color: inkOn(cs[i]) } })),
+      });
+    });
+  }
+
+  // ---------------- 期间选择 ----------------
+  function periodPresets(periods) {
+    const last = periods[periods.length - 1], first = periods[0];
+    const y = last.slice(0, 4);
+    return [
+      { key: "ytd", label: `${y}年累计`, from: `${y}01`, to: last },
+      { key: "r12", label: "近12个月", from: shiftPeriod(last, -11), to: last },
+      { key: "ly", label: `${+y - 1}年全年`, from: `${+y - 1}01`, to: `${+y - 1}12` },
+      { key: "all", label: "全部", from: first, to: last },
+    ];
+  }
+  /** 渲染"预设 + 自定义起止"期间控件；onChange({from,to}) */
+  function periodControl(container, periods, init, onChange) {
+    const presets = periodPresets(periods);
+    const opts = periods.map(p => `<option value="${p}">${fmt.period(p)}</option>`).join("");
+    container.innerHTML = `
+      <span class="label">会计期</span>
+      <div class="seg">${presets.map(p => `<button type="button" data-k="${p.key}">${p.label}</button>`).join("")}</div>
+      <select class="select" data-r="from">${opts}</select><span class="muted">至</span>
+      <select class="select" data-r="to">${opts}</select>`;
+    const sf = container.querySelector('[data-r="from"]'), st = container.querySelector('[data-r="to"]');
+    function paint(from, to) {
+      sf.value = from; st.value = to;
+      container.querySelectorAll(".seg button").forEach(b => {
+        const p = presets.find(x => x.key === b.dataset.k);
+        b.classList.toggle("on", p.from === from && p.to === to);
+      });
+    }
+    function emit(from, to) {
+      if (from > to) [from, to] = [to, from];
+      paint(from, to); onChange({ from, to });
+    }
+    container.querySelectorAll(".seg button").forEach(b => b.addEventListener("click", () => {
+      const p = presets.find(x => x.key === b.dataset.k); emit(p.from, p.to);
+    }));
+    sf.addEventListener("change", () => emit(sf.value, st.value));
+    st.addEventListener("change", () => emit(sf.value, st.value));
+    const def = init && init.from ? init : presets[0];
+    paint(def.from, def.to);
+    // set：供 Agent 以编程方式设置期间（只更新控件，不触发 onChange）
+    return { from: def.from, to: def.to, presets, set: paint };
+  }
+
+  // ---------------- 多选下拉 ----------------
+  let openPop = null;
+  document.addEventListener("click", e => {
+    if (openPop && !openPop.root.contains(e.target)) { openPop.close(); }
+  });
+  function multiSelect(root, { label, options, value = [], onChange, bare = false }) {
+    root.classList.add("ms");
+    let selected = new Set(value);
+    let opts = options.slice();
+    root.innerHTML = `<button type="button" class="ms-btn"></button>`;
+    const btn = root.querySelector(".ms-btn");
+    let pop = null;
+    function paintBtn() {
+      const n = selected.size;
+      const pre = bare ? "" : `${label}：`;  // bare：外部已有字段标签时不重复显示
+      btn.textContent = n === 0 ? `${pre}全部` : n === 1 ? `${pre}${[...selected][0]}` : `${pre}已选 ${n} 项`;
+      btn.classList.toggle("has", n > 0);
+      btn.title = n ? [...selected].join("、") : "";
+    }
+    function close() { if (pop) { pop.remove(); pop = null; openPop = null; onChange && onChange([...selected]); } }
+    function open() {
+      if (openPop) openPop.close();
+      pop = document.createElement("div");
+      pop.className = "ms-pop";
+      pop.innerHTML = `<input class="input ms-search" placeholder="搜索${esc(label)}…">
+        <div class="ms-list"></div>
+        <div class="ms-foot"><button type="button" class="btn ghost" data-a="all">全选</button>
+        <button type="button" class="btn ghost" data-a="none">清空</button>
+        <button type="button" class="btn primary" data-a="ok">确定</button></div>`;
+      root.appendChild(pop);
+      const list = pop.querySelector(".ms-list"), search = pop.querySelector(".ms-search");
+      function paintList() {
+        const kw = search.value.trim();
+        list.innerHTML = opts.filter(o => !kw || o.includes(kw)).map(o =>
+          `<label><input type="checkbox" value="${esc(o)}" ${selected.has(o) ? "checked" : ""}>${esc(o)}</label>`).join("")
+          || `<div class="muted" style="padding:8px">无匹配项</div>`;
+      }
+      list.addEventListener("change", e => {
+        const cb = e.target; cb.checked ? selected.add(cb.value) : selected.delete(cb.value); paintBtn();
+      });
+      search.addEventListener("input", paintList);
+      pop.querySelector(".ms-foot").addEventListener("click", e => {
+        const a = e.target.dataset.a;
+        if (a === "all") { list.querySelectorAll("input").forEach(cb => selected.add(cb.value)); paintList(); paintBtn(); }
+        if (a === "none") { selected.clear(); paintList(); paintBtn(); }
+        if (a === "ok") close();
+      });
+      paintList(); search.focus();
+      openPop = { root, close };
+    }
+    btn.addEventListener("click", e => { e.stopPropagation(); pop ? close() : open(); });
+    paintBtn();
+    return {
+      get value() { return [...selected]; },
+      set value(v) { selected = new Set(v || []); paintBtn(); },
+      setOptions(o) { opts = o.slice(); selected = new Set([...selected].filter(x => opts.includes(x))); paintBtn(); },
+    };
+  }
+
+  // ---------------- 表格排序 ----------------
+  /** 为 thead 中带 data-sort 的列挂上点击排序，state = {sort, dir} */
+  function bindSort(thead, state, onSort) {
+    function paint() {
+      thead.querySelectorAll("th[data-sort]").forEach(th => {
+        th.classList.add("sortable");
+        th.querySelector(".arrow")?.remove();
+        if (th.dataset.sort === state.sort) th.insertAdjacentHTML("beforeend", `<span class="arrow">${state.dir === "asc" ? "↑" : "↓"}</span>`);
+      });
+    }
+    thead.addEventListener("click", e => {
+      const th = e.target.closest("th[data-sort]"); if (!th) return;
+      const k = th.dataset.sort;
+      state.dir = state.sort === k && state.dir === "desc" ? "asc" : "desc";
+      state.sort = k; paint(); onSort();
+    });
+    paint();
+    return { paint };  // Agent 改排序后用来刷新箭头
+  }
+
+  function downloadCSV(filename, header, rows) {
+    const line = arr => arr.map(v => { const s = String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(",");
+    const blob = new Blob(["﻿" + [line(header), ...rows.map(line)].join("\n")], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = filename; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  /** 匿名用户 id（暂无登录）：用于行为埋点和个性化，接入统一认证后换成工号 */
+  function uid() {
+    try {
+      let v = localStorage.getItem("xf-uid");
+      if (!v) { v = "u-" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); localStorage.setItem("xf-uid", v); }
+      return v;
+    } catch (e) { return "anon"; }
+  }
+  /** 行为埋点：曝光 / 点击 / 提问 / 下钻，批量用 sendBeacon 发送 */
+  /** 用户本地的时间与环境：用于学习“周一上午常看什么、月末常看什么”这类周期规律 */
+  function ctx() {
+    const d = new Date(), p = n => String(n).padStart(2, "0");
+    return { day: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, hour: d.getHours(), tz: -d.getTimezoneOffset(),
+      page: location.pathname.split("/").pop() || "index.html", device: window.innerWidth < 760 ? "mobile" : "desktop",
+      scene: (window.LP && LP.stage && LP.stage.scene && LP.stage.scene.id) || undefined };
+  }
+  let evq = [], evt = 0;
+  function track(item) {
+    evq.push(item); clearTimeout(evt);
+    evt = setTimeout(flushTrack, 800);
+  }
+  function flushTrack() {
+    if (!evq.length) return;
+    const body = JSON.stringify({ uid: uid(), ctx: ctx(), items: evq.splice(0) });
+    try { if (navigator.sendBeacon && navigator.sendBeacon("/api/events", new Blob([body], { type: "application/json" }))) return; } catch (e) { /* 退回 fetch */ }
+    fetch("/api/events", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true }).catch(() => {});
+  }
+  window.addEventListener("pagehide", flushTrack);
+  async function post(path, body) {
+    const res = await fetch("/api/" + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ uid: uid(), ctx: ctx() }, body)) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || res.statusText);
+    return data;
+  }
+
+  /** 中文排版：段落最后一行不能只剩一两个字（启泽的排版规则）。
+   *  把段尾 n 个字（标点不计，行内元素如引用标签算一个）包进不换行的 span，换行时一起走，最后一行至少 n 个字。
+   *  用于 AI 回答、助手回复这类动态文本；固定文案仍然人工调字。 */
+  const WORD = /[\p{L}\p{N}]/u;
+  function noOrphan(el, n = 4) {
+    if (!el || el.querySelector(":scope > .nw-tail") || el.textContent.trim().length <= n * 3) return;
+    let count = 0, start = null;
+    for (let c = el.lastChild; c && !start; c = c.previousSibling) {
+      if (c.nodeType === 3) {
+        for (let i = c.data.length - 1; i >= 0; i--) {
+          if (c.data[i] === "\n") return;                 // 不跨段落
+          if (WORD.test(c.data[i]) && ++count >= n) { start = [c, i]; break; }
+        }
+      } else if (c.nodeType === 1 && ++count >= n) start = [c, -1];
+    }
+    if (!start) return;
+    const r = document.createRange();
+    if (start[1] < 0) r.setStartBefore(start[0]); else r.setStart(start[0], start[1]);
+    r.setEnd(el, el.childNodes.length);
+    const span = document.createElement("span"); span.className = "nw nw-tail";
+    span.appendChild(r.extractContents()); el.appendChild(span);
+  }
+  /** 纯文本版：返回转义后的 HTML，段尾 n 个字不断开 */
+  function tailNW(text, n = 4) {
+    const s = String(text ?? "");
+    if (s.length <= n * 3) return esc(s);
+    let count = 0;
+    for (let i = s.length - 1; i >= 0; i--) {
+      if (s[i] === "\n") break;
+      if (WORD.test(s[i]) && ++count >= n) return esc(s.slice(0, i)) + `<span class="nw">${esc(s.slice(i))}</span>`;
+    }
+    return esc(s);
+  }
+
+  window.XF = {
+    uid, track, post, ctx, noOrphan, tailNW,
+    renderNav, MENU, api, getMeta, toQuery, filtersFromURL, detailURL, fmt, esc, shiftPeriod, delta,
+    readTheme, baseOption, catAxis, valAxis, Charts, colorMap, shades, mixColor, inkOn, nestedRing, periodControl, periodPresets,
+    multiSelect, bindSort, downloadCSV, effectiveTheme, setTheme, MULTI_KEYS,
+  };
+})();

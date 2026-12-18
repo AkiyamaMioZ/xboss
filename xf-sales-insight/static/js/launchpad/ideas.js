@@ -1,0 +1,424 @@
+/* 启动台 · 点子：取数、节奏、推荐、点子栏、反馈。
+ *
+ * 流程：/api/ideas 给出全部点子和基础分 → 节拍器到点后挑一条（pick）→ 当前场景生成载体（spawn）
+ * → 场景在最好看的一刻揭晓（S.reveal）→ 一颗光点从载体飞进右侧点子栏，变成一张小卡片。
+ * 点子栏只占画面一侧；点开卡片才展开详情、出处和操作。
+ *
+ * 推荐（前端这一半）：
+ *   - 冷却：推过的点子，日常节奏 2 小时内、演示节奏 3 分钟内不再推；“不感兴趣”的当天不再出现；
+ *   - 多样性：和最近两条同类的打 7 折，同一条规则的打 6 折（避免连着两条“某客户在快速加单”）；
+ *   - 新鲜：今天还没推过的加 15%；
+ *   - 在前三名里按分数的四次方加权抽一条：大概率是最值得说的，偶尔给点惊喜。
+ * 反馈（去看看 / 问助手 / 收藏 / 不感兴趣 / 点开）用 sendBeacon 发给 /api/ideas/feedback，服务端按规则学习偏好。
+ */
+(function () {
+  "use strict";
+  const LP = window.LP, S = LP.stage, U = LP.u;
+
+  const TYPES = (LP.TYPES = {
+    good: { label: "喜讯", color: "#ffc53d" },
+    risk: { label: "留意", color: "#ff5d52" },
+    chance: { label: "机会", color: "#43d3ff" },
+    people: { label: "人才", color: "#b89cff" },
+  });
+  const PACES = {
+    demo: { label: "演示", hint: "约 12 秒一个", sec: 12, cooldown: 3 * 60e3 },
+    daily: { label: "日常", hint: "约 3 分钟一个", sec: 180, cooldown: 2 * 3600e3 },
+    quiet: { label: "安静", hint: "不主动冒，点“来一个”才出", sec: 0, cooldown: 2 * 3600e3 },
+  };
+  LP.PACES = PACES;
+  const STORE = "xf-launchpad", MAX_KEPT = 40, FIRST_DELAY = 3.2;
+
+  // ---------------------------------------------------------------- 本地状态（只存偏好和今天的点子，不存业务数据之外的东西）
+  const dayKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+  const defaults = () => ({ day: dayKey(), shown: {}, muted: {}, basket: [], kept: [], pace: "daily", scene: "moon", rail: false, sound: false, tab: "today" });
+  const state = (() => {
+    let s;
+    try { s = Object.assign(defaults(), JSON.parse(localStorage.getItem(STORE)) || {}); } catch (e) { s = defaults(); }
+    if (s.day !== dayKey()) Object.assign(s, { day: dayKey(), shown: {}, muted: {}, basket: [] });  // 新的一天：点子栏清空，收藏保留
+    if (!PACES[s.pace]) s.pace = "daily";
+    return s;
+  })();
+  const save = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) { /* 隐私模式等 */ } };
+  LP.state = state; LP.save = save;
+
+  let ideas = [], byId = {}, summary = {}, generatedAt = "";
+  let nextAt = 0, pending = null, pendingTimer = 0, openId = null;
+
+  // ---------------------------------------------------------------- 文本工具
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  /** 中文排版：最后 4 个字不拆行，保证换行后末行不会只剩一两个字 */
+  const noOrphan = s => XF.tailNW(s);  // 中文排版：段尾几个字不断开（见 common.js）
+  const hhmm = ts => { const d = new Date(ts); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+  const linkURL = l => { if (!l) return null; const q = XF.toQuery(l.params || {}); return l.page + (q ? "?" + q : ""); };
+
+  // ---------------------------------------------------------------- 推荐
+  function pick() {
+    const now = Date.now(), cool = PACES[state.pace].cooldown;
+    const recent = state.basket.slice(0, 2).map(b => b.idea);
+    const scored = ideas.filter(i => !state.muted[i.id] && !(state.shown[i.id] && now - state.shown[i.id] < cool)).map(i => {
+      let s = i.score;
+      if (!state.shown[i.id]) s *= 1.15;
+      if (recent.some(r => r.type === i.type)) s *= 0.7;
+      if (recent.some(r => r.rule === i.rule)) s *= 0.6;
+      return [i, s];
+    }).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    if (!scored.length) return null;
+    let r = Math.random() * scored.reduce((a, x) => a + x[1] ** 4, 0);
+    for (const [i, s] of scored) { r -= s ** 4; if (r <= 0) return i; }
+    return scored[0][0];
+  }
+  /** 推送理由：最多三项，保证点子栏里一行放得下 */
+  function whyText(i) {
+    const parts = [`关联「${i.kpi}」`];
+    parts.push(i.anomaly >= 0.8 ? "变化大" : i.anomaly >= 0.6 ? "变化明显" : "值得留意");
+    if (i.personal_why) parts.push(i.personal_why);
+    else if (i.learned >= 1.05) parts.push("你常点开这类");
+    else if (i.learned <= 0.9) parts.push("已按反馈少推");
+    else parts.push(state.shown[i.id] ? "再次提醒" : "首次出现");
+    return parts.join(" · ");
+  }
+
+  // ---------------------------------------------------------------- 节拍器
+  const paceSec = () => PACES[state.pace].sec;
+  function schedule(sec) { nextAt = sec > 0 ? performance.now() + sec * 1000 : Infinity; paintFoot(); }
+  function emitOne(manual) {
+    if (pending || !S.scene) return;
+    const idea = pick();
+    if (!idea) {
+      if (manual) LP.toast("今天的点子都推过了，过一会儿再来");
+      schedule(state.pace === "quiet" ? 0 : 60); paintFoot(); return;
+    }
+    const carrier = S.scene.spawn(idea, S);
+    carrier.color = TYPES[idea.type].color;
+    pending = { idea, carrier, why: whyText(idea) };
+    clearTimeout(pendingTimer);
+    pendingTimer = setTimeout(() => { if (pending && pending.idea === idea) deliver(null); }, 16000);  // 兜底：场景没来得及揭晓
+    paintFoot();
+  }
+  function deliver(carrier) {
+    if (!pending) return;
+    const { idea, why } = pending;
+    clearTimeout(pendingTimer); pending = null;
+    state.shown[idea.id] = Date.now();
+    const item = { id: idea.id, ts: Date.now(), read: false, why, idea: snapshot(idea) };
+    state.basket = [item, ...state.basket.filter(b => b.id !== idea.id)].slice(0, 60);
+    save();
+    chime(idea.type);
+    renderList(item.id);
+    const chip = list.querySelector(`[data-id="${CSS.escape(item.id)}"]`);
+    if (carrier && !S.reduceMotion) {
+      chip && chip.classList.add("arriving");
+      flySpark(carrier.x, carrier.y, TYPES[idea.type].color, () => { chip && chip.classList.remove("arriving"); landed(item); });
+    } else landed(item);
+    schedule(paceSec() * U.rand(0.75, 1.25));
+  }
+  function landed(item) {
+    XF.track({ kind: "exposure", item: item.id, rule: item.idea.rule, text: item.idea.title, dim: item.idea.dim, value: item.idea.value,
+      segment: item.idea.segment, domain: item.idea.domain, rank: 0 });
+    const chip = list.querySelector(`[data-id="${CSS.escape(item.id)}"]`);
+    if (chip) { chip.classList.add("is-new"); setTimeout(() => chip.classList.remove("is-new"), 2600); }
+    if (!railOpen() && !document.querySelector("dialog[open]") && !document.body.classList.contains("zen")) peek(item);
+    paintCount();
+  }
+  const snapshot = i => ({ subject:i.subject, id: i.id, rule: i.rule, type: i.type, domain: i.domain, kpi: i.kpi, title: i.title, num: i.num, note: i.note,
+    detail: i.detail, evidence: i.evidence, link: i.link, ask: i.ask, period: i.period, dim: i.dim, value: i.value, segment: i.segment });
+
+  // 场景切换时，还没揭晓的载体随旧场景一起消失：稍后重新冒
+  S.on("scene", () => { if (pending) { clearTimeout(pendingTimer); pending = null; schedule(2.4); } });
+  S.on("reveal", carrier => { if (pending && carrier.idea === pending.idea) deliver(carrier); });
+  S.on("carrierclick", carrier => {
+    if (!carrier.revealed) { S.reveal(carrier); return; }
+    const b = state.basket.find(x => x.id === carrier.idea.id);
+    if (b) openIdea(b.id, true);
+  });
+
+  // ---------------------------------------------------------------- 光点飞行（载体 → 点子栏）
+  function flySpark(x0, y0, color, done) {
+    const target = (railOpen() ? list.querySelector(".arriving") : tabBtn) || tabBtn;
+    const r = target.getBoundingClientRect();
+    const x1 = r.left + (railOpen() ? 22 : r.width / 2), y1 = r.top + (railOpen() ? 26 : r.height / 2);
+    const cx = (x0 + x1) / 2 + (y1 - y0) * 0.25, cy = Math.min(y0, y1) - 120;
+    const el = document.createElement("div");
+    el.className = "lp-spark"; el.style.setProperty("--c", color);
+    document.body.appendChild(el);
+    const pts = [];
+    for (let k = 0; k <= 24; k++) {
+      const t = k / 24, a = (1 - t) * (1 - t), b = 2 * (1 - t) * t, c = t * t;
+      pts.push({ transform: `translate(${a * x0 + b * cx + c * x1}px, ${a * y0 + b * cy + c * y1}px) scale(${1.4 - t * 0.9})`, opacity: k === 24 ? 0.2 : 1 });
+    }
+    const anim = el.animate(pts, { duration: 950, easing: "cubic-bezier(.45,.05,.35,1)" });
+    anim.onfinish = () => { el.remove(); done(); };
+  }
+
+  // ---------------------------------------------------------------- 声音（默认关闭）：一声轻柔的铃
+  let actx = null;
+  function chime(type) {
+    if (!state.sound) return;
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      const base = { good: 784, chance: 659.3, people: 587.3, risk: 493.9 }[type] || 659.3, t0 = actx.currentTime + 0.02;
+      [[1, 0.16], [1.5, 0.08], [2.01, 0.05]].forEach(([m, v], i) => {
+        const o = actx.createOscillator(), gn = actx.createGain();
+        o.type = "sine"; o.frequency.value = base * m;
+        gn.gain.setValueAtTime(0.0001, t0 + i * 0.07);
+        gn.gain.exponentialRampToValueAtTime(v, t0 + i * 0.07 + 0.012);
+        gn.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.07 + 1.8);
+        o.connect(gn).connect(actx.destination); o.start(t0 + i * 0.07); o.stop(t0 + i * 0.07 + 1.9);
+      });
+    } catch (e) { /* 浏览器不支持就静音 */ }
+  }
+
+  // ---------------------------------------------------------------- 反馈
+  function feedback(item, action) {
+    const i = item.idea, rank = state.basket.findIndex(b => b.id === item.id);
+    const body = JSON.stringify({ uid: XF.uid(), ctx: XF.ctx(), id: item.id, rule: i.rule, action, text: i.title, dim: i.dim, value: i.value,
+      segment: i.segment, domain: i.domain, rank: rank < 0 ? null : rank });
+    try {
+      if (navigator.sendBeacon && navigator.sendBeacon("/api/ideas/feedback", new Blob([body], { type: "application/json" }))) return;
+    } catch (e) { /* 退回 fetch */ }
+    fetch("/api/ideas/feedback", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true }).catch(() => {});
+  }
+
+  // ---------------------------------------------------------------- 点子栏
+  let rail, list, foot, tabBtn, countEl, peekEl, tabsEl;
+  const railOpen = () => rail && rail.classList.contains("open");
+  const mobile = () => window.innerWidth < 760;
+  function setRail(open, remember) {
+    rail.inert = !open;
+    rail.classList.toggle("open", open);
+    document.body.classList.toggle("rail-open", open);
+    tabBtn.setAttribute("aria-expanded", String(open));
+    if (remember) { state.rail = open; save(); }
+    S.setSafeRight(open && !mobile() ? rail.offsetWidth + 24 : 0);
+    if (open) { hidePeek(); paintCount(); if (state.tab === "ask") renderAsks(); }
+  }
+  const items = () => (state.tab === "kept" ? state.kept : state.basket);
+
+  function chipHTML(b, isOpen) {
+    const i = b.idea, t = TYPES[i.type] || TYPES.chance, url = linkURL(i.link);
+    const kept = state.kept.some(k => k.id === b.id);
+    return `<article class="idea${isOpen ? " open" : ""}${b.read ? "" : " unread"}" data-id="${esc(b.id)}" data-type="${esc(i.type)}" style="--c:${t.color}" role="listitem">
+      <button class="idea-head" type="button" aria-expanded="${isOpen}">
+        <span class="idea-meta"><i></i><em>${t.label}</em>${esc(i.domain)} · ${hhmm(b.ts)}${kept ? '<span class="star" title="已收藏">★</span>' : ""}</span>
+        <span class="idea-line"><b class="idea-title">${esc(i.title)}</b><span class="idea-num">${esc(i.num)}</span></span>
+      </button>
+      <div class="idea-body"${isOpen ? "" : " hidden"}>
+        <div class="idea-big"><b>${esc(i.num)}</b><small>${esc(i.note)}</small></div>
+        <p class="idea-detail">${noOrphan(i.detail)}</p>
+        ${i.evidence && i.evidence.length ? `<dl class="idea-ev">${i.evidence.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
+        ${b.why ? `<div class="idea-why">${noOrphan(b.why)}</div>` : ""}
+        <div class="idea-act">
+          <button type="button" class="primary-act" data-a="drill"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5h11M4 11V7M7 11V4.5M10 11V6.5M13 11V3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            <b>下钻分析</b><span>看数字和 AI 解读</span></button>
+          <div class="row">
+            ${url ? `<a class="sec" href="${esc(url)}" data-a="go" title="打开${esc(i.link.label)}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3H3.5v9.5H13V10M9 2.5h4.5V7M13.5 2.5 7.5 8.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>打开页面</a>` : ""}
+            ${i.ask ? `<button type="button" class="sec" data-a="ask"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 0 1-8 4.9L2.5 14l.9-3A5.5 5.5 0 1 1 13.5 8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>问助手</button>` : ""}
+            <button type="button" class="sec" data-a="keep" aria-pressed="${kept}"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z" fill="${kept ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>${kept ? "已收藏" : "收藏"}</button>
+            ${state.tab === "today" ? `<button type="button" data-a="skip" class="sec quiet" title="以后少推这类">不感兴趣</button>` : `<button type="button" data-a="unkeep" class="sec quiet">移出收藏</button>`}
+          </div>
+        </div>
+      </div>
+    </article>`;
+  }
+  function renderList(newId) {
+    tabsEl.querySelectorAll("button").forEach(b => {
+      b.classList.toggle("on", b.dataset.tab === state.tab);
+      b.setAttribute("aria-selected", String(b.dataset.tab === state.tab));
+      b.querySelector("span").textContent = b.dataset.tab === "kept" ? state.kept.length : b.dataset.tab === "ask" ? (asks.length || "") : state.basket.length;
+    });
+    if (state.tab === "ask") { renderAsks(); return; }
+    const arr = items();
+    if (!arr.length) {
+      list.innerHTML = state.tab === "kept"
+        ? `<div class="rail-empty"><b>还没有收藏</b><span>点开点子，觉得有用就收藏</span></div>`
+        : `<div class="rail-empty"><b>点子马上就来</b><span>${ideas.length ? "看看画面里冒出来的东西" : "正在读取数据…"}</span></div>`;
+      return;
+    }
+    list.innerHTML = arr.map(b => chipHTML(b, b.id === openId && b.id !== newId)).join("");
+  }
+  function paintCount() {
+    const unread = state.basket.filter(b => !b.read).length;
+    countEl.textContent = state.basket.length;
+    tabBtn.classList.toggle("has-unread", unread > 0);
+    tabBtn.querySelector(".n").textContent = unread || state.basket.length || "";
+  }
+  function paintFoot(msg) {
+    if (!foot) return;
+    let text = msg;
+    if (!text) {
+      if (!ideas.length) text = "正在读取点子…";
+      else if (pending) text = "有个点子正在路上…";
+      else if (state.pace === "quiet") text = "安静模式：点“来一个”才会冒";
+      else if (nextAt === Infinity) text = "暂停中";
+      else {
+        const s = Math.max(0, Math.round((nextAt - performance.now()) / 1000));
+        text = s < 60 ? `下一个点子大约 ${s} 秒后` : `下一个点子大约 ${Math.round(s / 60)} 分钟后`;
+      }
+    }
+    foot.querySelector(".msg").textContent = text;
+  }
+
+  function openIdea(id, scroll) {
+    if (state.tab !== "today" && !state.kept.some(k => k.id === id)) { state.tab = "today"; }
+    if (!railOpen()) setRail(true);
+    openId = openId === id && !scroll ? null : id;
+    const b = state.basket.find(x => x.id === id);
+    if (b && openId === id && !b.read) { b.read = true; save(); feedback(b, "open"); }
+    renderList(); paintCount();
+    if (scroll) list.querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+
+  function onListClick(e) {
+    const art = e.target.closest(".idea"); if (!art) return;
+    const id = art.dataset.id, a = e.target.closest("[data-a]");
+    const b = state.basket.find(x => x.id === id) || state.kept.find(x => x.id === id);
+    if (!a) { if (e.target.closest(".idea-head")) openIdea(id); return; }
+    const act = a.dataset.a;
+    if (act === "go") { feedback(b, "go"); return; }  // 让链接正常跳转
+    e.preventDefault();
+    if (act === "drill") { feedback(b, "drill"); XF.drill.open({ ...(b.idea.subject || { type: "idea", id: b.id, title: b.idea.title }), from: "今日点子" },{question:b.idea.ask}); return; }
+    if (act === "ask") {
+      feedback(b, "ask");
+      if (XF.chat && XF.chat.ask) XF.chat.ask(b.idea.ask); else LP.toast("智能助手还没准备好");
+    } else if (act === "keep") {
+      const kept = state.kept.some(k => k.id === id);
+      if (kept) state.kept = state.kept.filter(k => k.id !== id);
+      else { state.kept = [{ id, ts: Date.now(), read: true, why: b.why, idea: b.idea }, ...state.kept].slice(0, MAX_KEPT); feedback(b, "keep"); LP.toast("已收藏，在“收藏”里能找到"); }
+      save(); renderList();
+    } else if (act === "unkeep") {
+      state.kept = state.kept.filter(k => k.id !== id); save(); renderList();
+    } else if (act === "skip") {
+      feedback(b, "skip");
+      state.muted[id] = 1;
+      state.basket = state.basket.filter(x => x.id !== id);
+      save(); openId = null;
+      art.classList.add("leaving");
+      setTimeout(() => { renderList(); paintCount(); }, 260);
+      LP.toast("好的，以后少推这类");
+    }
+  }
+
+  // 收起状态下新点子的提示条
+  let peekTimer = 0;
+  function peek(item) {
+    const t = TYPES[item.idea.type];
+    peekEl.style.setProperty("--c", t.color);
+    peekEl.innerHTML = `<i></i><em>${t.label}</em><b>${esc(item.idea.title)}</b>`;
+    peekEl.dataset.id = item.id;
+    peekEl.tabIndex = 0; peekEl.classList.add("show");
+    clearTimeout(peekTimer); peekTimer = setTimeout(hidePeek, 7000);
+  }
+  function hidePeek() { if (peekEl) { peekEl.tabIndex = -1; peekEl.classList.remove("show"); } }
+
+  // ---------------------------------------------------------------- 猜你想问（模型根据增长、下滑、占比变化生成，按你的行为个性化排序）
+  let asks = [], asksMeta = null, retryTimer = null;
+  async function loadAsks() {
+    try { const r = await XF.api("questions", { uid: XF.uid() }); asks = r.questions || []; asksMeta = r; if (state.tab === "ask") renderList(); else renderTabsOnly(); }
+    catch (e) { asks = []; asksMeta = null; }
+    S.emit("asks", asks, asksMeta);
+    clearTimeout(retryTimer);
+    if (asksMeta?.ready === false) retryTimer = setTimeout(() => {
+      // 仅在用户还没有开始选择时补入模型生成的问题，避免点击目标跳动。
+      if (!document.querySelector("dialog[open],.suggest:hover,.suggest:focus-within") && !railOpen()) loadAsks();
+    }, 4000);
+  }
+  function renderTabsOnly() { const b = tabsEl.querySelector('[data-tab="ask"] span'); if (b) b.textContent = asks.length || ""; }
+  function renderAsks() {
+    if (!asks.length) { list.innerHTML = `<div class="rail-empty"><b>正在想你可能会问什么</b><span>根据今年的增长、下滑和占比变化生成，首次约需 3 秒</span></div>`; return; }
+    list.innerHTML = `<div class="ask-head">${asksMeta && asksMeta.personalized ? "按你最近的关注和习惯排过序" : "根据今年的增长、下滑和占比变化生成"}</div>` +
+      asks.map((q, i) => `<button type="button" class="ask" data-i="${i}"><b>${noOrphan(q.text)}</b><span>${esc(Object.entries(q.evidence || {}).slice(0, 2).map(([k, v]) => k + " " + v).join(" · "))}</span>${q.why ? `<em>${noOrphan(q.why)}</em>` : ""}</button>`).join("");
+    if (railOpen()) exposeAsks(asks, "rail");
+  }
+  /** 曝光只记一次（同一会话、同一位置） */
+  function exposeAsks(listQ, where) {
+    if (document.hidden) return;
+    let seen; try { seen = JSON.parse(sessionStorage.getItem("xf-ask-seen")) || {}; } catch (e) { seen = {}; }
+    listQ.forEach((q, i) => {
+      const k = (asksMeta?.day || dayKey()) + ":" + where + ":" + q.qid;
+      if (seen[k]) return;
+      seen[k] = 1;
+      XF.track({ kind: "exposure", item: q.qid, rule: q.rule, dim: q.dim, value: q.value, segment: q.segment, domain: q.domain, text: q.text, rank: i, meta: { where } });
+    });
+    try { sessionStorage.setItem("xf-ask-seen", JSON.stringify(seen)); } catch (e) { /* 忽略 */ }
+  }
+  function openAsk(i, where) {
+    const q = asks[i]; if (!q) return;
+    XF.track({ kind: "click", item: q.qid, rule: q.rule, dim: q.dim, value: q.value, segment: q.segment, domain: q.domain, text: q.text, rank: i, meta: { where } });
+    XF.drill.open({ ...(q.subject || { type: "sales", dim: q.dim, value: q.value }), title: q.text, rule: q.rule, from: "猜你想问" }, { question: q.text });
+  }
+  function onAskClick(e) {
+    const b = e.target.closest(".ask"); if (b) openAsk(+b.dataset.i, "rail");
+  }
+
+  // ---------------------------------------------------------------- 提示
+  let toastEl, toastTimer;
+  LP.toast = msg => {
+    toastEl.textContent = msg; toastEl.classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2600);
+  };
+
+  // ---------------------------------------------------------------- 取数
+  async function load() {
+    try {
+      const data = await XF.api("ideas", { uid: XF.uid() });
+      ideas = data.ideas || []; byId = Object.fromEntries(ideas.map(i => [i.id, i])); summary = data.summary || {};
+      if (LP.summary?.revision && summary.revision !== LP.summary.revision) loadAsks();
+      generatedAt = data.generated_at || "";
+      LP.summary = summary;
+      S.emit("summary", summary);
+      foot.querySelector(".src").textContent = `${ideas.length} 条洞察 · 数据截至 ${summary.latest_label || "-"}`;
+      renderList(); paintFoot();
+    } catch (e) {
+      foot.querySelector(".msg").textContent = "点子暂时取不到：" + e.message;
+    }
+  }
+
+  LP.ideas = {
+    init() {
+      rail = document.getElementById("lp-rail"); list = rail.querySelector(".rail-list"); foot = rail.querySelector(".rail-foot");
+      tabsEl = rail.querySelector(".rail-tabs"); countEl = rail.querySelector(".rail-count");
+      tabBtn = document.getElementById("lp-rail-tab"); peekEl = document.getElementById("lp-peek"); toastEl = document.getElementById("lp-toast");
+      list.addEventListener("click", e => (state.tab === "ask" ? onAskClick(e) : onListClick(e)));
+      tabsEl.addEventListener("click", e => { const b = e.target.closest("button[data-tab]"); if (!b) return; state.tab = b.dataset.tab; openId = null; save(); renderList(); });
+      rail.querySelector(".rail-close").addEventListener("click", () => setRail(false, true));
+      tabBtn.addEventListener("click", () => setRail(!railOpen(), true));
+      peekEl.addEventListener("click", () => { hidePeek(); openIdea(peekEl.dataset.id, true); });
+      foot.querySelector(".now").addEventListener("click", () => LP.ideas.now());
+      document.addEventListener("keydown", e => {
+        if (e.key === "Escape" && railOpen() && !document.querySelector("dialog[open],.chat-panel:not(.hidden)")) { openId = null; setRail(false,true); tabBtn.focus(); }
+      });
+      setRail(Boolean(state.rail) && !mobile());
+      window.addEventListener("resize", () => S.setSafeRight(railOpen() && !mobile() ? rail.offsetWidth + 24 : 0));
+      renderList(); paintCount();
+      schedule(state.pace === "quiet" ? 0 : FIRST_DELAY);
+      setInterval(() => {
+        paintFoot();
+        if (!document.hidden && !document.body.classList.contains("zen") && !document.querySelector("dialog[open]") && !pending && ideas.length && performance.now() >= nextAt) emitOne(false);
+      }, 500);
+      load(); loadAsks();
+      setInterval(load, 15 * 60e3);
+      let lastDay = dayKey();
+      const refreshDay = () => {
+        if (dayKey() === lastDay) return;
+        lastDay = dayKey();
+        Object.assign(state, {day: lastDay, shown:{}, muted:{}, basket:[]});
+        save(); paintCount(); load(); loadAsks();
+      };
+      setInterval(refreshDay, 30000);
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) return;
+        if (dayKey() !== lastDay) refreshDay();
+        else if (railOpen() && state.tab === "ask") exposeAsks(asks, "rail");
+        else exposeAsks([...document.querySelectorAll(".suggestion[data-ix]")].map(b => asks[b.dataset.ix]).filter(Boolean), "greet");
+      });  // 数据更新后点子随之更新
+    },
+    now() { if (pending) { LP.toast("有个点子正在路上"); return; } emitOne(true); },
+    setPace(p) { if (!PACES[p]) return; state.pace = p; save(); schedule(p === "quiet" ? 0 : Math.min(PACES[p].sec, 6)); },
+    setSound(on) { state.sound = !!on; save(); if (on) chime("good"); },
+    exposeAsks, openAsk, reload: loadAsks,
+    showTab(tab) { state.tab = tab; openId = null; save(); if (!railOpen()) setRail(true); renderList(); },
+    get summary() { return summary; },
+    get count() { return state.basket.length; },
+  };
+})();

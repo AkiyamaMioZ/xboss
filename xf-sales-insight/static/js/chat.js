@@ -1,0 +1,426 @@
+/* 智能助手面板：文字 / 语音输入 → POST /api/chat → 把返回的动作交给 XF.agent 逐步执行，并实时展示每一步状态。
+ * 所有文本一律用 textContent 渲染，模型输出不会被当作 HTML 执行。
+ * 对话记录存 sessionStorage：跨页面保留（Agent 跨页续跑时，步骤状态继续更新），关闭标签页即清空。 */
+(function () {
+  "use strict";
+  const STORE = "xf-chat", PREF = "xf-voice-autosend";
+  const MAX_SEND = 10, MAX_KEEP = 40, MAX_ROUNDS = 3;
+  const SUGGEST = {
+    "index.html": ["今年报告金额是多少，同比呢", "打开经营总览", "各代表处的收入占比有何变化？", "打开反馈核验"],
+    "overview.html": ["北京代表处 2025 年金额是多少", "只看政企BG 2025年", "产品段看占比", "看一下代表处排名"],
+    "analysis.html": ["按代表处和产品段看", "换成条形图", "看合同数，前10", "只看互联网BG"],
+    "detail.html": ["只看北京代表处今年的 AI服务器", "按金额从高到低", "下一页", "导出"],
+    "hr.html": ["只看移动系统部", "看一下学历结构", "展开招聘来源", "打开人才盘点", "切换到经营分析"],
+    "hr-review.html": ["只看电信系统部", "看一下人才梯队", "打开优秀梯队的人员名单", "回到人才结构"],
+    "hr-roster.html": ["只看客户经理", "导出", "打开九宫格", "切换到经营分析"],
+    "hr-module.html": ["只看联通系统部", "导出", "回到人才结构"],
+  };
+  const DEFAULT_SUGGEST = ["打开多维分析", "北京代表处今年的合同明细，按金额从高到低", "哪些客户收入同比下滑？"];
+
+  // ---------- 状态 ----------
+  const load = () => { try { return JSON.parse(sessionStorage.getItem(STORE)) || {}; } catch (e) { return {}; } };
+  const state = Object.assign({ open: false, messages: [], provider: "" }, load());
+  const save = () => { try { sessionStorage.setItem(STORE, JSON.stringify({ ...state, messages: state.messages.slice(-MAX_KEEP) })); } catch (e) { /* 忽略 */ } };
+  const page = () => location.pathname.split("/").pop() || "index.html";
+  let busy = false;
+
+  // ---------- DOM 工具 ----------
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  const ICON_CHAT = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12z"/><path d="M8.5 11h.01M12 11h.01M15.5 11h.01" stroke-width="2.6"/></svg>`;
+  const ICON_SEND = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`;
+  const ICON_MIC = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>`;
+  const STEP_ICON = { pending: "○", running: "◌", done: "✓", failed: "✗", skipped: "–" };
+
+  let fab, panel, list, input, sendBtn, micBtn, statusLine;
+
+  // ---------- 渲染 ----------
+  function renderMessages() {
+    list.textContent = "";
+    if (!state.messages.length) {
+      const empty = el("div", "chat-empty");
+      empty.appendChild(el("p", null, "可以查询报告金额、筛选合同明细，或打开经营页面。试试下面的问题。"));
+      const chips = el("div", "chat-suggest");
+      (SUGGEST[page()] || []).concat(DEFAULT_SUGGEST).slice(0, 6).forEach(s => {
+        const b = el("button", "chip", s); b.type = "button";
+        b.addEventListener("click", () => send(s));
+        chips.appendChild(b);
+      });
+      empty.appendChild(chips);
+      list.appendChild(empty);
+      return;
+    }
+    for (const m of state.messages) {
+      const wrap = el("div", `chat-msg ${m.role}${m.hidden ? " hidden" : ""}`);
+      if (m.via === "voice") wrap.appendChild(el("div", "chat-via", "🎙 语音"));
+      const bub = el("div", "bubble", m.content);
+      if (m.role === "assistant") XF.noOrphan(bub);   // 中文排版：最后一行不只剩一两个字
+      wrap.appendChild(bub);
+      if (m.steps && m.steps.length) {
+        const ol = el("ol", "chat-steps");
+        m.steps.forEach(s => {
+          const li = el("li", `step ${s.status}`);
+          li.appendChild(el("span", "step-icon", STEP_ICON[s.status] || "○"));
+          const body = el("span", "step-body");
+          body.appendChild(el("span", "step-label", s.label));
+          if (s.detail && s.status !== "running") body.appendChild(el("span", "step-detail", s.detail));
+          li.appendChild(body);
+          ol.appendChild(li);
+        });
+        wrap.appendChild(ol);
+      }
+      if (m.sources && m.sources.length) {  // 数据出处：服务端按查询自动生成，只接受站内页面链接
+        const box = el("div", "chat-sources");
+        box.appendChild(el("span", "src-title", "数据出处"));
+        m.sources.filter(x => /^[a-z-]+\.html(\?|$)/.test(x.url)).forEach(x => {
+          const a = el("a", "src-link", "↗ " + x.label);
+          a.href = x.url; a.title = `${x.system} · 打开该页面核对数字`;
+          box.appendChild(a);
+        });
+        wrap.appendChild(box);
+      }
+      (m.rejected || []).forEach(r => wrap.appendChild(el("div", "chat-rejected", "⚠ 已拦截：" + r)));
+      list.appendChild(wrap);
+    }
+    if (busy) {
+      const w = el("div", "chat-msg assistant");
+      w.appendChild(el("div", "bubble typing", "思考中…"));
+      list.appendChild(w);
+    }
+    list.scrollTop = list.scrollHeight;
+  }
+
+  function setOpen(open) {
+    state.open = open; save();
+    panel.classList.toggle("hidden", !open);
+    fab.classList.toggle("hidden", open);  // 打开时隐藏悬浮球，收起时显示
+    fab.setAttribute("aria-expanded", String(open));
+    document.getElementById("nav-agent")?.classList.toggle("on", open);
+    if (open) { renderMessages(); setTimeout(() => input.focus(), 50); }
+  }
+  function setStatus(text, kind) {
+    statusLine.textContent = text || "";
+    statusLine.className = "chat-status" + (kind ? " " + kind : "");
+    statusLine.classList.toggle("hidden", !text);
+  }
+
+  // ---------- 发送 & Agent 循环 ----------
+  /** 发给服务端的历史：把每轮的执行结果附在助手消息后，模型能看到“上一步做了什么” */
+  function history() {
+    return state.messages.filter(m => m.role === "user" || m.role === "assistant").slice(-MAX_SEND).map(m => {
+      let content = m.content;
+      if (m.steps && m.steps.length) content += "\n[执行结果] " + m.steps.map(s => `${s.label}:${s.status}${s.detail ? "(" + s.detail + ")" : ""}`).join("；");
+      return { role: m.role, content };
+    });
+  }
+
+  async function request(extra) {
+    const res = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(Object.assign({ messages: history(), context: XF.agent.context() }, extra)),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || res.statusText);
+    return data;
+  }
+
+  async function send(text, opts = {}) {
+    text = (text || "").trim();
+    if (!text || busy) return;
+    state.messages.push({ role: "user", content: text, via: opts.via });
+    input.value = ""; setStatus("");
+    await ask({});
+  }
+
+  async function ask(extra) {
+    busy = true; sendBtn.disabled = true; save(); renderMessages();
+    try {
+      const data = await request(extra);
+      state.provider = data.provider;
+      const runId = data.trace_id;
+      state.messages.push({
+        role: "assistant", content: data.reply, runId, rejected: data.rejected, round: data.round, sources: data.sources,
+        steps: (data.actions || []).map(a => ({ label: a.label || a.type, status: "pending" })),
+      });
+      save(); paintProvider();
+      if (data.actions && data.actions.length) {
+        renderMessages();
+        XF.agent.run(data.actions, { runId, round: data.round, cont: data.continue });  // 结束时触发 xf:agent-done
+        return;
+      }
+    } catch (e) {
+      state.messages.push({ role: "assistant", content: `请求失败：${e.message}。看板其他功能不受影响。` });
+      save();
+    }
+    busy = false; sendBtn.disabled = false; renderMessages();
+  }
+
+  document.addEventListener("xf:agent-step", e => {
+    const { runId, index, status, detail } = e.detail;
+    const m = state.messages.find(x => x.runId === runId);
+    if (!m || !m.steps || !m.steps[index]) return;
+    Object.assign(m.steps[index], { status, detail });
+    save(); if (list) renderMessages();
+  });
+  document.addEventListener("xf:agent-done", e => {
+    const { observations, cont, round } = e.detail;
+    busy = false; if (sendBtn) sendBtn.disabled = false;
+    if (list) renderMessages();
+    // 模型要求“看到执行结果后继续”：自动回传 observations 发起下一轮
+    if (cont && round + 1 <= MAX_ROUNDS) ask({ observations, round: round + 1 });
+  });
+  document.addEventListener("xf:agent-request-close", () => setOpen(false));
+
+  function paintProvider() {
+    const b = panel.querySelector(".chat-provider");
+    const p = state.provider || "";
+    b.textContent = p.startsWith("deepseek") ? "DeepSeek" : p.includes("降级") ? "规则引擎 · 已降级" : p === "rule" ? "规则引擎" : p;
+    b.title = p;
+    b.classList.toggle("hidden", !state.provider);
+  }
+
+  // ---------- 语音输入 ----------
+  // 优先级：服务端转写（已配置 XF_STT_PROVIDER）> 浏览器内置识别 > 不可用
+  const voice = { mode: "none", active: false, rec: null, media: null, chunks: [] };
+  const autoSend = () => { try { return localStorage.getItem(PREF) === "1"; } catch (e) { return false; } };
+
+  async function detectVoice() {
+    let serverStt = false;
+    try { serverStt = !!(await (await fetch("/api/chat/catalog")).json()).voice?.server_stt; } catch (e) { /* 忽略 */ }
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    voice.mode = serverStt && window.MediaRecorder && navigator.mediaDevices ? "server" : SR ? "browser" : "none";
+    micBtn.disabled = voice.mode === "none";
+    micBtn.title = { server: "语音输入（服务端转写）", browser: "语音输入（浏览器识别）", none: "当前浏览器不支持语音识别，且服务端未配置转写" }[voice.mode];
+  }
+
+  function finishVoice(text) {
+    text = (text || "").trim();
+    if (!text) { setStatus("没有识别到内容，请重试", "warn"); return; }
+    input.value = text;
+    if (autoSend()) { send(text, { via: "voice" }); return; }
+    input.dataset.via = "voice";
+    setStatus("识别完成：确认或修改后按 Enter 执行", "ok");
+    input.focus();
+  }
+
+  function startBrowserSR() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const rec = new SR();
+    rec.lang = "zh-CN"; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+    let finalText = "";
+    rec.onresult = ev => {
+      let interim = "";
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        const r = ev.results[i];
+        r.isFinal ? (finalText += r[0].transcript) : (interim += r[0].transcript);
+      }
+      input.value = finalText + interim;  // 实时显示临时结果
+    };
+    rec.onerror = ev => {
+      const msg = { "not-allowed": "麦克风权限被拒绝", "service-not-allowed": "浏览器禁止了语音识别服务",
+        "no-speech": "没有听到声音", "audio-capture": "没有找到麦克风",
+        network: "浏览器语音识别需要连接浏览器厂商的云服务，当前网络不可用；可在服务端配置转写（XF_STT_PROVIDER）" }[ev.error] || `识别出错：${ev.error}`;
+      setStatus(msg, "warn");
+    };
+    rec.onend = () => { stopUI(); if (statusLine.classList.contains("warn")) return; finishVoice(finalText || input.value); };
+    voice.rec = rec;
+    rec.start();
+  }
+
+  async function startServerRec() {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find(t => MediaRecorder.isTypeSupported(t)) || "";
+    const media = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    voice.chunks = [];
+    media.ondataavailable = ev => { if (ev.data.size) voice.chunks.push(ev.data); };
+    media.onstop = async () => {
+      stream.getTracks().forEach(t => t.stop());
+      stopUI();
+      const blob = new Blob(voice.chunks, { type: media.mimeType || "audio/webm" });
+      setStatus("正在转写…");
+      try {
+        const res = await fetch("/api/voice/transcribe", { method: "POST", headers: { "Content-Type": blob.type.split(";")[0] }, body: blob });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || res.statusText);
+        finishVoice(data.text);
+      } catch (e) { setStatus("转写失败：" + e.message, "warn"); }
+    };
+    voice.media = media;
+    media.start();
+  }
+
+  async function toggleVoice() {
+    if (voice.active) {  // 再按一次结束
+      voice.rec ? voice.rec.stop() : voice.media && voice.media.state !== "inactive" && voice.media.stop();
+      return;
+    }
+    try {
+      voice.active = true; voice.rec = null; voice.media = null;
+      micBtn.classList.add("recording"); micBtn.setAttribute("aria-pressed", "true");
+      setStatus("正在聆听…说完后再点一次麦克风结束", "rec");
+      voice.mode === "server" ? await startServerRec() : startBrowserSR();
+    } catch (e) {
+      stopUI();
+      setStatus(e.name === "NotAllowedError" ? "麦克风权限被拒绝" : "无法开始录音：" + e.message, "warn");
+    }
+  }
+  function stopUI() {
+    voice.active = false;
+    micBtn.classList.remove("recording"); micBtn.setAttribute("aria-pressed", "false");
+    if (statusLine.classList.contains("rec")) setStatus("");
+  }
+
+  // ---------- 浮窗：拖动、缩放、记住位置；悬浮球可拖到任意边 ----------
+  const WIN_KEY = "xf-chat-win", BALL_KEY = "xf-chat-ball";
+  const store = {
+    get: k => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (e) { return {}; } },
+    set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 忽略 */ } },
+  };
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const mobile = () => window.innerWidth < 760;
+  const topLimit = () => (document.querySelector(".nav")?.offsetHeight || 0) + 8;
+
+  function placeWindow() {
+    if (mobile()) { panel.removeAttribute("style"); return; }  // 手机：底部弹层，由 CSS 控制
+    const w = store.get(WIN_KEY);
+    const W = clamp(w.w || 400, 320, window.innerWidth - 16);
+    const H = clamp(w.h || 580, 360, window.innerHeight - topLimit() - 8);
+    // 页面可以声明右侧有常驻面板（如启动台的点子栏），默认位置就避开它
+    const offR = typeof XF.chatOffsetRight === "function" ? XF.chatOffsetRight() : 0;
+    const x = clamp(w.x ?? window.innerWidth - W - 24 - offR, 8, window.innerWidth - W - 8);
+    const y = clamp(w.y ?? window.innerHeight - H - 24, topLimit(), window.innerHeight - H - 8);
+    Object.assign(panel.style, { left: x + "px", top: y + "px", width: W + "px", height: H + "px" });
+  }
+  function placeBall() {
+    if (mobile()) { fab.removeAttribute("style"); return; }
+    const b = store.get(BALL_KEY), S = fab.offsetWidth || 52;
+    const x = clamp(b.x ?? window.innerWidth - S - 24, 8, window.innerWidth - S - 8);
+    const y = clamp(b.y ?? window.innerHeight - S - 24, topLimit(), window.innerHeight - S - 8);
+    Object.assign(fab.style, { left: x + "px", top: y + "px" });
+  }
+
+  /** 让 el 可拖动（handle 为抓手）；移动超过 4px 才算拖动，返回 true 表示刚刚拖过（用于屏蔽 click） */
+  function draggable(el, handle, onEnd) {
+    let start = null, moved = false;
+    handle.addEventListener("pointerdown", e => {
+      if (mobile() || e.button !== 0 || e.target.closest("button:not(.chat-fab), input, textarea, select, a")) return;
+      const r = el.getBoundingClientRect();
+      start = { x: e.clientX, y: e.clientY, left: r.left, top: r.top, w: r.width, h: r.height };
+      moved = false;
+      handle.setPointerCapture(e.pointerId);
+    });
+    handle.addEventListener("pointermove", e => {
+      if (!start) return;
+      const dx = e.clientX - start.x, dy = e.clientY - start.y;
+      if (!moved && Math.hypot(dx, dy) < 4) return;
+      moved = true; el.classList.add("dragging");
+      el.style.left = clamp(start.left + dx, 8, window.innerWidth - start.w - 8) + "px";
+      el.style.top = clamp(start.top + dy, topLimit(), window.innerHeight - start.h - 8) + "px";
+    });
+    const end = () => {
+      if (!start) return;
+      start = null; el.classList.remove("dragging");
+      if (moved) onEnd(el.getBoundingClientRect());
+    };
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
+    return () => moved;
+  }
+
+  function setupFloating() {
+    const head = panel.querySelector(".chat-head");
+    draggable(panel, head, r => store.set(WIN_KEY, { ...store.get(WIN_KEY), x: Math.round(r.left), y: Math.round(r.top) }));
+    head.addEventListener("dblclick", e => {  // 双击标题栏：复位到右下角默认大小
+      if (e.target.closest("button")) return;
+      store.set(WIN_KEY, {}); placeWindow();
+    });
+    // 右下角拖拽缩放（CSS resize）后记住大小
+    let t;
+    new ResizeObserver(() => {
+      if (mobile() || panel.classList.contains("hidden")) return;
+      clearTimeout(t);
+      t = setTimeout(() => store.set(WIN_KEY, { ...store.get(WIN_KEY), w: panel.offsetWidth, h: panel.offsetHeight }), 300);
+    }).observe(panel);
+    const wasDragged = draggable(fab, fab, r => store.set(BALL_KEY, { x: Math.round(r.left), y: Math.round(r.top) }));
+    fab.addEventListener("click", e => { if (wasDragged()) e.stopImmediatePropagation(); }, true);  // 拖完松手不触发打开
+    window.addEventListener("resize", () => { placeWindow(); placeBall(); });
+    placeWindow(); placeBall();
+  }
+
+  // ---------- 挂载 ----------
+  function mount() {
+    fab = el("button", "chat-fab"); fab.type = "button";
+    fab.innerHTML = ICON_CHAT;  // 静态图标，非模型输出
+    fab.setAttribute("aria-label", "打开智能助手"); fab.title = "智能助手";
+    fab.addEventListener("click", () => setOpen(!state.open));
+
+    panel = el("section", "chat-panel hidden");
+    panel.setAttribute("aria-label", "智能助手");
+    panel.innerHTML = `
+      <header class="chat-head">
+        <div class="chat-title" title="拖动标题栏移动窗口；双击复位"><span class="grip" aria-hidden="true">⠿</span><b>智能助手</b> <span class="badge chat-provider hidden"></span></div>
+        <div class="chat-head-tools">
+          <button type="button" class="btn ghost" data-a="undo" title="撤销 Agent 的上一步页面操作">↶ 撤销</button>
+          <button type="button" class="btn ghost" data-a="clear" title="清空对话">清空</button>
+          <button type="button" class="icon-btn" data-a="close" aria-label="收起为悬浮球" title="收起">—</button>
+        </div>
+      </header>
+      <div class="chat-list" role="log"></div>
+      <div class="chat-status hidden" aria-live="polite"></div>
+      <form class="chat-input">
+        <button class="icon-btn chat-mic" type="button" aria-label="语音输入" aria-pressed="false">${ICON_MIC}</button>
+        <textarea rows="1" placeholder="输入指令或提问…（Enter 发送）"></textarea>
+        <button class="btn primary" type="submit" aria-label="发送">${ICON_SEND}</button>
+      </form>
+      <label class="chat-opt"><input type="checkbox" data-a="autosend"> 语音识别后自动执行</label>`;
+    list = panel.querySelector(".chat-list");
+    input = panel.querySelector("textarea");
+    sendBtn = panel.querySelector("button[type=submit]");
+    micBtn = panel.querySelector(".chat-mic");
+    statusLine = panel.querySelector(".chat-status");
+
+    panel.querySelector("form").addEventListener("submit", e => {
+      e.preventDefault();
+      const via = input.dataset.via; delete input.dataset.via;
+      send(input.value, { via });
+    });
+    input.addEventListener("keydown", e => {
+      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); panel.querySelector("form").requestSubmit(); }
+    });
+    micBtn.addEventListener("click", toggleVoice);
+    const auto = panel.querySelector('[data-a="autosend"]');
+    auto.checked = autoSend();
+    auto.addEventListener("change", () => { try { localStorage.setItem(PREF, auto.checked ? "1" : "0"); } catch (e) { /* 忽略 */ } });
+    panel.querySelector('[data-a="close"]').addEventListener("click", () => setOpen(false));
+    panel.querySelector('[data-a="clear"]').addEventListener("click", () => { state.messages = []; save(); renderMessages(); });
+    panel.querySelector('[data-a="undo"]').addEventListener("click", () => {
+      if (busy) return;
+      const runId = "local-" + Date.now();
+      state.messages.push({ role: "assistant", content: "撤销上一步页面操作。", runId, steps: [{ label: "撤销上一步页面操作", status: "pending" }], local: true });
+      busy = true; save(); renderMessages();
+      XF.agent.run([{ type: "undo", label: "撤销上一步页面操作" }], { runId });
+    });
+    document.addEventListener("keydown", e => { if (e.key === "Escape" && state.open) setOpen(false); });
+
+    panel.classList.add("float");
+    document.body.append(fab, panel);
+    document.getElementById("nav-agent")?.addEventListener("click", () => setOpen(!state.open));
+    setupFloating();
+    document.addEventListener("keydown", e => {
+      if (e.key === "/" && !state.open && !e.target.closest("input, textarea, select, [contenteditable]")) { e.preventDefault(); setOpen(true); }
+    });
+    paintProvider();
+    setOpen(state.open);
+    detectVoice();
+    // 供其他页面模块调用（如启动台点子上的“问助手”）：打开浮窗并直接提问
+    window.XF.chat = { open: () => setOpen(true), ask: text => { setOpen(true); if (busy) { input.value = text; return; } send(text); } };
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount);
+  else mount();
+})();

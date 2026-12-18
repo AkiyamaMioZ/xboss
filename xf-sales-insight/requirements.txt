@@ -1,2 +1,2 @@
-# 无需安装任何第三方包：脚本只用 Python 标准库，页面为纯静态 HTML。
-# 前端唯一依赖 ECharts 5.5.1 已本地化在 static/vendor/echarts.min.js。
+# 运行服务使用 Python 3.11+ 标准库。测试可用 python3 -m unittest discover -s tests。
+# 前端本地依赖 ECharts 5.5.1 与 Three.js r170 已包含在 static/vendor/。

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>启动台 · xBoss</title>
+  <script>
+    // 经营总览原来就在首页：带筛选参数的旧链接（/?bu_lv1=…）自动转到新地址
+    (function () { var q = location.search; if (/[?&](period_from|period_to|bu_lv1|rep_office|seg)=/.test(q)) location.replace("overview.html" + q); })();
+  </script>
+  <link rel="preload" href="img/moonlake.png" as="image">
+  <link rel="icon" href="img/favicon.svg">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/launchpad.css">
+  <link rel="stylesheet" href="css/drill.css">
+  <link rel="stylesheet" href="css/horizon.css">
+  <script src="js/common.js"></script>
+  <script src="js/agent.js"></script>
+  <script src="js/chat.js"></script>
+  <script src="js/launchpad/stage.js"></script>
+  <script src="js/launchpad/scene-road.js"></script>
+  <script src="js/launchpad/scene-lantern.js"></script>
+  <script src="js/launchpad/scene-space.js"></script>
+  <script src="js/launchpad/scene-forest.js"></script>
+  <script src="js/launchpad/scene-lake.js"></script>
+  <script src="js/drill.js"></script>
+  <script src="js/launchpad/ideas.js"></script>
+</head>
+<body class="lp">
+  <div id="skyline" aria-hidden="true"></div>
+  <canvas id="depth" aria-hidden="true"></canvas>
+  <canvas id="lp-stage" aria-label="启动台动画场景：画面里会不时冒出点子，点一下可以展开"></canvas>
+  <div class="lp-vignette" aria-hidden="true"></div>
+
+  <main class="welcome">
+    <div class="almanac"><span id="local-time"></span><i></i><span id="lp-date"></span></div>
+    <h1><span id="lp-hello">你好</span>
+      <svg class="orbit" width="90" height="64" viewBox="0 0 90 64" aria-hidden="true">
+        <defs><linearGradient id="tail"><stop stop-color="#ffe8c2" stop-opacity="0"/><stop offset="1" stop-color="#ffd094"/></linearGradient></defs>
+        <path d="M0 49Q49 31 54 15T22 18M19 45C45 37 64 27 77 9" fill="none" stroke="url(#tail)" stroke-width=".85"/>
+        <path d="M53 5Q54 16 63 16Q54 17 53 27Q52 17 43 16Q52 16 53 5M73 27Q74 32 78 32Q74 33 73 37Q72 33 68 32Q72 32 73 27" fill="#ffdfaa"/>
+        <circle cx="30" cy="22" r="1.4" fill="#ffeaca"/><circle cx="77" cy="9" r="2" fill="#ffdfaa"/>
+      </svg>
+    </h1>
+    <section class="measures" aria-label="报告金额" id="figures"></section>
+    <section class="suggest" aria-label="猜你想问">
+      <header><svg class="twinkle" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3Q11 12 19 13Q11 14 10 23Q9 14 1 13Q9 12 10 3M19 0Q19 5 24 5Q19 5 19 10Q19 5 14 5Q19 5 19 0" fill="currentColor"/></svg>
+        <h2>猜你想问</h2><button type="button" id="shuffle" disabled><svg viewBox="0 0 24 24"><path d="M20 5v5h-5M4 19v-5h5M20 10a8.3 8.3 0 0 0-15-3M4 14a8.3 8.3 0 0 0 15 3"/></svg>换一批</button>
+      </header>
+      <div id="lp-asks" aria-live="polite"><span>正在读取经营变化…</span></div>
+      <form class="askbar" id="askbar">
+        <svg class="wave" viewBox="0 0 28 24" aria-hidden="true"><path d="M2 10v4m4-8v12M10 2v20m4-15v10m4-12v14m4-11v8m4-6v4"/></svg>
+        <input id="topic" type="text" placeholder="问问经营数据…" maxlength="200" aria-label="向驾驶舱提问" autocomplete="off">
+        <button title="开始分析" aria-label="开始分析"><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
+      </form>
+      <div class="query-note" id="query-note" role="status"></div>
+    </section>
+  </main>
+
+  <button class="gear" id="prefs-toggle" aria-controls="prefs" aria-expanded="false" aria-label="分析偏好" title="分析偏好">
+    <svg viewBox="0 0 24 24"><path d="M3 6h4m5 0h9M3 18h9m5 0h4"/><circle cx="9.5" cy="6" r="2.5"/><circle cx="14.5" cy="18" r="2.5"/></svg>
+  </button>
+  <section id="prefs" class="settings-card" hidden>
+    <h2>分析偏好</h2><p>选择下次优先展示的解读角度。</p>
+    <div class="angles"><button data-angle="">自动</button><button data-angle="risk">先看风险</button><button data-angle="growth">先看增长</button></div>
+    <p id="pref-state" role="status"></p>
+    <p>浏览、图表点击和追问会影响明天的推荐。自写答案核验后才可用于训练。</p>
+    <a href="review.html">反馈核验与训练进度 ↗</a>
+  </section>
+
+  <aside class="lp-rail" id="lp-rail" aria-label="今日点子">
+    <header class="rail-head">
+      <div class="rail-top">
+        <div class="rail-title">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1.1 2V16h5v-.2c.1-.8.5-1.5 1.1-2A6 6 0 0 0 12 3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          今日点子 <span class="rail-count">0</span>
+        </div>
+        <button class="rail-close" type="button" aria-label="收起点子栏" title="收起">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+      <div class="rail-tabs" role="tablist" aria-label="点子分类">
+        <button type="button" role="tab" data-tab="today" class="on">今天 <span>0</span></button>
+        <button type="button" role="tab" data-tab="ask">猜你想问 <span></span></button>
+        <button type="button" role="tab" data-tab="kept">收藏 <span>0</span></button>
+      </div>
+    </header>
+    <div class="rail-list" role="list"></div>
+    <footer class="rail-foot">
+      <div><span class="msg">正在读取点子…</span><span class="src"></span></div>
+      <button class="now" type="button">来一个</button>
+    </footer>
+  </aside>
+  <button class="lp-rail-tab" id="lp-rail-tab" type="button" aria-controls="lp-rail" aria-expanded="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1.1 2V16h5v-.2c.1-.8.5-1.5 1.1-2A6 6 0 0 0 12 3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    今日点子<span class="n"></span>
+  </button>
+  <button class="lp-peek" id="lp-peek" type="button" aria-live="polite" tabindex="-1"></button>
+
+  <div class="lp-hud">
+    <button class="hud-scene" id="hud-scene" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="hud-pop" title="场景与设置"></button>
+    <button class="subtool" id="ambience" type="button" aria-label="湖畔环境音" aria-pressed="false" title="湖畔环境音">
+      <svg viewBox="0 0 24 24"><path d="M10 6v12l-5-4H2v-4h3l5-4Z"/><path class="mute" d="m15 9 6 6m0-6-6 6"/><path class="play" d="M14 8q4 4 0 8m4-11q7 7 0 14"/></svg>
+    </button>
+    <button class="subtool" id="zen" type="button" aria-label="沉浸模式" title="沉浸模式" aria-pressed="false">
+      <svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg>
+    </button>
+    <div class="hud-pop" id="hud-pop" role="dialog" aria-label="场景与设置" hidden>
+      <div class="pop-sec"><h3 id="hud-scenes-h">场景</h3><div class="pop-scenes" id="hud-scenes" role="radiogroup" aria-labelledby="hud-scenes-h"></div><p class="pop-hint" id="hud-scene-hint" aria-live="polite"></p></div>
+      <div class="pop-sec"><h3>冒点子的节奏</h3><div class="pop-seg" id="hud-pace" role="radiogroup" aria-label="冒点子的节奏"></div><p class="pop-hint" id="hud-pace-hint"></p></div>
+      <div class="pop-sec pop-row"><div><h3>提示音</h3><p class="pop-hint">冒出点子时轻响一声</p></div>
+        <button class="pop-switch" id="hud-sound" type="button" role="switch" aria-checked="false" aria-label="提示音"><i></i></button></div>
+    </div>
+  </div>
+  <div class="lp-toast" id="lp-toast" role="status" aria-live="polite"></div>
+
+  <script src="js/launchpad/scene-moon.js"></script>
+  <script src="js/launchpad/main.js"></script>
+  <script src="js/launchpad/horizon.js"></script>
+</body>
+</html>
