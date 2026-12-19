@@ -534,6 +534,11 @@ _UNSUPPORTED_UNIT = re.compile(r'[十百千万亿][万亿]|[十百]元|(?:韩|�
                                r'(?:rub|inr|thb)(?![a-z])|[$€£₩₹₽]')
 _RATIO = re.compile(r'%|比例|比率|占比|达成率|完成率|执行率|增长率|毛利率|同比|环比|增幅')
 _CUMULATIVE = re.compile(r'累计|累积|全年|年度|ytd')
+_TAX = r'(?:不含增值税|含增值税|不含税|未含税|含税|未税|税前|税后)'
+_TAX_SEP = r'[\s,、;:/·_-]*'
+_MONEY_META = {'金额单位', '货币单位', '计价单位', '金额计量单位', 'amountunit', 'monetaryunit',
+               '币种', '币别', '货币', '币种名称', '币种代码', '币种编码', '货币名称', '货币代码',
+               '结算币种', '交易币种', '原币币种', '本位币', 'currency', 'currencycode'}
 
 
 def _plain(s):
@@ -549,6 +554,11 @@ def _split_unit(s):
 
 def _header(s):
     text = _plain(s)
+    # “收入（万元含税）”“确认额（不含税，人民币万元）”的税务备注不能吞掉单位。
+    # 保留表头原文供核对。既不据此换税，也不删去普通列名里的“税”字。
+    if '税' in text:
+        text = re.sub(r'(?<=[千万元亿分])' + _TAX_SEP + _TAX + r'(?=\s*(?:[\])】]|$))', '', text)
+        text = re.sub(_TAX + _TAX_SEP + r'(?=' + _UNIT_WORD + r'\s*(?:[\])】]|$))', '', text)
     flat = re.sub(r'[\s_*·]', '', text)
     tags = _UNIT_TAG.findall(flat)
     key = re.sub(r'[\[\]()【】/\\-]', '', _UNIT_TAG.sub('', flat))
@@ -687,6 +697,20 @@ def _progress(s):
     raise ValueError('完成度须为 0 至 100 的数字或百分数，如 68 或 68%')
 
 
+def _summary_key(value):
+    # 规范化仅用于排查汇总标识。保留业务主键原文，避免合并本来不同的代表处或单号。
+    label = re.sub(r'[\s\u200b\ufeff]', '', _plain(value)).strip(':')
+    if not label or re.fullmatch('[-—]+', label):
+        return True
+    # “华东小计（2家）”与“华东（小计）”都排除，不误伤“综合计划代表处”。
+    prefix = re.sub(r'(?:\([^()]*\)|【[^】]*】|\[[^\]]*\])$', '', label)
+    for name in (prefix.rstrip(':'), label.strip('()【】[]')):
+        if (name in ('全部', '全公司') or re.search(r'(?:合计|总计|小计|汇总)(?:行|数|金额)?(?::.*)?$', name)
+                or re.search(r'(?:^|[\u4e00-\u9fff])(?:grandtotal|subtotal|total)(?::.*)?$', name)):
+            return True
+    return False
+
+
 def _convert(field, raw, unit, default):
     if isinstance(raw, _Invalid):
         raise ValueError(str(raw))
@@ -711,7 +735,7 @@ def _convert(field, raw, unit, default):
         if value not in _STAGE_MAP:
             raise ValueError('阶段无法识别，请选用' + '、'.join(STAGES))
         return _STAGE_MAP[value]
-    if key in ('office', 'invoice', 'code') and re.search(r'(?:(?:总计|合计|小计|汇总)\s*[:：]?|^(?:全部|全公司|[-—]+))$', value):
+    if key in ('office', 'invoice', 'code') and _summary_key(value):
         raise ValueError('请去除汇总行并填写有效标识')
     if key in ('invoice', 'code', 'project') and (
             isinstance(raw, _ExcelNumber) and len(value.lstrip('0')) > 15
@@ -778,6 +802,82 @@ def _mapping(report, sheet, options, header_line):
     sheet['ignored'] = [h for h in headers if h and h not in selected]
 
 
+def _unit_header(name):
+    return re.sub(r'[\s_·*-]', '', _plain(name)).strip(':')
+
+
+def _declared_scale(raw):
+    """None 表示不能确定，空字符串表示只声明人民币，不指定数量级。"""
+    if isinstance(raw, _Invalid) or len(raw) > 80:
+        return None
+    value = re.sub(r'[\s()【】\[\]]', '', _plain(raw))
+    value = re.sub(r'^(?:金额单位|单位|币种):?', '', value)
+    if re.fullmatch(r'(?:人民币|cny|rmb|¥){1,3}', value):
+        return ''
+    m = re.fullmatch(r'(?:人民币|cny|rmb|¥){0,2}(千元?|万元?|亿元?|元|分)(?:人民币|cny|rmb|¥){0,2}', value)
+    return _EXTRA_UNITS.get(m[1], m[1]) if m else None
+
+
+def _money_marker(value):
+    if len(value) > 80:
+        return False
+    if _declared_scale(value) is not None:
+        return True
+    text = re.sub(r'[\s()【】\[\]]', '', _plain(value))
+    rest = _UNSUPPORTED_UNIT.sub('', text)
+    return rest != text and not rest.strip('十百千万亿元')
+
+
+def _check_money_columns(report, sheet, positions, columns, body, declared, header_line):
+    """校验独立的币种和金额单位列。它们影响金额解释，不作为额外维度落库。"""
+    money = [(i, unit) for field, i, unit in columns if i is not None and field['type'] == 'money']
+    if not money:
+        return ''
+    metadata = []
+    for name, pos in zip(sheet['headers'], positions):
+        key = _unit_header(name)
+        if key == '单位':
+            # ERP 也把部门、客户、件数单位称为“单位”，只有值明确表明货币时才当财务元数据。
+            if not any(_money_marker(cells[pos]) for _, cells in body if pos < len(cells) and cells[pos].strip()):
+                continue
+        elif key not in _MONEY_META:
+            continue
+        if name in sheet['fields'].values():
+            _problem(report, sheet, '币种或金额单位列不能兼作业务字段，请重新核对映射', header_line, name)
+            continue
+        metadata.append((name, pos))
+    if not metadata:
+        return ''
+    scale = ''
+    seen = {}
+    for line, cells in body:
+        active = [u for i, u in money if i < len(cells) and cells[i].strip()]
+        if not active:
+            continue
+        for name, pos in metadata:
+            raw = cells[pos] if pos < len(cells) else ''
+            unit = _declared_scale(raw)
+            if unit is None:
+                _problem(report, sheet, '币种或金额单位为空、无法识别或不支持。请先换算为人民币，'
+                         '逐行明确币种和单位，或核实后在金额列名中标注统一单位并移除此列', line, name)
+                continue
+            if name in seen and unit != seen[name]:
+                _problem(report, sheet, '同列混用了不同金额单位或币种标注，请先统一换算或按单位拆表', line, name)
+                continue
+            seen[name] = unit
+            if unit:
+                if any(u and u != unit for u in (declared, scale, *active)):
+                    _problem(report, sheet, '金额单位与表中其他标注或默认单位冲突，请核对原值后统一单位', line, name)
+                    continue
+                scale = unit
+    if seen:
+        sheet['ignored'] = [h for h in sheet['ignored'] if h not in seen]
+        if not sheet['error_count']:
+            _problem(report, sheet, '已核对' + '、'.join(seen) + '列，币种为人民币' +
+                     (f'，金额单位为{scale}' if scale else ''), warn=True)
+    return scale
+
+
 def _validate(table, row):
     if table == 'ledger':
         if not any(row[k] is not None for k in COLUMNS[table] if k not in ('period', 'office')):
@@ -816,7 +916,12 @@ def _title_rows(records):
             break
         for c in nonempty:
             label = _plain(c)
-            unit = _header(label)[1]
+            unit = _declared_scale(label)
+            if unit == '':
+                # “币种：CNY”仅说明货币，与“金额单位：万元”并不冲突。
+                continue
+            if unit is None:
+                unit = _header(label)[1]
             if unit and (unit != '分' or '单位' in label or _UNIT_TAG.search(label) or label == '分'):
                 units.add(unit)
             if len(units) > 1 or unit == '冲突' or _UNSUPPORTED_UNIT.search(label):
@@ -906,12 +1011,17 @@ def _sheet(report, identity, file, title, records, hidden, options, tables, inde
     _mapping(report, sheet, options, line)
     if sheet['error_count']:
         return
-    if sheet['ignored']:
-        _problem(report, sheet, f'有 {len(sheet["ignored"])} 个未映射列，仅使用已选字段', line, warn=True)
     columns = []
     for field in SCHEMA[table]['fields']:
         header = sheet['fields'][field['key']]
         columns.append((field, positions[headers.index(header)] if header else None, _header(header)[1]))
+    scale = _check_money_columns(report, sheet, positions, columns, body, options.get('unit') or first_unit, line)
+    if sheet['error_count']:
+        return
+    if scale:
+        sheet['unit'] = unit = scale
+    if sheet['ignored']:
+        _problem(report, sheet, f'有 {len(sheet["ignored"])} 个未映射列，仅使用已选字段', line, warn=True)
     source = file if file == title else f'{file} / {title}'
     for line, cells in body:
         before = sheet['error_count']
@@ -922,7 +1032,7 @@ def _sheet(report, identity, file, title, records, hidden, options, tables, inde
         for field, position, given in columns:
             raw = cells[position] if position is not None and position < len(cells) else ''
             try:
-                value = _convert(field, raw, given, unit)
+                value = _convert(field, raw, given or scale, unit)
                 row[field['key']] = value
                 if line == body[0][0] and value is not None and field['type'] == 'money':
                     sheet['normalized'][field['key']] = f'{Decimal(value) / 100:,.2f} 元'
@@ -1080,7 +1190,8 @@ def suggested_fields(table, headers, current, proposed):
     used = set(current.values())
     candidates = {k: h for k, h in proposed.items()
                   if k in COLUMNS[table] and k not in current and isinstance(h, str)
-                  and h in known and h not in used and known[h] in (None, k)}
+                  and h in known and h not in used and known[h] in (None, k)
+                  and _unit_header(h) not in _MONEY_META}
     counts = Counter(candidates.values())
     choices = {}
     for key, header in candidates.items():
