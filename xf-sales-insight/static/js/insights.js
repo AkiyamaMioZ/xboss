@@ -389,6 +389,7 @@
     });
     $("library-results").innerHTML=`${Object.hasOwn(changeName,filter)?'<div class="change-explainer">与上一个自然月对照，只统计两期都有结论的问题。预警按题目和当前筛选范围判断，具体涉及的代表处、项目或单据可能变化。</div>':""}<div class="sub-heading library-summary">
       <h2>${rows.length} 道经营问题</h2><span>${feed.available} / ${feed.size} 题有数据　·　${esc(feed.office||"全部代表处")}　${month(feed.period)}</span>
+      <button type="button" class="op-button" id="op-review" data-do="review" aria-haspopup="dialog">${icon("task")}评审意见</button>
       </div><div class="library-grid">${rows.map(q=>`<article class="question-box ${q.available?"":"unavailable"}">
         <div class="lib-head">${fmtTopic(q)}
         ${q.note?`<span title="${esc(q.note.question)}">${icon("note")} ${q.note.scope==="guide"?"初次讨论":"会议关注"}</span>`:""}
@@ -632,6 +633,18 @@
   async function handle(b) {
     const action=b.dataset.do,k=b.dataset.id||question?.id, q=byId.get(k);
     const t=b.dataset.row==null?null:feed.tasks[+b.dataset.row];
+    if(action==="review"){
+      O.review.open(async(count,reset)=>{
+        const hold=window.scrollY;
+        await load({refresh:true});
+        if (page.mode==="library" && !$("op-dialog").open) {
+          window.scrollTo({top:hold,behavior:"instant"});
+          $("op-review")?.focus({preventScroll:true});
+        }
+        toast(reset?`已将 ${count} 项恢复为常规推荐`:`已更新 ${count} 项个人推荐偏好`);
+      });
+      return;
+    }
     if(action==="copy"){
       try {await navigator.clipboard.writeText(new URL(route({id:k}),location.href).href);toast("已复制当前分析链接");}
       catch {const el=R.open("复制链接","当前版本、月份和代表处","info-dialog");
