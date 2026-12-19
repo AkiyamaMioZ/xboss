@@ -26,6 +26,23 @@ CREATE INDEX IF NOT EXISTS behavior_window ON behavior(uid, day);
 CREATE TABLE IF NOT EXISTS preferences (
  uid TEXT PRIMARY KEY, angle TEXT NOT NULL, note TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS ops_meetings (
+ uid TEXT NOT NULL, id TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(uid,id)
+);
+CREATE TABLE IF NOT EXISTS ops_focus (
+ uid TEXT NOT NULL, id TEXT NOT NULL, state TEXT NOT NULL, updated TEXT NOT NULL,
+ PRIMARY KEY(uid,id)
+);
+CREATE TABLE IF NOT EXISTS ops_alerts (
+ uid TEXT NOT NULL, channel TEXT NOT NULL, office TEXT NOT NULL,
+ rule TEXT NOT NULL, op TEXT NOT NULL, value TEXT NOT NULL, created TEXT NOT NULL,
+ PRIMARY KEY(uid, channel, office, rule, op, value)
+);
+CREATE TABLE IF NOT EXISTS ops_actions (
+ uid TEXT NOT NULL, revision TEXT NOT NULL, period TEXT NOT NULL, office TEXT NOT NULL, id TEXT NOT NULL,
+ state TEXT NOT NULL, note TEXT NOT NULL, due TEXT NOT NULL, updated TEXT NOT NULL,
+ PRIMARY KEY(uid,revision,period,office,id)
+);
 CREATE TABLE IF NOT EXISTS analyses (
  id INTEGER PRIMARY KEY, ts INTEGER NOT NULL, uid TEXT NOT NULL,
  subject TEXT NOT NULL, question TEXT NOT NULL, facts TEXT NOT NULL, answers TEXT NOT NULL,
