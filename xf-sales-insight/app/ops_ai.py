@@ -71,8 +71,9 @@ def _ok(text, src, opener=False):
         return False
     # Named offices must be present in the evidence. A generic 代表处 is permitted.
     for office in re.findall(r'([\u4e00-\u9fff]{2})代表处', text):
-        if not office.endswith(('该', '的', '各', '类', '家', '个', '方')) and office not in ('各个', '最大', '未达', '达标', '不同', '涉及', '相关', '所涉', '所有', '同一', '超支', '每个', '落后', '对应', '重点',
-                          '表现', '低效', '归属', '同类', '薄弱', '该家', '风险', '目标') and office not in src:
+        if not office.endswith(('该', '的', '各', '类', '家', '个', '方', '跨')) and office not in ('各个', '最大', '未达', '达标', '不同', '涉及', '相关', '所涉', '所有', '同一', '超支', '每个', '落后', '对应', '重点',
+                          '表现', '低效', '归属', '同类', '薄弱', '该家', '风险', '目标',
+                          '否有', '存在', '部分', '某些', '本期', '本月', '其中', '本次') and office not in src:
             return False
     aliases = (('出差', '差旅'), ('营收', '收入'), ('收款', '回款'), ('超支', '预算'), ('开支', '费用'))
     return any(t in text and t in src for t in _ANCHORS) or any(t in text and key in src for t, key in aliases)
@@ -134,6 +135,73 @@ def _daily(questions, context, pairs, draft=None):
     return {'questions': questions_out, 'pair': pair, 'discovery': discovery}
 
 
+# The model supplies questions a source document could settle. The dashboard
+# already knows the direction of the figures. Don't invent one in a hypothesis.
+_CAUSE = re.compile(
+    r'引起|造成|所致|归因|主因|带动|致使|导致|使得|促使|直接影响|推高|抬高|拉低|拉高|压低|拖累|'
+    r'引发|因为|源于|引致|驱动|[，,。；]使|从而|因而|系因|证明|断定|已证实|显然|必然|完全解释|归咎|追责|涉嫌|'
+    r'违规|违法|瞒报|舞弊|贪污|伪造|造假|私吞|挪用|故意|未经审批|虚报|诈骗|失职|欺诈|隐瞒'
+)
+_EVIDENCE = re.compile(
+    r'明细|清单|记录|日志|凭证|单据|台账|发票|合同|原件|工单|回单|流水|分录|条款|协议|批复|'
+    r'账期|日期|时点|时间|期间|科目|归属|计划|节点|排期|收款单|账单|附件|原始|快照|编号|对账|'
+    r'资料|材料|清册|签章|进度表|审批|名单|底稿|凭据|版本|签字|纪要|里程碑|签收|凭单|登记|清分|报表|确认单|分解表|申请单|对照表|执行表|收据|核销单'
+)
+_HINTS = {
+    'budget': '分别考虑费用凭证的业务归属和预算批复的适用范围。',
+    'flow': '考虑订单对应的交付、验收、收入确认、收款凭据是否指向同一批业务。',
+    'ar': '区分约定的到期条件、实际到账和财务核销，优先核查单据上的关键日期和对应合同。',
+    'roi': '核对投入与产出是否覆盖相同业务及期间，再核对费用科目的分摊依据。',
+    'kpi': '分开核对实际记录和目标版本。检查目标分解依据、未确认业务的具体凭证。',
+    'project': '分开核对原定里程碑、实际交付或验收记录，必要时查变更审批和阻塞工单。',
+}
+
+
+def _investigation(h, v, facts, other):
+    evidence = [facts, other] if other else [facts]
+    src = learning._json(evidence)
+    if not isinstance(h, str) or not isinstance(v, str):
+        return False
+
+    def scope_terms(s):
+        # Only accept the already-defined KPI scope. Keep other numbers and
+        # new deadlines subject to the same validation as before.
+        if facts['id'] in ('kpi_all', 'kpi_overview', 'kpi_ytd') and '三项' in src:
+            s = re.sub('三项(?=实际|指标|目标|业务|KPI|完成率)', '各项', s)
+        if '连续三月' in facts['结果'] or '连续三个月' in facts['问题']:
+            s = s.replace('三个月', '三月')
+        return s
+
+    if not (_ok(scope_terms(h), src) and h.startswith('是否') and h.endswith(('?', '？'))
+            and _ok(scope_terms(v), src, True)):
+        return False
+    text = h + '。' + v
+    if _CAUSE.search(text) or not _EVIDENCE.search(v) or re.search(r'\d', text):
+        return False
+    if ops_match.unsupported_name(text, '') or re.search(
+            r'(?:本期|本月|当月|今年).{0,22}(?:改变|调整|影响|计入|改写|扩大|缩小|提高|增加|减少|降低|计至|冲减|冲抵|回溯到)'
+            r'.{0,5}(?:去年|上年|上月|上期)', text):
+        return False
+    observed = '。'.join(f[k] for f in evidence for k in ('结果', '观察'))
+    if any(word in text and word not in observed for word in ('去年', '去年同期', '前月', '最久', '最多', '最少', '最晚', '最早')):
+        return False
+    if any(term in text and term not in observed for term in (
+            '连续', '最高', '最低', '首次', '进一步', '恶化', '反弹', '恶性', '再次', '始终', '同比', '环比')):
+        return False
+    if re.search(r'回款|收入', text) and re.search(r'应收余额|未收余额|台账余额|逾期余额', text):
+        if re.search(r'相等|相同金额|等同|一致|加总|相符|冲抵差额|抵消|相抵|抵销|等于', text):
+            return False
+    # “回款已到账但尚未完成核销” contains no statement about completing a target.
+    claims = re.sub('完成(?=核销|到账|确认|最终确认|验收|入账|签收|审批|登记|开票|交付|录入|付款|结项)', '办理', text)
+    if not ops_match.consistent_question(claims, {'title': observed}):
+        return False
+    # A negative result is not a license to speculate about a non-existent row.
+    if facts['结果'].startswith(('未发现', '没有', '本月没有', '未完项目暂无', '可核对客户中未发现')):
+        if not re.search(r'覆盖|漏|完整|补录|空白|未填|错|缺|重复|遗漏|口径|及时|录入|未入|误|归属|更新|登记|范围|齐全|同步', text):
+            return False
+    return True
+
+
 def _analysis(q, related, context, *, second=False):
     facts = _facts(q)
     other = [_facts(r) for r in related[:3]]
@@ -148,17 +216,18 @@ def _analysis(q, related, context, *, second=False):
     else:
         target, comparisons = facts, other
     response = local_ai.generate(
-        '你是经营复盘的主持人。利用本期问题、实际观察和关联信号，提出两条有区别、可证伪的业务排查路径。'
-        '第一条针对当前问题，第二条结合一条关联信号，无关联信号就换一个思路。'
-        '不要用“导致”“证明”“双降”“双增”等断言，不作因果推断，也不杜撰趋势。用疑问句提出可以逐项核对的事实。'
-        '示例：假设“是否有多笔前期费用在本月集中入账？”验证“核对费用明细的发生日期、审批时间和记账期间。”'
-        '每条写一个以“是否”开头、中文问号结尾的待验证假设和具体如何验证。核查动作以“核对”“对照”或“查阅”开头。'
-        '假设与动作每句十五至四十字，必须显式提及实际指标，缺少的凭证只能建议补查。'
-        '假设和核查动作中只可说“该项目”“相关客户”“相关代表处”，不重复编号和金额，不写地区、数字或人名，英文题号只能填在related。'
-        '不重复已知结论，不捏造原因，不比较未提供的期间。'
-        '每条必须在假设和验证中分别写出本题的一个指标。'
+        '你是经营复盘主持人。阅读主问题与实际观察，提出三条不同的待核实情况，供经理选择核查方向。'
+        '第一条核对业务实质，第二条检查记录口径，第三条可参考一条关联题。每条需单独成立，且紧扣主问题。'
+        'hypothesis 以“是否”开头、中文问号结尾。只问尚缺证据的具体条件。例如“是否有已通过验收的项目尚缺客户签收单？”'
+        'verify 以“核对”“对照”或“查阅”开头，必须写出要找的具体凭证名称和核对哪两个字段或什么日期。'
+        '若未发现异常，只检查记录覆盖、漏登、重复或口径，不能假定存在该异常。'
+        '禁止归因或声称影响。禁用使、造成、导致、推高、拉低、所致。禁止推断趋势、大小、涨跌、反转、排名、达标状态。'
+        '不写具体月份、地区、编号、数字、英文、姓名，一律使用“相关代表处”“相关客户”“该项目”。'
+        '假设和验证每句十五至四十字，分别至少一次使用本题实际指标的原名。英文题号只能填在related。'
         '仅返回 {"paths":[{"hypothesis":"是否…？","verify":"核对…","related":"关联题id或空字符串"}]}。',
-        {'主问题': target, '关联': comparisons, '分析方向': context}, 490, wait=10)
+        {'主问题': target, '关联': comparisons, '分析方向': context,
+         '核查提示': _HINTS[q['id'].split('_')[0]],
+         '本题未发现异常': q['tone'] == 'neutral'}, 600, wait=10)
     paths, seen = [], set()
     if isinstance(response.get('paths'), list):
         for row in response['paths'][:4]:
@@ -166,9 +235,7 @@ def _analysis(q, related, context, *, second=False):
                 continue
             h, v, r = row.get('hypothesis'), row.get('verify'), row.get('related')
             related_fact = next((o for o in other if o['id'] == r), None)
-            source = learning._json([facts, related_fact] if related_fact else [facts])
-            if (_ok(h, source) and h.startswith('是否') and h.endswith(('?', '？')) and _ok(v, source, True)
-                    and h not in seen and v not in seen):
+            if _investigation(h, v, facts, related_fact) and h not in seen and v not in seen:
                 seen.update((h, v))
                 paths.append({'hypothesis': h, 'verify': v,
                               'related': r if r in [o['id'] for o in other] else ''})

@@ -88,6 +88,37 @@ class ModelContract(unittest.TestCase):
         self.assertEqual(self.generate.call_count, 3)
         self.assertNotIn('观察', self.generate.call_args.args[1]['主问题'])
 
+    def test_hypotheses_must_respect_facts_time_order_and_documentary_evidence(self):
+        facts = ai._facts(self.qs['flow_yoy'])
+        check = '核对收入确认单、签收记录与验收日期。'
+        self.assertTrue(ai._investigation('是否有部分收入的验收日期与签收记录跨期？', check, facts, None))
+        for bad in ('是否有多笔合同本月集中确认收入，推高了去年同月的对比基数？',
+                    '是否本月的收入确认影响了去年同期的收入基数？',
+                    '是否本月收入变动金额最大？',
+                    '是否北京代表处的收入调整需要核对？',
+                    '是否相关代表处未按约定交付造成收入下降？'):
+            self.assertFalse(ai._investigation(bad, check, facts, None), bad)
+        self.assertFalse(ai._investigation('是否有部分收入的验收记录跨期？', '查阅本月收入情况。', facts, None))
+        facts = ai._facts(self.qs['flow_cash'])
+        for bad in ('是否本月回款与收入的差额和应收余额一致？', '是否回款收据未经审批就已登记？',
+                    '是否最高回款记录包含多笔到账？'):
+            self.assertFalse(ai._investigation(bad, '核对本月回款记录的银行流水和凭证。', facts, None))
+        facts = ai._facts(self.qs['ar_unpaid'])
+        self.assertFalse(ai._investigation('是否存在逾期余额始终未收的单据？', '核对逾期单据约定的到期日。', facts, None))
+        self.assertTrue(ai._investigation('是否有逾期单据的实收记录重复登记？', '核对逾期单据的付款流水和核销记录。', facts, None))
+
+    def test_recognize_known_scope_and_distinguish_completed_work_from_completed_targets(self):
+        facts = ai._facts(self.qs['kpi_streak'])
+        check = '核对相关代表处三个月回款目标的初始版本与最终版本。'
+        self.assertTrue(ai._investigation('是否有代表处部分回款已到账但尚未完成核销？', check, facts, None))
+        self.assertFalse(ai._investigation('是否有代表处连续三月回款已达标？', check, facts, None))
+        self.assertFalse(ai._investigation('是否有三个代表处本月的回款目标经过调整？', check, facts, None))
+        self.assertFalse(ai._investigation('是否有代表处部分回款已到账但尚未完成核销？',
+                                           check.replace('三个月', '六个月'), facts, None))
+        facts = ai._facts(self.qs['kpi_all'])
+        self.assertTrue(ai._investigation('是否各代表处三项目标版本与最新下达的目标口径一致？',
+                                          '查阅目标分解审批单和目标版本记录。', facts, None))
+
     def test_no_balance_flow_identity_or_invented_percentage(self):
         pair = next(p for p in op.linked({})['cases'] if p['key'] == 'flow_cash.ar_overdue')['matches'][0]
         for bad in ('核对回款流水与逾期应收余额是否相等。', '核对回款与逾期金额是否一致。',
