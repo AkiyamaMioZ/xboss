@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+  <title>经营发现 · xBoss</title>
+  <link rel="icon" href="img/favicon.svg">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/drill.css">
+  <link rel="stylesheet" href="css/insights.css">
+  <script src="js/common.js"></script>
+  <script src="js/agent.js"></script>
+  <script src="js/chat.js"></script>
+  <script src="js/drill.js"></script>
+  <script src="js/operations.js"></script>
+  <script src="js/ops-chart.js"></script>
+</head>
+<body class="insights">
+  <main class="op-page" id="main">
+    <header class="op-header">
+      <div class="op-identity">
+        <h1>经营发现</h1>
+        <a href="sources.html" id="op-source"></a>
+      </div>
+      <form id="op-ask" autocomplete="off" hidden>
+        <span id="ask-anchor"></span>
+        <div class="ask-input">
+          <i data-ic="spark"></i>
+          <input id="op-text" maxlength="300" aria-label="继续提问" placeholder="继续提问，沿用当前月份和代表处">
+          <button type="submit" aria-label="提交问题"><i data-ic="arrow"></i></button>
+        </div>
+        <div id="ask-help" role="status" hidden></div>
+      </form>
+      <div class="op-scope" id="op-scope" hidden>
+        <label><i data-ic="calendar"></i><select id="op-period" aria-label="会计期"></select><i data-ic="down"></i></label>
+        <label><i data-ic="office"></i><select id="op-office" aria-label="代表处"></select><i data-ic="down"></i></label>
+        <button id="op-report" class="op-button" title="导出当前范围的经营简报" aria-label="导出经营简报"><i data-ic="download"></i><span>导出简报</span></button>
+      </div>
+    </header>
+    <div class="op-nav" id="op-nav" hidden>
+      <nav aria-label="经营发现视图" id="op-tabs"></nav>
+      <button class="op-engine" id="op-model" title="本机模型运行状态"></button>
+    </div>
+    <div id="op-feedback" role="status"></div>
+    <div id="op-section">
+      <div class="op-loading">正在计算经营问题…</div>
+    </div>
+    <div class="op-toast" role="status" id="op-toast" hidden></div>
+  </main>
+  <dialog id="op-dialog" aria-labelledby="dialog-title">
+    <header class="dialog-header">
+      <button id="dialog-back" class="op-icon" aria-label="返回上一层" hidden><i data-ic="back"></i></button>
+      <div><small id="dialog-kicker"></small><h2 id="dialog-title"></h2></div>
+      <button id="dialog-close" class="op-icon" aria-label="关闭弹窗"><i data-ic="close"></i></button>
+    </header>
+    <div class="dialog-body" id="dialog-body"></div>
+  </dialog>
+  <script src="js/ops-records.js"></script>
+  <script src="js/ops-compare.js"></script>
+  <script src="js/ops-alerts.js"></script>
+  <script src="js/ops-report.js"></script>
+  <script src="js/insights.js"></script>
+</body>
+</html>

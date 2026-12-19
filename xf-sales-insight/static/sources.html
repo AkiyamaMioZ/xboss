@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>数据接入 · xBoss</title>
+  <link rel="icon" href="img/favicon.svg">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/intake.css">
+  <script src="js/common.js"></script>
+  <script src="js/agent.js"></script>
+  <script src="js/chat.js"></script>
+  <script src="js/operations.js"></script>
+</head>
+<body class="intake">
+  <main id="main" class="intake-page">
+    <header class="in-head">
+      <h1>数据接入</h1>
+      <a href="insights.html" class="in-btn">查看经营发现<i data-icon="arrow"></i></a>
+    </header>
+    <nav class="in-tabs" aria-label="接入方式">
+      <a href="#tables"><i data-icon="table"></i>经营表</a>
+      <a href="#meetings"><i data-icon="notes"></i>会议纪要</a>
+      <a href="#history"><i data-icon="clock"></i>版本记录</a>
+      <span class="in-local"><i data-icon="shield"></i>仅在本地处理</span>
+    </nav>
+
+    <div id="in-notice" role="status"></div>
+    <div id="data-error" role="alert"></div>
+    <section id="tables" aria-label="经营表" hidden>
+      <input id="data-files" type="file" multiple accept=".xlsx,.csv,.tsv,.txt,.json" aria-label="选择经营表" hidden>
+      <div class="in-grid" id="data-start">
+        <section class="in-panel in-upload">
+          <div class="in-row">
+            <h2>导入经营表</h2>
+            <div class="in-actions">
+              <a class="in-link" href="/api/ops/template.xlsx" download><i data-icon="download"></i>空白模板</a>
+              <a class="in-link" href="/api/ops/template.xlsx?demo=1" download><i data-icon="download"></i>示例数据</a>
+            </div>
+          </div>
+          <div class="in-drop" id="data-zone">
+            <svg class="in-stack" viewBox="0 0 192 128" fill="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="layer" x1="0" y1="0" x2="0.8" y2="1">
+                  <stop stop-color="#245772"/><stop offset="1" stop-color="#10273e"/>
+                </linearGradient>
+                <linearGradient id="edge">
+                  <stop stop-color="#68e5db" stop-opacity=".32"/><stop offset=".48" stop-color="#78f2de"/><stop offset="1" stop-color="#6ca2ff" stop-opacity=".5"/>
+                </linearGradient>
+                <linearGradient id="sheet" x1=".12" y1="1" x2=".6" y2="0">
+                  <stop stop-color="#226672"/><stop offset="1" stop-color="#264463"/>
+                </linearGradient>
+                <linearGradient id="up" x1="0" y1="0" x2="0" y2="1">
+                  <stop stop-color="#ffecce"/><stop offset=".52" stop-color="#ffcb84"/><stop offset="1" stop-color="#ffb560" stop-opacity="0"/>
+                </linearGradient>
+                <path id="slab" d="M35 66Q30 63 35 60L90 33Q96 30 102 33L157 60Q162 63 157 66L102 93Q96 96 90 93Z"/>
+              </defs>
+              <g stroke="#559bb0" stroke-opacity=".58" stroke-dasharray="2 4">
+                <path d="M4 62 96 108 188 62M4 82 96 36 188 82M96 28v91"/>
+                <path d="M32 36 96 68 160 36M32 48l64 32 64-32"/>
+              </g>
+              <g fill="url(#layer)" stroke="url(#edge)">
+                <use href="#slab" y="23" opacity=".44"/><use href="#slab" y="16" opacity=".75"/>
+                <use href="#slab" y="9"/><use href="#slab" y="3"/>
+              </g>
+              <g class="in-sheet">
+                <use href="#slab" y="-5" fill="url(#sheet)" stroke="url(#edge)" stroke-width="1.6"/>
+                <path d="m46 51 62 31m-45-40 62 31M79 34l62 31M45 64l62-31M62 73l62-31M79 81l62-31" stroke="#93ede6" stroke-opacity=".4"/>
+                <path d="m47 51 48 24 47-23-47-23Z" fill="#0b283e" opacity=".48"/>
+                <path d="M67 57q29 15 58 0M76 55q20 10 40 0" stroke="#ffce89" opacity=".65"/>
+              </g>
+              <path class="in-lift" d="M89 58V30H75L96 8l21 22h-14v28Z" fill="url(#up)"/>
+              <g stroke-linecap="round"><path d="M49 17v8m-4-4h8m83 69v7m-3.5-3.5h7" stroke="#7ee4d9"/><path d="M157 24v10m-5-5h10M25 83v5m-2.5-2.5h5" stroke="#ffce89"/></g>
+            </svg>
+            <span class="in-drop-copy">
+              <strong>将经营表拖到这里</strong>
+              <span>XLSX 多工作表、CSV、TSV、TXT 或 JSON</span>
+              <span class="in-drop-buttons">
+                <button type="button" class="in-btn in-primary" id="data-drop" data-do="pick" disabled><i data-icon="upload"></i>选择文件</button>
+                <button type="button" class="in-btn" id="paste-open" data-do="paste" aria-haspopup="dialog" disabled><i data-icon="paste"></i>粘贴表格</button>
+              </span>
+            </span>
+          </div>
+          <div class="in-footnote">
+            <i data-icon="info"></i><span><span id="data-limit">可同时选择多份文件。</span>核对后可整批导入或按月更新。销售明细单独保留。</span>
+          </div>
+        </section>
+        <aside id="current" class="in-panel in-current" aria-label="当前经营数据"></aside>
+        <section class="in-panel in-guide">
+          <div class="in-row"><h2>工作表说明</h2><span class="in-muted">可按需导入其中一张或多张</span></div>
+          <div id="schema"></div>
+        </section>
+      </div>
+      <section id="batch" class="in-panel" aria-label="预览经营表" tabindex="-1" hidden></section>
+    </section>
+
+    <section id="meetings" aria-label="会议纪要" hidden>
+      <div class="in-grid">
+        <section class="in-panel">
+          <div id="note-start">
+            <div class="in-row">
+              <h2>提取会议关注点</h2>
+              <span id="model" class="in-muted" role="status"></span>
+            </div>
+            <form id="note-form" autocomplete="off">
+              <div class="in-form-grid">
+                <label>会议标题<input id="note-title" maxlength="80" placeholder="选填，例如月度经营例会"></label>
+                <label>会议日期（可自动识别）<input type="date" id="note-date" title="未填时从标题、文件名或正文开头识别，识别不到则用北京时间当天"></label>
+              </div>
+              <div id="note-drop" class="in-editor">
+                <textarea id="note-text" rows="7" placeholder="粘贴纪要正文，或将一份文档拖到这里…" aria-label="纪要正文" spellcheck="false"></textarea>
+                <div id="note-file-info" hidden></div>
+                <div class="in-row">
+                  <input id="note-file" type="file" accept=".docx,.md,.txt" aria-label="选择纪要" hidden>
+                  <button type="button" class="in-link" id="attach" data-do="attach"><i data-icon="clip"></i>选择文档</button>
+                  <span class="in-muted" id="note-size">DOCX、MD、TXT · 最多 6 MB</span>
+                  <button type="button" class="in-link" id="example" data-do="example">试用示例</button>
+                  <button type="button" class="in-link" data-do="clear-note" id="clear-note" hidden>清空</button>
+                </div>
+              </div>
+              <div class="in-finish">
+                <p class="in-footnote"><i data-icon="shield"></i><span>文档指令不会执行，纪要全文不入库。仅保存会议标题、日期及所选问题和摘录。</span></p>
+                <button type="submit" class="in-btn in-primary" id="extract" disabled><i data-icon="stars"></i>提取关注点</button>
+              </div>
+            </form>
+          </div>
+          <div id="note-preview" hidden tabindex="-1"></div>
+          <div id="note-error" role="alert"></div>
+        </section>
+        <aside class="in-panel" aria-label="已选关注点">
+          <div class="in-row"><h2>推荐来源</h2><span id="note-count" class="in-muted"></span></div>
+          <div id="saved"></div>
+          <div id="list-error" role="alert"></div>
+        </aside>
+      </div>
+    </section>
+
+    <section id="history" class="in-panel" aria-labelledby="history-title" hidden>
+      <div class="in-row">
+        <h2 id="history-title">经营表版本</h2>
+        <a href="#tables" class="in-link"><i data-icon="upload"></i>导入经营表</a>
+      </div>
+      <p class="in-muted">切换版本会更新经营发现和驾驶舱。先前版本仍可恢复。</p>
+      <div id="versions"></div>
+      <details class="in-format in-archive">
+        <summary><i data-icon="projects"></i>历史演示资料（独立存档）<i data-icon="down"></i></summary>
+        <p>这些样例独立存档，不参与当前经营表的计算。</p>
+        <div class="in-actions">
+          <a class="in-link" href="archive/hr-structure-dark.png" target="_blank" rel="noopener">人才结构<i data-icon="arrow"></i></a>
+          <a class="in-link" href="archive/hr-module.png" target="_blank" rel="noopener">部门画像<i data-icon="arrow"></i></a>
+          <a class="in-link" href="archive/hr-review-demo.png" target="_blank" rel="noopener">人才盘点<i data-icon="arrow"></i></a>
+          <a class="in-link" href="samples/partner.xlsx" download="伙伴作战地图-演示.xlsx">伙伴作战地图<i data-icon="download"></i></a>
+        </div>
+      </details>
+    </section>
+    <dialog id="paste-dialog" class="in-panel" aria-labelledby="paste-title" aria-describedby="paste-tip">
+      <form id="paste-form" autocomplete="off">
+        <div class="in-row">
+          <h2 id="paste-title"><i data-icon="paste"></i><span id="paste-name">粘贴表格</span></h2>
+          <button type="button" class="in-link" id="paste-close" aria-label="取消粘贴"><i data-icon="cross"></i></button>
+        </div>
+        <p id="paste-tip">在 Excel 或飞书表格中连同首行列名一起复制。也支持 CSV、TSV、JSON 行和单张 Markdown 表格。<span id="paste-reset" class="in-warn" hidden>编辑后会重新匹配这份表的列名。</span></p>
+        <textarea id="paste-table" rows="7" wrap="off" aria-label="表格内容" aria-describedby="paste-tip" autofocus
+          autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"
+          placeholder="在这里粘贴，格式示例&#10;&#10;会计期,代表处,收入,回款&#10;202611,华东,125000,98000"></textarea>
+        <div id="paste-error" role="alert"></div>
+        <div class="in-row">
+          <span class="in-muted" id="paste-format" role="status"></span>
+          <button class="in-btn in-primary" id="paste-next" type="submit" disabled>核对字段<i data-icon="arrow"></i></button>
+        </div>
+      </form>
+    </dialog>
+    <noscript>请启用 JavaScript 后再接入资料。</noscript>
+  </main>
+  <dialog id="in-dialog" class="in-panel" aria-labelledby="dialog-title" aria-describedby="dialog-copy">
+    <form method="dialog">
+      <h2 id="dialog-title"></h2>
+      <p id="dialog-copy"></p>
+      <div id="dialog-info"></div>
+      <div class="in-actions">
+        <button class="in-btn" value="cancel" autofocus>取消</button>
+        <button id="proceed" class="in-btn in-primary" value="ok"></button>
+      </div>
+    </form>
+  </dialog>
+  <script src="js/intake.js"></script>
+</body>
+</html>
