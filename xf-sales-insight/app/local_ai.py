@@ -1,4 +1,5 @@
 """Optional on-device generation. No remote endpoints or environment proxies."""
+from http.client import HTTPException
 import json
 import os
 import re
@@ -31,7 +32,7 @@ def status():
             client = build_opener(ProxyHandler({}), _NoRedirect())
             with client.open(BASE + 'models', timeout=1) as res:
                 online = MODEL in [m['id'] for m in json.load(res)['data']]
-        except (OSError, ValueError, TypeError, KeyError, IndexError):
+        except (HTTPException, OSError, ValueError, TypeError, KeyError, IndexError):
             pass
     result = {'id': MODEL, 'online': online}
     _status = (BASE, MODEL, now, result)
@@ -57,7 +58,7 @@ def generate(prompt, data, tokens=350, *, wait=0):
         with client.open(req, timeout=min(40, max(14, 5 + tokens / 25))) as res:
             result = json.loads(json.load(res)['choices'][0]['message']['content'])
             return result if isinstance(result, dict) else {}
-    except OSError:
+    except (OSError, HTTPException):
         _pause = time.monotonic() + 8
         return {}
     except (ValueError, TypeError, KeyError, IndexError):

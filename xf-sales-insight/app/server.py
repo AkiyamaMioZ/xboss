@@ -3,19 +3,25 @@ import argparse
 import json
 import mimetypes
 import os
+import subprocess
+import sys
 import traceback
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import __version__, analytics, flow, learning
+from . import __version__, analytics, flow, learning, local_ai, ops_api, ops_query, ops_store
 
 STATIC = Path(__file__).resolve().parents[1] / 'static'
+XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+_INPUT_LIMITS = {'api/ops/preview': 18 * 1024**2, 'api/ops/meeting/preview': 9 * 1024**2}
 
 
 def api(method, path, query, body):
     uid = (query.get('uid') or ['anon'])[0] if method == 'GET' else body.get('uid', 'anon')
+    if path.startswith('ops/'):
+        return ops_api.dispatch(method, path[4:], query, body, uid)
     if method == 'GET':
         if path == 'meta':
             return dict(analytics.sales(path, query), local_sales_only=True, version=__version__, presentation='first-person')
@@ -32,8 +38,12 @@ def api(method, path, query, body):
         if path == 'chat/catalog':
             return {'voice': {'server_stt': False}}
         if path == 'health':
+            meta = ops_store.current()
+            sales_only = meta['source'] == 'empty'
             return {'ok': True, 'version': __version__, 'presentation': 'first-person',
-                    'module': 'sales', 'source': analytics.sales('meta', {})['source']}
+                    'module': 'sales' if sales_only else 'operations', 'modules': ['operations', 'sales'],
+                    'source': analytics.sales('meta', {})['source'] if sales_only else meta['source'],
+                    'demo': meta['demo'], 'month': meta['latest'], 'model': local_ai.status()}
     else:
         if path in ('events', 'ideas/feedback'):
             return learning.events(body)
@@ -52,7 +62,7 @@ def api(method, path, query, body):
         if path == 'analysis/rollback':
             return learning.rollback(body)
         if path == 'chat':
-            return flow.chat(body)
+            return ops_query.chat(body)
     raise LookupError('此接口未连接到本地服务')
 
 
@@ -63,12 +73,16 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header('Content-Type', mime)
         self.send_header('Content-Length', str(len(data)))
-        self.send_header('Cache-Control', 'no-store' if mime.startswith(('application/json','text/csv')) else 'no-cache')
+        self.send_header('Cache-Control', 'no-store' if mime.startswith(('application/json','text/csv',XLSX)) else 'no-cache')
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Referrer-Policy', 'same-origin')
         self.send_header('Content-Security-Policy', "frame-ancestors 'none'; connect-src 'self'; base-uri 'self'; object-src 'none'")
         if mime.startswith('text/csv'):
-            self.send_header('Content-Disposition', 'attachment; filename="sales.csv"')
+            filename = 'xBoss-operations' if self.path.startswith('/api/ops/') else 'sales'
+            self.send_header('Content-Disposition', f'attachment; filename="{filename}.csv"')
+        if mime == XLSX:
+            name = 'demo' if 'demo=1' in self.path else 'template'
+            self.send_header('Content-Disposition', f'attachment; filename="xBoss-{name}.xlsx"')
         self.end_headers()
         if self.command != 'HEAD':
             self.wfile.write(data)
@@ -85,13 +99,15 @@ class Handler(BaseHTTPRequestHandler):
             body = {}
             if self.command == 'POST':
                 n = int(self.headers.get('Content-Length', '0'))
-                if self.headers.get_content_type() != 'application/json' or not 0 < n <= 300000:
+                if self.headers.get_content_type() != 'application/json' or not 0 < n <= _INPUT_LIMITS.get(path, 300000):
                     return self.reply({'error': '请提交有效的 JSON'}, 400)
                 body = json.loads(self.rfile.read(n))
                 if not isinstance(body, dict):
                     raise ValueError('参数应为 JSON 对象')
             data = api('POST' if self.command == 'POST' else 'GET', path[4:],
                        parse_qs(url.query, max_num_fields=200), body)
+            if path == 'api/ops/template.xlsx':
+                return self.reply(data, mime=XLSX)
             return self.reply(data, mime='text/csv; charset=utf-8' if isinstance(data, bytes) else 'application/json; charset=utf-8')
         if self.command == 'POST':
             return self.reply({'error': '无此操作'}, 405)
@@ -128,13 +144,32 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+def start_model():
+    """Start the existing per-user service only on explicit request. Never download or install weights."""
+    if local_ai.status()['online']:
+        return
+    if local_ai.MODEL == 'Qwen4-35B-A3B-FP8' and local_ai.PORT == 8000:
+        try:
+            subprocess.run(['systemctl', '--user', 'start', '--no-block', 'qwen4-gb10.service'],
+                           timeout=6, check=True, capture_output=True)
+            print('已请求启动本机 Qwen4 35B，服务就绪后经营页会自动连接。', flush=True)
+            return
+        except (OSError, subprocess.SubprocessError):
+            pass
+    print('本机模型尚未就绪，先提供台账与统计分析。', file=sys.stderr, flush=True)
+
+
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description='xBoss 本机经营驾驶舱')
+    parser.add_argument('--with-model', action='store_true', help='尝试启动已有 qwen4-gb10 用户服务')
     parser.add_argument('--port', type=int, default=int(os.getenv('XBOSS_PORT', '8765')))
     args = parser.parse_args()
     with ThreadingHTTPServer(('127.0.0.1', args.port), Handler) as server:
         os.umask(0o077)
         learning.init()
-        flow.warmup()
+        if args.with_model:
+            start_model()
+        # Start sales-only inference on first use of the sales section. This
+        # keeps both local generation slots free for the operating brief at launch.
         print(f'xBoss  http://127.0.0.1:{server.server_port}/', flush=True)
         server.serve_forever()
