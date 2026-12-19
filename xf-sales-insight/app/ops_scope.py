@@ -16,6 +16,11 @@ _TRANS = str.maketrans(_DIGITS, '0001234567892')
 _YEAR = rf'[0-9{_DIGITS}]'
 _NUM = rf'[0-9{_DIGITS}十]'
 _MONTH = rf'{_NUM}{{1,3}}'
+# 一串数字可能碰巧是有效年月。带金额单位或货币符号的值只交给指标筛查。
+_AMOUNT = r'(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?'
+_THRESHOLD = re.compile(
+    rf'(?:人民币|¥)\s*{_AMOUNT}|(?<!\d){_AMOUNT}\s*(?:亿元?|万元?|千元|元|块钱?|人民币|个百分点|%)|'
+    rf'(?:超过?|高于|低于|不到|大于|小于|至少|至多|不少于|不满|[≥≤<>]=?)\s*{_AMOUNT}(?![\d./年月日-])')
 _YEAR_MONTH = re.compile(
     rf'(?<!{_NUM})(?:(?P<year>{_YEAR}{{2}}|{_YEAR}{{4}})年|(?P<relative>去年|上年|前年|今年|本年))'
     rf'的?(?P<month>{_MONTH})月(?:份)?')
@@ -27,13 +32,41 @@ _DAY = re.compile(
     rf'(?<!\d)\d{{4}}[./-]\d{{1,2}}[./-]\d{{1,2}}|(?<!\d)\d{{8}}(?!\d)|'
     rf'{_NUM}+月{_NUM}{{1,3}}(?:日|号)|{_NUM}+日(?:的|份|之前|以后)?(?:预算|回款|收入|费用|订货)|'
     rf'(?:过去|最近|近){_NUM}+(?:周|星期|日|天)|'
-    r'上旬|中旬|下旬|本周|上周|上星期|这星期|昨天|昨日|前天|明天|(?:今天|今日)(?!看什么|需要|关注|推荐|重点)')
+    r'上旬|中旬|下旬|本周|上周|上星期|这星期|昨天|昨日|前天|明天|'
+    r'(?:今天|今日)(?!看什么|需要|关注|推荐|重点|.{0,10}(?:关注|留意|优先看|预警))')
 _UNSUPPORTED = re.compile(
     r'季度|上半年|下半年|[一二三四1234]季|q[1-4]|上季|下季|全年|年度(?!累计)|近年|明年|去年底|农历|正月|腊月')
 _WINDOW = re.compile(r'(?:最近|近|过去|此前|前|连续)(?:[3三6六]|两|2)个?月(?!前)')
 _MULTI = '请一次选择一个会计月。环比、同比和连续月份的分析会按问题口径计算。'
+_SPLIT = '请把不同月份的金额分开提问。要看变化，可指定一个月并说明环比或同比。'
 _ANNUAL = '请指定具体会计月，如 2026年11月。年内累计可查预算和 KPI。'
 _FUTURE = '未来经营数据尚未发生。可以查询所选月末后30天内到期的项目或应收。'
+_CURRENT = r'本月|本期|当月|当期|这个月|这月|这期|当前月'
+_BASELINE = r'对比|比较|环比|比起?|较之?|相较于|相对于?|和|与|跟|同|对照'
+_RELATIVE = re.compile(rf'上上?[月期]|{_CURRENT}|(?:去年|上年|前年)(?:同期|同月)|{_MONTH}个月前|最新')
+
+
+def _check_month_roles(text, explicit):
+    """区分一个目标月加比较基期，与两次金额请求。此处 § 代表已经提取的年月。"""
+    text = re.sub(_CURRENT, '本月', text).replace('上期', '上月')
+    if explicit and re.search(
+            r'(?:比起?|较之?|相较于|相对于?|对照|跟|和|与)§|§(?:相比|对比|比较)(?!上月|去年|上年)', text):
+        raise ValueError(_SPLIT)
+    periods = set(_RELATIVE.findall(text))
+    if len(periods) + bool(explicit) < 2:
+        return
+    # 双期业务条件本身就是一道题，例如从上月已达标转成本月未达标。
+    if re.search(r'上月.{0,16}(?:达标.{0,10}转为|差旅.{0,12}订货|逾期.{0,10}(?:转为|收回)|毛利率测算)', text):
+        return
+    if (len(re.findall(r'多少|几家|几笔|几成|总计|分别是', text)) > 1 or
+            re.search(r'分别|各自|各是|各有|各多少', text)):
+        raise ValueError(_SPLIT)
+    # “十月与上月相比”“上月比去年同期”均以第一个月份为截止月。
+    if re.search(r'同比|环比|对比|比较|相比|较|比(?:上月|上期|去年|上年|前年|本月|本期|起来|一下)|'
+                 r'(?:上月|本月|同期|同月)比(?!例|率|重)', text):
+        if not explicit or not re.search(_CURRENT, text):
+            return
+    raise ValueError(_SPLIT)
 
 
 def _spoken_year(match):
@@ -66,7 +99,7 @@ def _year_number(raw, periods):
 
 def _relative_month(text, base, latest):
     # 比较基期不应当被当成新的截止月，例如“与上月相比”仍以当前选择为准。
-    current = re.search(r'本月|本期|当月|当期|这个月|当前月', text)
+    current = re.search(_CURRENT, text)
     recent = re.search(r'最新|(?:回到|改回|换回|切换到|看)(?:本月|本期|这个月)', text)
     if recent:
         return latest
@@ -77,17 +110,19 @@ def _relative_month(text, base, latest):
         return _shift(base, -2)
     last = r'上月|上期'
     if re.search(last, text) and not current and not re.search(
-            rf'(?:对比|比较|环比|比|较|和|与)(?:{last})|(?:{last})(?:相比|对比|比较|以来)', text):
+            rf'(?:{_BASELINE})(?:{last})|(?:{last})(?:相比|对比|比较|以来|比(?:呢|如何|怎么样|\?|$))', text):
         return _shift(base, -1)
     years = re.search(r'(前年|上年|去年)(?:同期|同月)', text)
-    if years and not current and not re.search(r'同比|相比|对比|比较|比去年|较去年|同期以来|比上年|较上年', text):
+    if years and not current and not re.search(
+            rf'同比|相比|对比|比较|同期以来|(?:同期|同月)比(?!率|例|重)|(?:{_BASELINE})(?:去年|上年|前年)', text):
         return _shift(base, -24 if years[1] == '前年' else -12)
     return base
 
 
 def period(text, meta, base):
     """解析单一会计月。只按台账月份寻址，缺月不跳至最近的可用月。"""
-    text = _compact(text).replace('个月之前', '个月前')
+    text = _compact(_THRESHOLD.sub('金额', unicodedata.normalize('NFKC', text))).replace('个月之前', '个月前')
+    text = re.sub(r'(去年|上年|前年)的?(?:同期|同月|同一个月|这个月|这一月)', r'\1同期', text)
     text = re.sub(r'最近一期|最[近新]一个月', '最新', text)
     text = re.sub(r'上(?:一个?|个)?(?:会计|自然)?([月期])|前一个?([月期])',
                   lambda m: '上' + (m[1] or m[2]), text)
@@ -115,7 +150,15 @@ def period(text, meta, base):
             if not re.search(r'[订定]收回|收入|回款|订货|订单', text) or re.search('合计|累计|总共|总额|一共', text):
                 raise ValueError(_MULTI)
         if '三' in phrase or '3' in phrase:
-            if not re.search(r'[订定]收回|收入|回款|订货|订单|超支|超预算|均值|平均|突增|费用异常', text):
+            trend = re.search(r'(?:最近|近|过去)[三3]个?月', text)
+            if phrase.startswith(('前', '此前')) and not trend and not re.search('均值|费用异常|费用突增', text):
+                raise ValueError(_MULTI)
+            # 可加总的月度经营发生额。应收和固定码是月末存量，不跨月相加。
+            if trend and re.fullmatch(r'(?:换成|改成|改为|只看|看看|再看|切换到|那)?(?:最近|近|过去)[三3]个?月(?:的?呢)?[?。]?', text):
+                continue
+            amounts = (trend and re.search(r'营收|(?<!应)收款|实收|定货|新签额|毛利|预算|费用|差旅|出差|开支|支出', text)
+                       and re.search('多少|金额|合计|总计|总和|总额|总共|数额|规模|达成率|完成率|执行率', text))
+            if not amounts and not re.search(r'[订定]收回|收入|回款|订货|订单|超支|超预算|均值|平均|突增|费用异常', text):
                 raise ValueError(_MULTI)
         if ('两' in phrase or '2' in phrase) and not re.search(r'前[两2]个月.*(?:缺口|订货)|订货.*前[两2]个月', text):
             raise ValueError(_MULTI)
@@ -149,6 +192,7 @@ def period(text, meta, base):
     if (re.search(r'(?:§|本月|本期|上月|上期|当月)(?:和|与|及|、)(?:去年|上年|前年)(?:同期|同月)', text)
             and not re.search(r'同比|对比|比较|相比|差距|差额|差多少|变化|增|降', text)):
         raise ValueError(_MULTI)
+    _check_month_roles(text, explicit)
     if re.search(rf'{_NUM}+年|(?:上年|去年|前年|本年|今年)(?!同期|同月)|(?<!\d)(?:19|20)\d{{2}}(?![万亿元笔个天%])|'
                  rf'(?<!\d)\d{{5,}}(?!\d)|近半年|过去半年|(?:近|连续|过去|前){_NUM}+(?:个?月|期|年)(?!前)', text):
         raise ValueError(_ANNUAL)
@@ -164,30 +208,34 @@ def period(text, meta, base):
 # 优先用导入名称。只有用户省略了“代表处”等后缀，才需要常见地域词防止静默退回整体。
 _REGIONS = re.compile(
     '东北|华北|华中|华南|华东|西北|西南|京津冀|长三角|珠三角|北京|天津|上海|重庆|香港|澳门|台湾|'
-    '广州|深圳|杭州|南京|武汉|成都|长沙|昆明|西安|苏州|宁波|厦门|青岛|大连|无锡|佛山|东莞')
+    '广州|深圳|杭州|南京|武汉|成都|长沙|昆明|西安|苏州|宁波|厦门|青岛|大连|无锡|佛山|东莞|'
+    '沈阳|合肥|郑州|南昌|福州|济南|石家庄|长春|哈尔滨|海口|珠海|扬州')
 _SUFFIX = r'代表处|办事处|分公司'
 _ALL = re.compile(
     rf'(?:按|各个?|各家|各个不同|每[一家个]|所有|全部|不限|不分|哪(?:些|个|家|几[家个])|几[家个]|多少[家个]?|不同)(?:的)?(?:{_SUFFIX}|区域|地区)'
+    rf'|哪(?:些|个|家|几[家个])(?:超预算|未达标|超支|落后|达标|逾期)(?:的)?(?:{_SUFFIX}|区域|地区)'
     rf'|(?:最高|最低|最多|最少|最差|最好|最慢|最快|最弱)(?:的)?(?:{_SUFFIX}|区域|地区)'
     rf'|(?:{_SUFFIX}|区域|地区)(?:分别|排名|排行|对比)'
     r'|(?:哪里|哪儿|哪些地方|哪个地方)(?:的)?(?:预算|回款|收入|费用|订货|订收回|超支|应收|逾期|投入|产出|目标|项目)'
-    r'|(?:回到|改回|切到|切换到|看)(?:整体|全部)|全公司|所有区域|全量|全国|取消筛选|清空筛选|全部地区|各地|各区|全体代表处|^全部$')
+    r'|(?:回到|改回|切到|切换到|看)(?:整体|全部)|全公司|整个公司|公司(?:整体|总体|合计)|全体(?:的|代表处)|'
+    r'所有区域|全量|全国|取消筛选|清空筛选|全部地区|各地|各区|^全部$')
 _GENERIC = re.compile(rf'(?:{_SUFFIX}|区域|地区)')
 _PREFIX = re.compile(
     r'^(?:请问|请|麻烦|能否|帮我|看看|查查|看下|看一下|查一下|一下|查询|查看|对比|切换到|切到|切换|改成|改到|'
-    r'换到|换成|只看|改回|回到|再看|再查|想看|我想|查|看|问|的|§|[,:、]|帮忙|告诉我|了解|想知道|'
-    r'展示|显示|统计|打开|下钻|复盘|提供|按照|帮我找出|到目前为止|'
-    r'[0-9零〇一二三四五六七八九十./-]+[年月]|[上本当下]个?[月期]|去年|前年|今年|最新)+')
+    r'换到|换成|只看|改看|改回|回到|再看|再查|想看|我想知道|我想|我希望|给我|查|看|问|的|§|[,:、]|帮忙|告诉我|了解|想知道|'
+    r'展示|显示|统计|打开|下钻|复盘|提供|按照|找出|算算|找找|报下|报一下|列出|汇总|到目前为止|'
+    r'[0-9零〇一二三四五六七八九十./-]+[年月]|[上本当下这]个?[月期]|去年|前年|今年|最新)+')
 _INDICATOR = re.compile(
-    r'预算|收入|费用|支出|差旅|回款|收款|逾期|欠款|应收|订货|订单|[定订]收回|投入|产出|毛利|项目|固定码|kpi|roi|'
+    r'(?:可用)?预算|(?:营业)?收入|营收|费用|支出|差旅|出差|回款|收款|逾期|欠款|应收|[订定]货|订单|[定订]收回|投入|产出|毛利|项目|固定码|kpi|roi|'
     r'经营|目标|超支|风险|达标|异常|单据|发票|票据|编号|开票|账龄|代表处|办事处|分公司|地区|区域')
 _GENERAL = re.compile(
-    r'[年月季期天周这我你本已请能该哪几谁]|[0-9一二三四五六七八九十]|当前|全部|全国|整体|所有|是否|多少|如何|为什么|'
-    r'最近|连续|近来|各|每|公司|业务|考核|客户|销售|实际|真实|重点|现金|交付|验收|超额|缺口|完成|新增|'
+    r'[年月季期天周这那我你本已请能该哪几谁]|[0-9一二三四五六七八九十]|当前|全部|全国|整体|总体|所有|是否|多少|如何|为什么|'
+    r'手里|手上|账上|账面|最近|连续|近来|各|每|公司|业务|考核|客户|销售|实际|真实|重点|现金|交付|验收|超额|缺口|完成|新增|'
     r'累计|合计|以来|至今|对比|比较|同期|同比|环比|跟进|排名|偏低|下降|下滑|增长|增加|减少|主要|影响|即使|假设|如果|阶段|'
     r'优先|分析|明细|情况|超过|变化|大额|进度|建议|查|看|先|关注|有|未|达成|指标|金额|还差|不足|低于|高于|'
     r'现在|目前|关于|即将|剩余|累积|刚才|总共|单个|单独|名下|对于|非常|管理|价格|提前|含税|具体|图表|展示|执行|最近|'
-    r'拖欠|超期|滞后|延迟|延误|紧急|资金|办公|推进|停滞|拖期|催收|垫付|严重|重大|关键')
+    r'拖欠|超期|滞后|延迟|延误|紧急|资金|办公|推进|停滞|拖期|催收|垫付|严重|重大|关键|对应|有关|可用|剩下|最新|'
+    r'可支配|计划|预计|预估|最后|原定|财务|综合|总计|平均|最高|最低|扣除|直接|尤其|特别是|其中|然后|另外|以及')
 _UNCERTAIN = '请一次选择一个代表处或查看全部代表处，暂不支持多选和排除指定地区。'
 
 
@@ -252,12 +300,13 @@ def _unmatched_prefix(text):
 def office(text, names, current):
     """只返回名称清单中的唯一代表处或整体。显式错名、排除、多选均不能静默回退。"""
     text, found = _extract(_compact(text), names)
-    if re.search(r'(?:按(?:照)?|分|各|每个|哪些|哪个|不同)(?:城市|省份|省市|省区|区县|大区|事业部|部门|团队)', text):
+    if re.search(r'总部|总公司|(?:按(?:照)?|分|各|每个|哪些|哪个|不同)(?:城市|省份|省市|省区|区县|大区|事业部|部门|团队)', text):
         raise ValueError('目前组织范围按代表处统计，请在筛选器中选择代表处。')
     if len(found) > 1 or re.search(
             r'(?:除(?:了)?|排除|不[看查含]|去掉|不包括|剔除|不要看?)(?:的)?§|§(?:外|以[北南东西])|'
             r'(?:以外|之外|除外).{0,8}(?:代表处|办事处|分公司|区域|地区)|'
-            r'除(?:了)?.{1,10}(?:以外|之外|外的)|§(?:以外|之外|除外)', text):
+            r'除(?:了)?.{1,10}(?:以外|之外|外的)|§(?:以外|之外|除外)|'
+            r'§(?:和|跟|与|对比|以及|、)(?:其他|其余|别的|另外)(?:代表处|地区|区域)', text):
         raise ValueError(_UNCERTAIN)
     if _REGIONS.search(text):
         _unknown(names)
@@ -266,6 +315,7 @@ def office(text, names, current):
     parts = re.split(r'§(?:和|与|及|跟|、|,|vs|对比|比较)|(?:和|与|及|跟|、|,|vs)§', text)
     if found and len(parts) > 1:
         for part in parts:
+            part = _PREFIX.sub('', part)
             part = re.sub(r'分别|相比|对比|比较|两[地家个]|(?:的)?(?:数据|情况)$', '', part)
             if (re.fullmatch('[一-鿿]{2,6}', part) and not _GENERAL.search(part)
                     and not _INDICATOR.search(part)) or _unmatched_prefix(part):
@@ -274,20 +324,25 @@ def office(text, names, current):
         if found:
             raise ValueError(_UNCERTAIN)
         return ''
-    if _unmatched_prefix(text):
+    if _unmatched_prefix(text) or any(_unmatched_prefix(part) for part in re.split('[,。;!?]', text)[1:]):
+        _unknown(names, found)
+    # “回款多少，只看某地”时不能被前半句已识别的回款指标掩盖。
+    change = re.search(r'(?:只看|换成|换到|切换到|改到|改成)([一-鿿]{2,6}?)(?:的|呢|吧)?[?。!]*$', text)
+    if change and not _INDICATOR.search(change[1]) and not _GENERAL.search(change[1]):
         _unknown(names, found)
     # 已知“地区”类后缀只允许明确的泛指或紧接已选名称，其他情况按未知全称处理。
     for m in _GENERIC.finditer(text):
         before = text[:m.start()]
         if before and not re.search(
                 r'§[市省]?$|(?:怎么看|比较|对比|查看|看看|查询|看下|一下|这个|所有|按|各|哪|哪些|多少|哪些家|'
-                r'各家|本月|上月|上期|本期|当月|\d月|的|家|有关|部分|重点|相关|其他|其余|低效|一个|本|该|当前|所选|同一)$',
+                r'各家|本月|上月|上期|本期|当月|\d月|的|家|有关|部分|重点|相关|其他|其余|低效|一个|本|该|当前|所选|同一|'
+                r'超预算|未达标|落后|达标|超支|延期|逾期)$',
                 before):
             _unknown(names, found)
     if found:
         return next(iter(found))
-    if re.search(r'切换到|改成|换成|改到|只看|换到|改回', text) and not re.search(
-            r'上期|上月|本期|本月|最新|整体|\d月|年|\d{6}|收入|回款|订货|费用|预算|应收|毛利|项目|风险|kpi', text):
+    if re.search(r'切换到|改成|换成|改到|只看|换到|改回', text) and not _INDICATOR.search(text) and not re.search(
+            rf'[上本当这]个?[月期]|最新|整体|年|\d{{6}}|{_NUM}+(?:个?月|天|万|元|亿|成|%)', text):
         _unknown(names)
     if current and current not in names:
         _unknown(names)
