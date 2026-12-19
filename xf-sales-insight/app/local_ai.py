@@ -10,7 +10,8 @@ from urllib.request import Request, build_opener, ProxyHandler, HTTPRedirectHand
 MODEL = os.environ.get('XBOSS_MODEL', 'Qwen4-35B-A3B-FP8')
 PORT = int(os.environ.get('XBOSS_MODEL_PORT', '8000'))
 BASE = f'http://127.0.0.1:{PORT}/v1/'
-_LIMIT = threading.BoundedSemaphore(2)
+MAX_PARALLEL = 2
+_LIMIT = threading.BoundedSemaphore(MAX_PARALLEL)
 _pause = 0
 _status = None
 

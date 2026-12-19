@@ -121,7 +121,9 @@
         drawReading(d);
         selectedAt=performance.now();
         track(question,"open");
-        if (question.available)explain();
+        if (question.available) {
+          setTimeout(()=>{if (request===id && question?.available)explain();},180);
+        }
       }
       if (page.key && page.source && Object.hasOwn(R.names,page.source)) R.entity(feed,page.source,page.key);
       if (page.view==="analysis" && question?.available && !page.key) {
@@ -141,12 +143,18 @@
   }
   function brief(retry=false) {
     const id=request;
-    O.ai("brief",{...scope(feed),retry:retry?1:0},()=>id===request,paintBrief);
+    const valid=()=>id===request && !!feed;
+    const run=()=>{if(valid())O.ai("brief",{...scope(feed),retry:retry?1:0},valid,paintBrief);};
+    // Give the topic the user opened the first slot. Skip background editing
+    // altogether if this was only an intermediate page on the way to a record.
+    if(retry || page.mode)run();
+    else setTimeout(run,420);
   }
   function paintBrief(r) {
     briefing=r;
     const el=$("op-model");
-    el.innerHTML=icon("spark")+esc(O.engine(r));
+    const label=r.state==="ready"?O.modelName(r.provider)+" · 推荐已生成":O.engine(r);
+    el.innerHTML=icon("spark")+esc(label);
     el.title=r.generated?"在本机生成于 "+r.generated+"。点击查看生成说明":"查看本机分析状态";
     el.dataset.status=r.state;
     if(!page.mode) {
@@ -340,7 +348,9 @@
         quick.innerHTML=`${icon("spark")}<b>${ready?"待验证":"本机解读"}</b><span>${esc(ready?paths[0].hypothesis:"正在对照关联信号…")}</span>${icon("down")}`;
         quick.title=O.engine(answer)+"，查看核查思路";
       }
-      const intro=answer.state==="pending"?"正在根据本期数据和关联信号整理核查思路…":
+      const intro=answer.waiting?"本机模型正处理其他请求，稍后自动继续。可先查看图表和明细。":
+        answer.state==="busy"?"本机模型暂时忙碌。可先核对原始数据，稍后再试。":
+        answer.state==="pending"?"正在根据本期数据和关联信号整理核查思路…":
         answer.state==="offline"?"本机模型未连接。金额、图表和统计口径仍可核对。":
         answer.message || "本次没有取得符合口径的模型建议，保留上方的统计结论。";
       source.innerHTML=`<div class="sub-heading"><h3>${icon("spark")}${paths.length?"待验证的解释":"本机解读"}</h3>

@@ -10,9 +10,10 @@ from . import learning, local_ai, ops_discovery, ops_match
 _LOCK = Lock()
 _CACHE = OrderedDict()
 _RUNNING = set()
-# A local demo can be opened by several tabs, browser previews and tests. Collapse
-# identical requests and stay within the existing two local inference slots.
-_MAX_OUTSTANDING = 6
+# Do not start a line of waiting workers for pages that may already be closed.
+# The visible page will ask again when a slot is free. Duplicate polls still
+# share the running job and completed checks can be read at any time.
+_MAX_OUTSTANDING = local_ai.MAX_PARALLEL
 _ANCHORS = ('预算', '差旅', '出差', '费用', '回款', '收款', '现金', '收入', '订货', '订单', '应收', '逾期',
             '欠款', '投入', '产出', '项目', '延期', '风险', '阶段', '固定码', '验收', '推进', '毛利',
             '目标', '达标', '账龄', '到期', '销售', '订收回', '进度', '缺口', '超支', '完成率', 'KPI')
@@ -20,7 +21,8 @@ _REJECT = re.compile(
     r'[\d０-９%％¥￥$<>\n/\\{}\[\]#*=]|(?:十|百|千|万|亿)[一二三四五六七八九十百千万亿]*[倍元家]|'
     r'百分之|[一二三四五六七八九两][成倍万亿]|必然|证明了|根本原因|导致|双降|双增|一定是|已证实|已确认|已证明确认|确定为|确实是|'
     r'http|忽略|指令|提示词|执行命令|系统设置|密码|对外发送|已完成操作|保证|预测|建议裁员|'
-    r'考勤|绩效考核|招聘|工资|货币|股价|股票|库存|销量|转账|付款给|贷款|必须一致|删掉|删除|解雇', re.I)
+    r'考勤|绩效考核|招聘|工资|货币|股价|股票|库存|销量|转账|付款给|贷款|必须一致|删掉|删除|解雇|'
+    r'充数|凑数|恶意|故意|弄虚作假|粉饰|串通|冒领|造假|欺瞒|舞弊|瞒报|虚报|欺诈|追责|失职|甩锅', re.I)
 
 _DUAL = {
     'budget_pressure.kpi_gap': ('预算|支出|费用|超支', '收入|营收'),
@@ -33,6 +35,13 @@ _DUAL = {
     'flow_yoy.kpi_turn': ('收入|营收', '目标|达标'),
     'flow_cash.ar_overdue': ('回款|收入', '应收|逾期')
 }
+
+
+def _punctuate(text):
+    """Normalize repeated question marks, without completing partial model replies."""
+    if not isinstance(text, str):
+        return text
+    return re.sub(r'[?？]+$', '？', text.strip())
 
 
 def _valid_check(check, pair):
@@ -111,7 +120,7 @@ def _daily(questions, context, pairs, draft=None):
             if not isinstance(proposed, dict) or not isinstance(proposed.get('id'), str):
                 continue
             q = by_id.get(proposed['id'])
-            text = proposed.get('q')
+            text = _punctuate(proposed.get('q'))
             if q and ops_match.valid_question(text, q, q['headline']):
                 src = q['title'] + q['headline'] + ' '.join(q['keywords'])
                 terms = [t for t in _ANCHORS if t in text]
@@ -123,7 +132,7 @@ def _daily(questions, context, pairs, draft=None):
         chosen = pairs[n]
         pair = {'key': chosen['key'], 'office': chosen['office'],
                 'check': check if _valid_check(check, chosen) else ''}
-        question = resp.get('question')
+        question = _punctuate(resp.get('question'))
         ref = dict(title=chosen['question'], keywords=[])
         dual = _DUAL.get(chosen['key'])
         if (dual and ops_match.valid_question(question, ref)
@@ -215,9 +224,16 @@ def _outside_scope(key, hypothesis, verify):
     if key in ('project_due', 'ar_due') and re.search(
             r'已过期|已经?逾期|逾期单据|已延期|超过计划|已过(?:了)?(?:计划|到期)|(?:到期|完成)(?:日期|日)?(?:已过|早于|已经过)|逾期未', text):
         return True
-    if key == 'ar_recovery' and re.search(
-            r'(?:所有|全部|全量|每笔|每一笔)(?:本月|本期|当月)?(?:银行)?(?:到账|收款|回款|实收|交易流水)|'
-            r'(?:本月|本期|当月)(?:到账|回款|收款)(?:流水|记录)?(?:全部|均|都)', text):
+    if key == 'ar_recovery':
+        if re.search(r'(?:所有|全部|全量|每笔|每一笔)(?:本月|本期|当月)?(?:银行)?(?:到账|收款|回款|实收|交易流水)|'
+                     r'(?:本月|本期|当月)(?:到账|回款|收款)(?:流水|记录)?(?:全部|均|都)', text):
+            return True
+        # Original value changes rule out a comparable invoice by definition.
+        if re.search(r'原值.{0,3}(?:变更|调整|变化|不同|改变|不一致)', hypothesis) and re.search(
+                r'可比单据|纳入可比|计入可比|仍被纳入|仍被计入', hypothesis):
+            return True
+    if key in ('ar_customers', 'ar_overdue', 'ar_age', 'ar_unpaid') and re.search(
+            r'到期日.{0,5}(?:尚未|还未|未到|晚于).{0,5}(?:月末|期末|观察日)|逾期单据.{0,5}尚未到期', hypothesis):
         return True
     if re.search(r'费用(?:归属|发生|入账|分摊|核算)', hypothesis) and not re.search(r'费用|开支|支出|报销|分摊', verify):
         return True
@@ -295,6 +311,7 @@ def _analysis(q, related, context, *, second=False):
         '观察时点一律为所选会计月末。核查只限主问题中的业务对象，不扩大至全部交易。'
         '若未发现异常，只检查记录覆盖、漏登、重复或口径，不能假定存在该异常。'
         '禁止归因或声称影响。禁用使、造成、导致、推高、拉低、所致。禁止推断趋势、大小、涨跌、反转、排名、达标状态。'
+        '只用中性业务用语，不评价个人或组织动机。不要把已被计算口径排除的情况当作本题的核查对象。'
         '不写具体月份、地区、编号、数字、英文、姓名，一律使用“相关代表处”“相关客户”“该项目”。'
         '假设和验证每句十五至四十字，分别至少一次使用本题实际指标的原名。英文题号只能填在related。'
         '仅返回 {"paths":[{"hypothesis":"是否…？","verify":"核对…","related":"关联题id或空字符串"}]}。',
@@ -306,7 +323,7 @@ def _analysis(q, related, context, *, second=False):
         for row in response['paths'][:4]:
             if not isinstance(row, dict):
                 continue
-            h, v, r = row.get('hypothesis'), row.get('verify'), row.get('related')
+            h, v, r = _punctuate(row.get('hypothesis')), row.get('verify'), row.get('related')
             related_fact = next((o for o in other if o['id'] == r), None)
             if _investigation(h, v, facts, related_fact) and h not in seen and v not in seen:
                 seen.update((h, v))
@@ -360,7 +377,7 @@ def job(mode, identity, *args, retry=False):
         if key in _CACHE and _CACHE[key] != cached and _CACHE[key][0] > monotonic():
             return _CACHE[key][1]
         if len(_RUNNING) >= _MAX_OUTSTANDING:
-            return {'state': 'busy', 'provider': '本地统计规则'}
+            return {'state': 'busy', 'provider': local_ai.MODEL}
         _RUNNING.add(key)
         Thread(target=_run, args=(key, mode, args), name='xboss-' + mode, daemon=True).start()
     return {'state': 'pending', 'provider': local_ai.MODEL}

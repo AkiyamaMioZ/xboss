@@ -70,18 +70,32 @@
   function engine(r) {
     const status = {pending:"正在分析",offline:"模型离线 · 统计模式",busy:"模型忙 · 统计模式",
       fallback:"统计模式",empty:"等待经营数据",ready:"本机生成"};
+    if (r?.waiting) return modelName(r.provider)+" · 等待中";
     return r?.state==="ready" || r?.state==="pending" ?
       modelName(r.provider)+" · "+status[r.state] : status[r?.state] || "本地统计";
   }
   async function ai(path, params, valid, update) {
     // The user can inspect the chart immediately. Pending inference never locks the data UI.
-    let start=Date.now(), waited=false;
+    let start=Date.now(), waited=false, queued=false, shown=false;
     while(valid()) {
       let res;
       try { res=await get(path,params); } catch(e) {
         if(valid()) update({state:"error", message:e.message}); return;
       }
       if (!valid()) return;
+      // Keep the queue here, scoped to this view. A new route ends the wait.
+      // Never cache a busy slot as a rejected answer or restart work for an old page.
+      if (res.state==="busy" && Date.now()-start<24_000) {
+        if (!queued) update({state:"pending",waiting:true,provider:res.provider});
+        queued=true;
+        shown=false;
+        await new Promise(resolve=>setTimeout(resolve,document.hidden?4000:path==="brief"?1150:770));
+        continue;
+      }
+      if (queued && res.state==="pending") {
+        start=Date.now();
+        queued=false;
+      }
       // On a cold boot, the local server can start minutes before the model finishes loading.
       if (res.state==="offline" && !waited) {
         waited=true;update(res);
@@ -103,7 +117,7 @@
       if (res.state!=="pending" || Date.now()-start>76000) {
         update(res.state==="pending" ? {state:"busy"} : res); return;
       }
-      if (Date.now()-start<800) update(res);
+      if (!shown) {update(res);shown=true;}
       params={...params,retry:""};
       await new Promise(resolve=>setTimeout(resolve,document.hidden?4000:980));
     }

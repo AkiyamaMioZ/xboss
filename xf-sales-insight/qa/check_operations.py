@@ -268,6 +268,41 @@ def mobile(page):
     print('PASS touch and layout · eight cockpit sizes and six views at six widths')
 
 
+def model_queue(page):
+    """Simulate saturation; the separate check_local_model uses the actual model."""
+    route = '**/api/ops/explain?*'
+    calls = []
+    msg = '是否有跨月确认的费用？'
+    def reply(request):
+        office = parse_qs(urlsplit(request.request.url).query).get('office', [''])[0]
+        calls.append(office)
+        n = calls.count(office)
+        result = dict(state='busy', provider='queue-demo')
+        if office:
+            if n == 2:
+                result.update(state='pending')
+            elif n >= 3:
+                result.update(state='ready', generated='QA', paths=[dict(
+                    hypothesis=msg, verify='请按入账日期检查费用分摊清单。')])
+        request.fulfill(json=result)
+    page.route(route, reply)
+    try:
+        page.goto('/insights.html?id=budget_pressure')
+        loc = page.locator
+        expect(loc('#op-interpret')).to_contain_text('稍后自动继续')
+        expect(loc('#main-chart .plot-point')).to_have_count(8)
+        loc('#op-office').select_option('北京代表处')
+        expect(loc('.article-head h2')).to_contain_text('349.21万元')
+        old = calls.count('')
+        expect(loc('#op-interpret')).to_contain_text('稍后自动继续')
+        expect(loc('.analysis-path')).to_contain_text(msg, timeout=6000)
+        assert old > 0 and calls.count('') == old and calls.count('北京代表处') == 3, calls
+        expect(loc('#op-interpret .fallback')).to_have_count(0)
+        print('PASS model queue · statistics first, old wait canceled, current request resumed')
+    finally:
+        page.unroute(route, reply)
+
+
 def main():
     with demo_server() as url, sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv('XBOSS_BROWSER') or None)
@@ -276,7 +311,7 @@ def main():
             page=browser.new_page(base_url=url,viewport={'width':1440,'height':900})
             page.on('pageerror',lambda e:errors.append(str(e)))
             page.set_default_timeout(5500)
-            for test in (cockpit,evidence,projects,links_and_changes,feedback):
+            for test in (cockpit,evidence,projects,links_and_changes,feedback,model_queue):
                 test(page)
             page.close()
             page=browser.new_page(base_url=url,viewport={'width':390,'height':844},has_touch=True,is_mobile=True)

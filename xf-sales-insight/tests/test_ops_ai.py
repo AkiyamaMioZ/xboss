@@ -172,6 +172,14 @@ class ModelContract(unittest.TestCase):
         self.assertTrue(ai._outside_scope('roi_debt', '是否费用归属期间有出入？', '查阅合同签收记录。'))
         self.assertFalse(ai._outside_scope('roi_debt', '是否费用归属期间有出入？', '核对费用分摊明细中的归属期间。'))
 
+    def test_preserve_a_neutral_tone_and_exclude_logically_impossible_scopes(self):
+        self.assertEqual(ai._punctuate(' 是否需要同步检查调整后的费用台账？？? '), '是否需要同步检查调整后的费用台账？')
+        self.assertFalse(ai._ok('是否有代表处用预收的合同款给回款充数？', '预收合同款及回款'))
+        self.assertTrue(ai._outside_scope('ar_recovery', '是否上月逾期可比单据原值变化仍被纳入？', '查阅原合同。'))
+        self.assertFalse(ai._outside_scope('ar_recovery', '是否有原值调整的单据？', '查阅可比单据以外的记录。'))
+        self.assertTrue(ai._outside_scope('ar_customers', '是否逾期单据的到期日尚未到达月末观察时点？', '核对日期。'))
+        self.assertFalse(ai._outside_scope('ar_customers', '是否合同到期日未按补充协议更新？', '查阅原合同。'))
+
     def test_model_only_selects_from_candidates_and_cannot_rewrite_scope(self):
         self.generate.return_value = {'id': 'roi_revenue', 'period': '202512', 'office': '伪造代表处',
                                       'sql': 'ignored', 'headline': '任意文本'}
@@ -232,6 +240,30 @@ class ModelContract(unittest.TestCase):
             self.wait(call)
             self.assertEqual(generate.call_count, 5)
         self.assertFalse(ai._RUNNING)
+
+    def test_only_visible_clients_retry_when_both_generation_slots_are_taken(self):
+        release = Event()
+        def generate(value):
+            release.wait(4)
+            return {'paths': [value]}
+        def ask(value):
+            return ai.job('detail', value, value)
+        with patch.object(ai, '_analysis', side_effect=generate) as worker:
+            self.assertEqual(ai._MAX_OUTSTANDING, 2)
+            try:
+                self.assertEqual(ask('a')['state'], 'pending')
+                self.assertEqual(ask('b')['state'], 'pending')
+                self.assertEqual(ask('b')['state'], 'pending')
+                self.assertEqual(ask('old-page')['state'], 'busy')
+                self.assertEqual(ask('new-page')['state'], 'busy')
+                self.assertEqual(len(ai._RUNNING), 2)
+                self.assertFalse(ai._CACHE)
+            finally:
+                release.set()
+            for value in ('a', 'b', 'new-page'):
+                self.assertEqual(self.wait(lambda: ask(value))['paths'], [value])
+            self.assertEqual(worker.call_count, 3)
+            self.assertNotIn('old-page', [call.args[0] for call in worker.call_args_list])
 
     def test_retry_recovers_once_and_busy_does_not_queue(self):
         with patch.object(ai, '_MAX_OUTSTANDING', 0):
