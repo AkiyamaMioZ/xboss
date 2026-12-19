@@ -11,6 +11,7 @@ import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from xml.sax.saxutils import quoteattr
 import zipfile
 
 from app import analytics, learning, local_ai, ops_io, ops_store as store
@@ -40,11 +41,11 @@ def receivable(**changes):
                      累计已收=12.34, 到期日='20261031', 关联项目='AI-001'), **changes)
 
 
-def excel(extra='', *, epoch1904=False):
+def excel(extra='', *, epoch1904=False, style='', code='43', amount='项目金额（元）'):
     """使用共享字符串、日期和百分比格式，独立于导出时使用的内联文本。"""
     out = BytesIO()
     ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
-    names = ['会计期', '代表处', '固定码', '完成率', '计划完成日', '项目金额（元）', '原始备注']
+    names = ['会计期', '代表处', '固定码', '完成率', '计划完成日', amount, '原始备注']
     entries = ''.join(f'<si><t>{n}</t></si>' for n in names)
     headers = ''.join(f'<c r="{chr(i+65)}3" t="s"><v>{i}</v></c>' for i in range(len(names)))
     serial = (date(2026, 11, 30) - (date(1904, 1, 1) if epoch1904 else date(1899, 12, 30))).days
@@ -54,13 +55,15 @@ def excel(extra='', *, epoch1904=False):
             if member == 'xl/workbook.xml' and epoch1904:
                 blob = blob.replace(b'<sheets>', b'<workbookPr date1904="true"/><sheets>')
             if member == 'xl/styles.xml':
-                blob = f'<styleSheet xmlns="{ns}"><numFmts><numFmt numFmtId="168" formatCode="00000"/></numFmts>' \
-                       '<cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="10"/><xf numFmtId="168"/></cellXfs></styleSheet>'
+                blob = f'<styleSheet xmlns="{ns}"><numFmts><numFmt numFmtId="168" formatCode="00000"/>' \
+                       f'<numFmt numFmtId="169" formatCode={quoteattr(style)}/></numFmts>' \
+                       '<cellXfs><xf numFmtId="0"/><xf numFmtId="14"/><xf numFmtId="10"/>' \
+                       '<xf numFmtId="168"/><xf numFmtId="169"/></cellXfs></styleSheet>'
             if member == 'xl/worksheets/sheet2.xml':
                 blob = f'''<worksheet xmlns="{ns}"><sheetData>
                 <row r="3">{headers}</row>
                 <row r="7"><c r="A7" s="1"><v>{serial}</v></c><c r="B7" t="s"><v>7</v></c>
-                <c r="C7" s="3"><v>43</v></c><c r="D7" s="2"><v>0.618</v></c>
+                <c r="C7" s="3"><v>{code}</v></c><c r="D7" s="2"><v>0.618</v></c>
                 <c r="E7" s="1"><v>{serial+1}</v></c>
                 {extra or '<c r="F7"><v>91531205.95999999</v></c>'}
                 <c r="G7"><f>1+1</f><v>2</v></c></row>
@@ -165,6 +168,54 @@ class StoreTests(unittest.TestCase):
         good = file('经营.tsv', f'会计期\t代表处\t{title}\n202611\t华东\t2.1')
         mapping = {'0:0': dict(table='ledger', unit='亿元', fields={'cash': title})}
         self.assertEqual(self.preview(good, mapping=mapping)['sheets'][0]['normalized']['cash'], '21,000.00 元')
+
+    def test_company_monthly_report_grouped_headers_preserve_sources(self):
+        data = file('经营明细.csv', '华东经营月报\n编制单位：业务部\t\t金额单位：万元\n'
+                    '\t月份\t代表处\t\t订货\t\t\t收入（千元）\t\t回款\t\t费用\t\n'
+                    '\t\t\t\t实际\t目标\t达成率\t实际\t目标\t实际\t目标\t实际\t预算\n\n'
+                    '\t2026-11-30 16:12:03\t甲\t\t12\t16\t75%\t9\t10\t6\t12\t0.7\t1\n')
+        p = self.preview(data)
+        self.assertTrue(p['ok'], p['errors'])
+        sheet, = p['sheets']
+        self.assertEqual(sheet['unit'], '万元')
+        self.assertEqual(sheet['ignored'], ['订货 / 达成率'])
+        self.assertEqual(sheet['sample'][0]['收入（千元） / 目标'], '10')
+        self.assertEqual(sheet['normalized']['revenue'], '9,000.00 元')
+        self.assertEqual(sheet['normalized']['expense'], '7,000.00 元')
+        self.save(data, mapping={'0:0': dict(fields=sheet['fields'], table=sheet['table'], unit=sheet['unit'])})
+        row, = store.snapshot()['ledger']
+        self.assertEqual((row['row'], row['period'], row['office']), (6, '202611', '甲'))
+        self.assertEqual((row['orders'], row['order_target'], row['revenue'], row['revenue_target']),
+                         (12000000, 16000000, 900000, 1000000))
+        self.assertEqual((row['cash'], row['cash_target'], row['expense'], row['budget']),
+                         (6000000, 12000000, 700000, 1000000))
+
+    def test_erp_separators_per_column_units_nested_titles_and_datetime(self):
+        data = file('导出.csv', 'sep=;\r\n经营月报;单位：元\r\n'
+                    '会计月份;办事处名称;本月实际收入;本月回款金额;当期费用预算;当月订货;本月目标收入;本月毛利额\r\n'
+                    ';;万元;元;万;千元;万元;元\r\n'
+                    '2026-11-28T14:03:02.000;华东;12.3;人民币￥8,500.50;1;20.66;13;-¥10.23\r\n', 'utf-16')
+        self.save(data)
+        row, = store.snapshot()['ledger']
+        self.assertEqual((row['row'], row['period'], row['revenue'], row['cash']), (5, '202611', 12300000, 850050))
+        self.assertEqual((row['budget'], row['orders'], row['revenue_target'], row['gross_profit']),
+                         (1000000, 2066000, 13000000, -1023))
+        for when in ('2026-11-28 24:00', '2026/11/30 14:60:00', '2026-11-31 17:00'):
+            self.assertFalse(self.preview(rows([ledger(period=when)]))['ok'])
+
+    def test_no_silent_loss_of_bad_rows_unlabeled_values_subtotals_or_conflicting_units(self):
+        for raw in ('月报（万元）\n金额单位：千元\n月份,代表处,收入\n202611,甲,20',
+                    '月份,代表处,收入（元）\n,,万元\n202611,甲,20',
+                    '月份,代表处,,收入\n202611,甲,无标题,20',
+                    '月份,代表处,收入\n202611,甲,20\n202611,华东小计,20',
+                    '月份,代表处,收入\n202611,甲,错\n月份,代表处,收入\n202611,乙,30'):
+            with self.subTest(raw=raw):
+                result = self.preview(file('台账.csv', raw))
+                self.assertFalse(result['ok'])
+                self.assertFalse(result['token'])
+        data = file('票据.csv', '月份,代表处,单据号,未收余额,累计已收,到期日\n202611,甲,A,90,10,20261030')
+        p = self.preview(data, mapping={'0:0': {'fields': {'amount': '未收余额'}}})
+        self.assertIn('原值', p['errors'][0]['message'])
 
     def test_tsv_manual_mapping_selects_only_chosen_columns(self):
         data = file('日报.tsv', 't\tcity\tamount\t附记\n2024/02/29\t北京代表处\t2.07\t不应保存\n', 'utf-16')
@@ -292,6 +343,22 @@ class StoreTests(unittest.TestCase):
             self.assertEqual(report['errors'][0]['row'], 7)
             self.assertEqual(report['errors'][0]['field'], '项目金额（元）')
 
+    def test_xlsx_currency_and_numeric_identifier_precision(self):
+        cell = '<c r="F7" s="4"><v>12.34</v></c>'
+        for style in ('[$$-409]#,##0.00', '"USD"0.00', '#,##0.00,"千元"', '#,##0.00"万元"'):
+            with self.subTest(style=style):
+                p = self.preview(excel(cell, style=style))
+                self.assertFalse(p['ok'])
+                self.assertEqual(p['errors'][0]['row'], 7)
+        self.save(excel(cell, style='[$￥-804]#,##0.00'))
+        self.assertEqual(store.snapshot()['projects'][0]['amount'], 1234)
+        self.save(excel(cell, style='#,##0.00"万元"', amount='项目额'))
+        self.assertEqual(store.snapshot()['projects'][0]['amount'], 12340000)
+        for data in (excel(code='2026011234567890123'), rows([receivable(单据号='2.02601E+18')])):
+            self.assertIn('精度', self.preview(data)['errors'][0]['message'])
+        self.save(rows([receivable(单据号='2026011234567890123')]))
+        self.assertEqual(store.snapshot()['receivables'][0]['invoice'], '2026011234567890123')
+
     def test_bad_files_are_rejected_cleanly(self):
         bad = [file('book.xlsx', 'not a zip'), file('../book.csv', 'unsafe'), file('old.xls', 'unused'),
                file('data.json', '[{"a":3,"a":4}]'), file('data.json', '[{"field":NaN}]'),
@@ -387,6 +454,30 @@ class StoreTests(unittest.TestCase):
         with patch('app.ops_store.time.monotonic', return_value=902.0), self.assertRaises(ValueError):
             store.commit(dict(token=stale))
         self.assertEqual(len(store.overview()['versions']), 2)
+
+    def test_replace_only_warns_about_omitted_periods_confirmed_token_is_exact_and_one_time(self):
+        first = self.save(rows(dict(ledger=[ledger(), ledger(12, '202610', '华南')], projects=[project()])))
+        batch = rows([ledger(8)])
+        p = self.preview(batch, name='十一月修订')
+        warnings = ' '.join(w['message'] for w in p['warnings'])
+        for label in ('整体替换', '202610', '重点项目', '少 1 个原有代表处'):
+            self.assertIn(label, warnings)
+        self.assertEqual(store.current(), first)
+        p['sheets'][0]['sample'][0]['revenue'] = '999'
+        p['name'] = '改写预览'
+        # 提交只采用预览中已校验的行和名称，调用方不能通过改回显或重复提交换掉内容。
+        changed = dict(token=p['token'], name='改写提交', files=[rows([ledger(666)])])
+        active = store.commit(changed)['current']
+        self.assertEqual(active['name'], '十一月修订')
+        self.assertEqual(active['periods'], ['202611'])
+        self.assertEqual(store.snapshot()['ledger'][0]['revenue'], 800)
+        self.assertFalse(store.snapshot()['projects'])
+        with self.assertRaisesRegex(ValueError, '已提交'):
+            store.commit(changed)
+        store.restore(dict(base=active['revision'], revision=first['revision']))
+        self.assertEqual(store.current(), first)
+        self.assertEqual(len(store.snapshot()['ledger']), 2)
+        self.assertEqual(len(store.snapshot()['projects']), 1)
 
     def test_concurrent_commits_have_one_winner_and_no_partial_rows(self):
         tokens = [self.preview(rows([ledger(i)]))['token'] for i in range(8)]

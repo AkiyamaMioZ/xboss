@@ -213,15 +213,21 @@ def _current():
         return _active(cx)
 
 
+def _metadata(cx, revision):
+    if revision in (_EMPTY, _DEMO):
+        return deepcopy(_built_in(revision)[0])
+    row = cx.execute('SELECT metadata FROM ops_versions WHERE revision=?', (revision,)).fetchone()
+    if not row:
+        raise ValueError('经营数据版本不存在')
+    return json.loads(row[0])
+
+
 def current():
     """当前版本的期间、覆盖范围和质量提示，无需加载明细及历史版本。"""
     _init()
     with learning._db() as cx:
         revision, _ = _active(cx)
-        if revision in (_EMPTY, _DEMO):
-            return deepcopy(_built_in(revision)[0])
-        row = cx.execute('SELECT metadata FROM ops_versions WHERE revision=?', (revision,)).fetchone()
-        return json.loads(row[0])
+        return _metadata(cx, revision)
 
 
 @lru_cache(maxsize=3)
@@ -230,10 +236,7 @@ def _snapshot(path, revision):
         meta, tables = _built_in(revision)
     else:
         with learning._db() as cx:
-            row = cx.execute('SELECT metadata FROM ops_versions WHERE revision=?', (revision,)).fetchone()
-            if not row:
-                raise ValueError('经营数据版本不存在')
-            meta = json.loads(row[0])
+            meta = _metadata(cx, revision)
             tables = {t: [dict(r) for r in cx.execute(
                 f'SELECT row,sheet,{",".join(cols)} FROM ops_{t} WHERE revision=? ORDER BY rowid',
                 (revision,))] for t, cols in COLUMNS.items()}
@@ -279,12 +282,33 @@ def _prune():
         _STAGED.popitem(last=False)
 
 
+def _replacement_warning(previous, report, tables):
+    """让只补当月的用户在确认前看到覆盖范围的变化，不在后台拼接旧批次。"""
+    omissions = []
+    for table, old in previous['periods_by_table'].items():
+        missing = sorted(set(old) - {r['period'] for r in tables[table]})
+        if missing:
+            sample = '、'.join(missing[:3]) + (' 等' if len(missing) > 3 else '')
+            omissions.append(f'{SCHEMA[table]["label"]}缺 {len(missing)} 个月（{sample}）')
+    offices = set(previous['offices']) - set(report['offices'])
+    if offices:
+        omissions.append(f'少 {len(offices)} 个原有代表处')
+    if omissions:
+        message = '本批会整体替换当前版本。' + '，'.join(omissions) + '。如需连续比较，请将原有数据一并上传。'
+        ops_io._problem(report, None, message, warn=True)
+
+
 def preview(body):
     uid = learning._user(body.get('uid', 'anon'))
-    base, generation = _current()
+    _init()
+    with learning._db() as cx:
+        base, generation = _active(cx)
+        previous = _metadata(cx, base) if base.startswith('ops-') else None
     report, tables, demo = ops_io.prepare(body, external=_default() == _EMPTY)
     token = ''
     if report['ok']:
+        if previous and not demo:
+            _replacement_warning(previous, report, tables)
         token = secrets.token_urlsafe(32)
         q = list(dict.fromkeys(e['message'] for e in report['warnings']))
         if report['warning_count'] > len(report['warnings']):

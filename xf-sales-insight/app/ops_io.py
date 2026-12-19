@@ -21,17 +21,17 @@ STAGES = ('商机', '立项', '签约', '交付', '验收', '完成', '暂停')
 KEYS = {'ledger': 'office', 'projects': 'code', 'receivables': 'invoice'}
 _MONEY = '月发生额，默认人民币元'
 _FIELDS = {
-    'period': ('会计期', 'period', '如 202611 或 2026-11', '会计期间 月份 年月 账期 期间 月度 报告期 月 报表日期 日期 month'),
-    'office': ('代表处', 'text', '不同表使用一致的全称', '代表处名称 所属代表处 区域 大区 业务区域 办事处 分公司 rep_office'),
+    'period': ('会计期', 'period', '如 202611 或 2026-11', '会计期间 会计月 会计月份 会计年月 月份 年月 账期 期间 月度 报告期 月 报表月份 报表日期 业务月份 统计月份 日期 month'),
+    'office': ('代表处', 'text', '不同表使用一致的全称', '代表处名称 所属代表处 区域 区域名称 大区 业务区域 办事处 办事处名称 分公司 rep_office'),
     'budget': ('费用预算', 'money', _MONEY, '可用费用预算 可用预算 预算 预算金额 月预算 当月预算 费用预算额 费用预算金额'),
-    'expense': ('实际费用', 'money', _MONEY, '费用 实际支出 已用费用 费用发生额 费用合计 费用金额 费用总额 实际开支 预算执行额 expenses'),
+    'expense': ('实际费用', 'money', _MONEY, '费用 实际支出 已用费用 费用发生额 费用合计 费用金额 费用总额 实际开支 预算执行额 费用支出 expenses'),
     'travel': ('差旅费', 'money', '实际费用中的差旅支出', '差旅 差旅费用 差旅支出 差旅费金额 其中差旅 其中差旅费 travel_expense'),
-    'orders': ('订货额', 'money', _MONEY, '订货 定货 订单 订单额 订货金额 订单金额 新增订货 签单额 新签额 订货达成 订货实际 订货实际额 bookings'),
-    'revenue': ('收入', 'money', _MONEY, '营业收入 营收 销售收入 收入额 确认收入 收入金额 当月收入 当月确认收入 收入达成 收入实际 收入实际额 销售额'),
-    'cash': ('回款', 'money', _MONEY, '回款额 收款额 回款金额 收款 本月回款 当月回款 销售回款 回款达成 回款实际 回款实际额 collections'),
+    'orders': ('订货额', 'money', _MONEY, '订货 定货 订单 订单额 订货金额 订单金额 新增订货 实际订货 实际订货额 签单额 新签额 订货达成 订货实际 订货实际额 bookings'),
+    'revenue': ('收入', 'money', _MONEY, '营业收入 营收 销售收入 收入额 确认收入 收入金额 实际收入 实际营收 收入达成 收入实际 收入实际额 销售额'),
+    'cash': ('回款', 'money', _MONEY, '回款额 收款额 回款金额 收款 实际回款 实际回款额 销售回款 回款达成 回款实际 回款实际额 collections'),
     'order_target': ('订货目标', 'money', '当月订货目标', '订单目标 定货目标 订货计划 订货KPI 订货目标额 目标订货额 订货指标 签单目标 orders_target'),
     'revenue_target': ('收入目标', 'money', '当月收入目标', '收入计划 收入KPI 收入目标额 目标收入 收入指标 销售目标 营收目标'),
-    'cash_target': ('回款目标', 'money', '当月回款目标', '回款计划 回款KPI 回款目标额 目标回款 回款指标 收款目标 collections_target'),
+    'cash_target': ('回款目标', 'money', '当月回款目标', '回款计划 回款KPI 回款目标额 目标回款 目标回款额 回款指标 收款目标 collections_target'),
     'gross_profit': ('毛利', 'money', '当月毛利额，可为负', '毛利额 毛利润 毛利金额 销售毛利 实际毛利'),
     'code': ('固定码', 'text', '同月全表唯一，建议文本格式', '项目固定码 项目号 项目编号 项目编码 项目代码 AI软件固定码 project_code'),
     'name': ('项目名称', 'text', '重点项目简称', '销售项目名称 项目名 项目 项目全称 project_name'),
@@ -240,11 +240,21 @@ def _styles(book):
     styles = []
     for el in root.findall('./{*}cellXfs/{*}xf'):
         num = int(el.get('numFmtId', '0'))
-        code = re.sub(r'"[^"]*"|\[[^\]]*\]|\\.', '', codes.get(num, '')).lower()
-        if num in (9, 10) or '%' in code:
+        display = _plain(codes.get(num, ''))
+        code = re.sub(r'"[^"]*"|\[[^\]]*\]|\\.', '', display)
+        # [$-409] 是区域格式，[$¥-804] 是人民币格式，[$$-409] 才带美元符号。
+        currency = re.sub(r'\[\$([^\]-]*)(?:-[^\]]+)?\]', r'\1', display)
+        units = set(re.findall(r'(?:人民币)?(千元|万元|亿元|元)', currency))
+        if _UNSUPPORTED_UNIT.search(currency):
+            styles.append(_Invalid('Excel 数值格式含外币或不支持的单位，请先换算为人民币'))
+        elif len(units) > 1 or re.search(r'[0#?],+(?![0#?,])', code):
+            styles.append(_Invalid('Excel 自定义格式含缩放或多种单位，请先核对原值和单位'))
+        elif num in (9, 10) or '%' in code:
             styles.append('%')
         elif 14 <= num <= 17 or num == 22 or 27 <= num <= 36 or 50 <= num <= 58 or re.search('[yd]', code):
             styles.append('date')
+        elif units:
+            styles.append(units.pop())
         elif re.fullmatch('0{2,30}', code):
             styles.append(code)
         else:
@@ -280,6 +290,8 @@ def _cell(cell, shared, styles, epoch1904):
         if index < 0:
             raise ValueError
         fmt = styles[index] if index or styles else ''
+        if isinstance(fmt, _Invalid):
+            return fmt
         if fmt == 'date':
             serial = int(number)
             if number < 0 or (serial == 60 and not epoch1904):
@@ -288,9 +300,12 @@ def _cell(cell, shared, styles, epoch1904):
             return (origin + timedelta(days=serial - int(not epoch1904 and serial > 60))).isoformat()
         if fmt == '%':
             return format(number * 100, 'f') + '%'
-        if fmt and number == int(number):
-            return str(int(number)).zfill(len(fmt))
-        return str(int(number)) if number == int(number) else _ExcelNumber(format(number, 'f'))
+        text = str(int(number)) if number == int(number) else format(number, 'f')
+        if fmt in UNITS:
+            text += fmt
+        elif fmt and number == int(number):
+            text = text.zfill(len(fmt))
+        return _ExcelNumber(text)
     except (InvalidOperation, ValueError, OverflowError, IndexError):
         return _Invalid('Excel 单元格数值或格式无效')
 
@@ -379,18 +394,35 @@ def _decode(data):
 
 
 def _csv_rows(text, ext):
-    line = next((s for s in io.StringIO(text) if s.strip()), '')
-    delimiter = '\t' if ext == 'tsv' else max((',', '\t', ';'), key=line.count)
-    reader = csv.reader(io.StringIO(text, newline=''), delimiter=delimiter, strict=True)
+    stream = io.StringIO(text, newline='')
+    # Excel 导出可能给出 sep=; 指令。否则对照前几条记录，标题行本身常常没有分隔符。
+    directive = re.fullmatch(r'sep=([,;\t])', stream.readline().rstrip('\r\n'), re.I)
+    if directive:
+        delimiter = directive[1]
+    else:
+        stream.seek(0)
+
+        def fit(separator):
+            widths, known = Counter(), 0
+            for i, cells in enumerate(csv.reader(io.StringIO(text[:16384], newline=''), delimiter=separator)):
+                if i >= 12:
+                    break
+                if 2 <= len(cells) <= _MAX_COLUMNS:
+                    widths[len(cells)] += 1
+                    known = max(known, sum(_header(c)[0] in _HEADER_KEYS for c in cells if len(c) <= 160))
+            return known, max(widths.values(), default=0)
+
+        delimiter = '\t' if ext == 'tsv' else max((',', '\t', ';'), key=fit)
+    reader = csv.reader(stream, delimiter=delimiter, strict=True)
     try:
         while True:
-            number = reader.line_num + 1
+            number = reader.line_num + 1 + bool(directive)
             row = next(reader, None)
             if row is None:
                 break
             yield number, row
     except csv.Error as exc:
-        raise ValueError(f'第 {reader.line_num} 行 CSV 格式无效，请检查分隔符和引号') from exc
+        raise ValueError(f'第 {reader.line_num + bool(directive)} 行 CSV 格式无效，请检查分隔符和引号') from exc
 
 
 def _object(pairs):
@@ -488,11 +520,13 @@ def _inputs(files):
 
 
 # 表头匹配限于同一类业务，不凭“金额”等模糊名称跨业务猜测。
-_UNIT = re.compile(r'(?:单位[:：]?|币种[:：]?)?(?:人民币)?(千元?|万元?|亿元?|元|分|cny|rmb)$', re.I)
+_UNIT_WORD = r'(?:(?:金额)?单位:?|币种:?)?(?:人民币)?(千元?|万元?|亿元?|元|分|cny|rmb)'
+_UNIT = re.compile(_UNIT_WORD + '$', re.I)
+_UNIT_TAG = re.compile(r'[\[(【]' + _UNIT_WORD + r'[\])】]', re.I)
 _EXTRA_UNITS = {'万': '万元', '千': '千元', '亿': '亿元', 'cny': '元', 'rmb': '元'}
-_UNSUPPORTED_UNIT = re.compile(r'[十百千万亿][万亿]|[十百]元|(?:韩|美|欧|港|澳|加|日|新西兰)元|港币|英镑|'
-                               r'usd|eur|hkd|jpy|gbp|[$€£]')
-_RATIO = re.compile(r'%|比例|比率|占比|达成率|完成率|增长率|毛利率')
+_UNSUPPORTED_UNIT = re.compile(r'[十百千万亿][万亿]|[十百]元|(?:韩|美|欧|港|澳|加|日|新西兰)元|港币|美金|日币|英镑|外币|'
+                               r'usd|eur|hkd|jpy|gbp|aud|cad|[$€£]')
+_RATIO = re.compile(r'%|比例|比率|占比|达成率|完成率|执行率|增长率|毛利率|同比|环比|增幅')
 _CUMULATIVE = re.compile(r'累计|累积|全年|年度|ytd')
 
 
@@ -509,14 +543,30 @@ def _split_unit(s):
 
 def _header(s):
     text = _plain(s)
-    key = re.sub(r'[\s_*·\[\]()【】/\\-]', '', text)
+    flat = re.sub(r'[\s_*·]', '', text)
+    tags = _UNIT_TAG.findall(flat)
+    key = re.sub(r'[\[\]()【】/\\-]', '', _UNIT_TAG.sub('', flat))
     name, unit = _split_unit(key)
     # 调整映射后仍要使用原表标明的单位，例如“确认口径（万元，含税）”。
     parts = re.split(r'[\s,:;*·\[\]()【】/\\-]+', text)
-    units = {_EXTRA_UNITS.get(p, p) for p in parts if p in UNITS or p in ('千', '万', '亿')}
+    units = {_EXTRA_UNITS.get(p, p) for p in tags}
+    for p in parts:
+        if p not in ('cny', 'rmb') and (m := _UNIT.fullmatch(p)):
+            units.add(_EXTRA_UNITS.get(m[1], m[1]))
     if unit:
         units.add(unit)
-    return name, '冲突' if len(units) > 1 else next(iter(units), '')
+    return name.replace(':', ''), '冲突' if len(units) > 1 else next(iter(units), '')
+
+
+_GROUPS = {
+    '订货': ('orders', 'order_target'), '订货额': ('orders', 'order_target'), '订单': ('orders', 'order_target'),
+    '收入': ('revenue', 'revenue_target'), '营收': ('revenue', 'revenue_target'),
+    '回款': ('cash', 'cash_target'), '回款额': ('cash', 'cash_target'),
+    '费用': ('expense', 'budget'), '预算费用': ('expense', 'budget'),
+}
+_ACTUAL = ('实际', '实际额', '实际值', '完成额', '发生额')
+_PLAN = ('目标', '目标值', '目标额', '计划', '计划值')
+_MONTHLY = ('本月', '当月', '本期', '当期', '月度')
 
 
 def _aliases(t):
@@ -526,12 +576,27 @@ def _aliases(t):
         for raw in [k, label, *names.split()]:
             normalized = _header(raw)[0]
             result[normalized] = k
+            if t == 'ledger' and kind == 'money' and not raw.isascii():
+                for prefix in _MONTHLY:
+                    result[prefix + normalized] = k
             if kind == 'progress':
                 result[normalized + '%'] = k
+    if t == 'ledger':
+        for group, (actual, target) in _GROUPS.items():
+            for prefix in ('', *_MONTHLY):
+                for child in _ACTUAL:
+                    result[group + prefix + child] = actual
+                for child in _PLAN:
+                    result[group + prefix + child] = target
+            if actual == 'expense':
+                result[group + '预算'] = 'budget'
+                for child in ('差旅费', '差旅', '其中差旅费'):
+                    result[group + child] = 'travel'
     return result
 
 
 _ALIASES = {t: _aliases(t) for t in _TABLES}
+_HEADER_KEYS = set().union(*_ALIASES.values())
 _NAMES = {_plain(name): t for t, (label, _, _, synonyms) in _TABLES.items()
           for name in [t, label, *synonyms.split()]}
 _STAGE_MAP = {word: key for key, names in {
@@ -560,7 +625,8 @@ def _date(s):
     s = _plain(s)
     if re.fullmatch(r'\d{8}', s):
         s = s[:4] + '-' + s[4:6] + '-' + s[6:]
-    m = re.fullmatch(r'([1-9]\d{3})[-/.年](\d{1,2})[-/.月](\d{1,2})日?(?:[ t]00:00(?::00(?:\.0+)?)?)?', s)
+    m = re.fullmatch(r'([1-9]\d{3})[-/.年](\d{1,2})[-/.月](\d{1,2})日?'
+                     r'(?:[ t](?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,9})?)?)?', s)
     if m:
         try:
             return date(*(int(v) for v in m.groups())).isoformat()
@@ -585,7 +651,7 @@ def _money(raw, unit, default, excel=False):
     negative = s.startswith('(') and s.endswith(')')
     if negative:
         s = s[1:-1].strip()
-    s = re.sub(r'^(?:人民币|cny|rmb|¥)\s*', '', s)
+    s = re.sub(r'^([+-]?)\s*(?:(?:人民币|cny|rmb)\s*¥?|¥)\s*', r'\1', s)
     s, explicit = _split_unit(s)
     if unit and explicit and unit != explicit:
         raise ValueError(f'单元格单位{explicit}与表头{unit}不一致')
@@ -639,8 +705,12 @@ def _convert(field, raw, unit, default):
         if value not in _STAGE_MAP:
             raise ValueError('阶段无法识别，请选用' + '、'.join(STAGES))
         return _STAGE_MAP[value]
-    if key in ('office', 'invoice', 'code') and re.fullmatch(r'总计|合计|小计|汇总|全部|全公司|全国合计|[-—]+', value):
+    if key in ('office', 'invoice', 'code') and re.search(r'(?:(?:总计|合计|小计|汇总)\s*[:：]?|^(?:全部|全公司|[-—]+))$', value):
         raise ValueError('请去除汇总行并填写有效标识')
+    if key in ('invoice', 'code', 'project') and (
+            isinstance(raw, _ExcelNumber) and len(value.lstrip('0')) > 15
+            or re.fullmatch(r'\d+(?:\.\d+)?[eE][+-]\d+', value)):
+        raise ValueError('长数字编号或科学计数法可能已丢失精度，请从来源系统复制完整编号并按文本导入')
     if key == 'risk' and value in ('无', '暂无', '无风险', '暂无风险', '无明显风险', '-', '—'):
         return None
     if key != 'risk' and any(c in value for c in '\r\n\t'):
@@ -693,6 +763,8 @@ def _mapping(report, sheet, options, header_line):
                     _problem(report, sheet, '请使用单一支持的人民币金额单位，勿映射外币或比率', header_line, original)
                 if table == 'ledger' and _CUMULATIVE.search(title):
                     _problem(report, sheet, '此列疑似全年或累计金额，请确认已换算为当月发生额', header_line, original, True)
+                if table == 'receivables' and key == 'amount' and re.search(r'余额|未收|待收|未回款', title):
+                    _problem(report, sheet, '应收原值要使用单据原始金额，不能重复扣减未收余额', header_line, original)
             selected[original] = key
     if table == 'ledger' and not set(selected.values()) - {'period', 'office'}:
         _problem(report, sheet, '经营表至少要映射一项金额', header_line)
@@ -715,27 +787,93 @@ def _validate(table, row):
     return None
 
 
+_META = re.compile(r'^(?:(?:金额|编制|填报)?单位|币种|(?:编制|统计|填报|报表|制表|截止|打印|导出)(?:日期|时间))[：:\s]')
+
+
+def _title_rows(records):
+    """只跳过报表标题和明确的元数据。不能为了找表头而越过疑似业务行。"""
+    if not records or not records[0][0]:  # JSON 已按对象键生成表头。
+        return 0, '', 0
+    units, bad = set(), 0
+    for pos, (line, cells) in enumerate(records[:8]):
+        nonempty = [c for c in cells if c.strip()]
+        if any(isinstance(c, _Invalid) or len(c) > 500 for c in nonempty):
+            break
+        if len(nonempty) > 1 and not all(
+                _META.match(_plain(c)) or i == 0 and re.search(r'报表|月报|统计表|台账|明细表', c)
+                for i, c in enumerate(nonempty)):
+            # 单独的一行标题也允许接列名未知的表，交给手动或模型匹配。
+            known = sum(_header(c)[0] in _HEADER_KEYS for c in nonempty)
+            if pos and (known >= 2 or pos == 1 and len(nonempty) >= 3):
+                return pos, next(iter(units), '') if not bad else '', bad
+            break
+        for c in nonempty:
+            label = _plain(c)
+            unit = _header(label)[1]
+            if unit and (unit != '分' or '单位' in label or _UNIT_TAG.search(label) or label == '分'):
+                units.add(unit)
+            if len(units) > 1 or unit == '冲突' or _UNSUPPORTED_UNIT.search(label):
+                bad = line
+    return 0, '', 0
+
+
+def _paired_header(top, lower):
+    """识别独立单位行或横向合并的经营分组。如任一列有疑义，原行仍按数据核验。"""
+    if any(isinstance(c, _Invalid) or len(c) > 160 for c in (*top, *lower)):
+        return None
+    if not any(c.strip() for c in lower):
+        return None
+    result = top + [''] * max(0, len(lower) - len(top))
+    group, found = '', False
+    for i, raw in enumerate(lower):
+        label, sub = result[i].strip(), raw.strip()
+        if label:
+            group = label if _header(label)[0] in _GROUPS else ''
+        if not sub:
+            continue
+        unit = _UNIT.fullmatch(_plain(sub).strip('()【】[]'))
+        if label and unit:
+            result[i] = f'{label}（{unit[1]}）'
+            continue
+        if not label and _ALIASES['ledger'].get(_header(sub)[0]) in ('period', 'office'):
+            result[i], group = sub, ''
+            continue
+        if not group:
+            return None
+        combined = group + ' / ' + sub
+        if _header(combined)[0] in _ALIASES['ledger']:
+            found = True
+        elif not _RATIO.search(_plain(sub)) or re.search(r'\d', sub):
+            return None
+        result[i] = combined
+    if found:
+        mapped = {_ALIASES['ledger'].get(_header(c)[0]) for c in result}
+        return result if {'period', 'office'} <= mapped else None
+    if all(not c.strip() or _UNIT.fullmatch(_plain(c).strip('()【】[]')) for c in lower):
+        return result
+    return None
+
+
 def _sheet(report, identity, file, title, records, hidden, options, tables, index):
-    # 允许有一行独立标题，例如“经营月报（单位：万元）”。
-    first_unit, bad_title_line = '', 0
-    if len(records) > 1:
-        lead = [c for c in records[0][1] if c.strip()]
-        if len(lead) == 1 and len(records[1][1]) > 1 and _infer('', records[1][1]):
-            first_unit = _header(lead[0])[1]
-            if first_unit == '冲突' or _UNSUPPORTED_UNIT.search(_plain(lead[0])):
-                bad_title_line = records[0][0]
-                first_unit = ''
-            records = records[1:]
-    line, cells = records[0] if records else (0, [])
-    headers = [_text(c, 160) for c in cells]
-    while headers and not headers[-1]:
-        headers.pop()
-    body = records[1:]
+    pos, first_unit, bad_title_line = _title_rows(records)
+    line, cells = records[pos] if records else (0, [])
+    body = records[pos + 1:]
+    paired = _paired_header(cells, body[0][1]) if line and len(body) >= 2 else None
+    if paired:
+        cells, body = paired, body[1:]
+    original = [_text(c, 160) for c in cells]
+    while original and not original[-1]:
+        original.pop()
+    # Excel 常在表格前或指标组之间留白。只有整列都空白时才跳过，列位置仍对应源表。
+    positions = [i for i, h in enumerate(original)
+                 if h or any(i < len(row) and row[i].strip() for _, row in body)]
+    headers = [original[i] for i in positions]
     table = options.get('table') or ('skip' if hidden or not body else _infer(title, headers))
     unit = options.get('unit') or first_unit or '元'
     if not isinstance(table, str) or table not in (*COLUMNS, '', 'skip') or not isinstance(unit, str) or unit not in UNITS:
         raise ValueError('请选择有效的目标表和金额单位')
-    sample = [dict(zip(headers, [_text(c[:160], 160) for c in cells])) for _, cells in body[:3]]
+    sample = [{original[i]: _text(row[i][:160], 160) for i in positions if i < len(row)}
+              for _, row in body[:3]]
     sheet = dict(id=identity, file=file, name=title, table=table, unit=unit, headers=headers, fields={}, normalized={},
                  rows=len(body), valid=0, ignored=[], sample=sample, **_issues())
     report['sheets'].append(sheet)
@@ -751,6 +889,9 @@ def _sheet(report, identity, file, title, records, hidden, options, tables, inde
         return
     if bad_title_line:
         _problem(report, sheet, '报表标题中金额单位冲突或不受支持，请核对后再导入', bad_title_line)
+    if pos or paired:
+        found = f'第 {line} 至 {records[pos+1][0]} 行' if paired else f'第 {line} 行'
+        _problem(report, sheet, f'已识别{found}为表头，请核对字段和单位', line, warn=True)
     if not headers or '' in headers or any(isinstance(c, _Invalid) for c in cells):
         _problem(report, sheet, '表头存在空列、公式或错误值，请先整理', line)
     if len(set(headers)) != len(headers):
@@ -763,11 +904,11 @@ def _sheet(report, identity, file, title, records, hidden, options, tables, inde
     columns = []
     for field in SCHEMA[table]['fields']:
         header = sheet['fields'][field['key']]
-        columns.append((field, headers.index(header) if header else None, _header(header)[1]))
+        columns.append((field, positions[headers.index(header)] if header else None, _header(header)[1]))
     source = file if file == title else f'{file} / {title}'
     for line, cells in body:
         before = sheet['error_count']
-        if any(c.strip() for c in cells[len(headers):]):
+        if any(c.strip() for c in cells[len(original):]):
             _problem(report, sheet, '存在无表头的多余列，CSV 中带千分位的金额请用双引号包裹', line)
             continue
         row = dict(row=line, sheet=source, _source=identity)
@@ -903,7 +1044,8 @@ def suggested_fields(table, headers, current, proposed):
             continue
         title = _plain(header)
         if _field(table, key)[1] == 'money':
-            if _UNSUPPORTED_UNIT.search(title) or _RATIO.search(title) or '余额' in title or _header(header)[1] == '冲突':
+            if (_UNSUPPORTED_UNIT.search(title) or _RATIO.search(title)
+                    or re.search('余额|未收|待收|未回款', title) or _header(header)[1] == '冲突'):
                 continue
             if table == 'ledger' and _CUMULATIVE.search(title):
                 continue
