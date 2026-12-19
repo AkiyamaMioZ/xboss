@@ -25,6 +25,14 @@ def cockpit(page):
     expect(loc('#route-connection .connection-card')).to_be_visible()
     expect(loc('#nav-updated')).to_contain_text('统计模式')
     assert not loc('#lp-rail-tab').is_visible()
+    # Mark only actual measures. Project codes and escaped text must round-trip.
+    title = "AI-024 与 AR-202610-09 及 O'Brien <测算> 总额-2,310.05万元，3笔"
+    readable = page.evaluate("""text=>{
+        const node=document.createElement('div');
+        node.innerHTML=XF.ops.emphasize(text);
+        return [node.textContent,Array.from(node.querySelectorAll('b'),x=>x.textContent)];
+    }""", title)
+    assert readable == [title, ['-2,310.05万元', '3笔']], readable
     first = loc('#route-items a').first.get_attribute('data-open')
     loc('#stream-pause').click()
     expect(loc('#stream-pause')).to_have_attribute('aria-pressed', 'true')

@@ -54,7 +54,17 @@
     if (q?.id) XF.track({item:q.id, dim:q.topic, kind, ...extra});
   }
   function emphasize(text) {
-    return esc(text).replace(/([+-]?\d[\d,]*(?:\.\d+)?(?:个|家|项|笔|万元|亿元|元|天|个百分点|%|倍)?)/g, "<b>$1</b>");
+    // Recognize complete codes and amounts before escaping. A digit in an
+    // invoice number or HTML entity is not a negative amount.
+    const raw=String(text??"");
+    const tokens=/[A-Za-z][\w-]*\d[\w-]*|[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:个|家|项|笔|万元|亿元|元|天|个百分点|%|倍)?/g;
+    let html="",start=0;
+    for (const m of raw.matchAll(tokens)) {
+      const word=esc(m[0]);
+      html+=esc(raw.slice(start,m.index))+(/^[A-Za-z]/.test(word)?word:`<b>${word}</b>`);
+      start=m.index+m[0].length;
+    }
+    return html+esc(raw.slice(start));
   }
   const modelName = name => name?.replace(/-FP8$/,"").replace("-"," ") || "本机模型";
   function engine(r) {
