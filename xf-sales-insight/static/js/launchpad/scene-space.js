@@ -1030,7 +1030,7 @@
       const mobile = W <= 760;
       this.mobile = mobile;
       this.tight = S.compact && H < 286;
-      this.clearLeft = document.querySelector(".welcome")?.getBoundingClientRect().right || 0;
+      this.clearLeft = S.dispatch ? 0 : document.querySelector(".welcome")?.getBoundingClientRect().right || 0;
       const safeW = Math.max(240, S.safe.r - S.safe.l);
       this.cx = S.safe.l + safeW * .5;
       this.top = H * (this.tight ? .596 : S.compact ? .622 : mobile ? .68 : .644);
@@ -3646,8 +3646,51 @@
       g.restore();
     },
 
+    // In management mode the cockpit reads this month's verified metrics. No sales
+    // placeholders or a notional zero for missing targets, even with a single imported sheet.
+    operatingDisplay(g, {x,y,w,h}, data, pad) {
+      if (!data) {
+        g.fillText("等待经营数据", x+pad, y+8);
+        return;
+      }
+      const hasMetrics=data.metrics.length>0;
+      const metrics=hasMetrics?data.metrics:[
+        {label:"经营表",value:data.counts[0]+" 行"},{label:"项目表",value:data.counts[1]+" 行"},
+        {label:"应收表",value:data.counts[2]+" 行"}
+      ];
+      const end=x+w-pad, height=(h-28)/metrics.length;
+      const cap=hasMetrics?"本期经营":"经营表覆盖";
+      g.fillText(cap, x+pad,y+8);
+      g.textAlign="right";
+      g.fillText(data.period.slice(0,4)+" / "+data.period.slice(4),end,y+8);
+      const ratioMax=Math.max(1.08,...metrics.map(m=>m.ratio||0));
+      for(let i=0;i<metrics.length;i++){
+        const m=metrics[i], full=Number.isFinite(m.ratio);
+        const yy=y+23+(i+.5)*height;
+        g.font=U.font(Math.min(11,Math.max(9,height-1)),600); g.textBaseline="middle";
+        g.fillStyle="#c3e7f7";
+        g.textAlign="left";
+        g.fillText(m.label,x+pad,yy);
+        g.textAlign="right";
+        const from=x+pad+(hasMetrics?32:46), delta=end-from;
+        if(!full) {
+          g.fillText(m.value,end,yy,delta);
+          g.fillStyle="#35607a"; g.fillRect(from,yy,Math.max(0,delta-g.measureText(m.value).width-8),1);
+          continue;
+        }
+        const bw=Math.max(20,delta-64);
+        g.fillStyle="#f4fcff";g.fillText(m.rate,end,yy,59);
+        g.fillStyle="rgba(85,176,203,.19)";g.fillRect(from,yy-2,bw,4);
+        g.fillStyle=(m.ratio<0 || m.rate.startsWith("<100"))?"#ff9c74":"#77e6ed";
+        g.fillRect(from,yy-2,Math.max(0,m.ratio)/ratioMax*bw,4);
+        g.fillStyle="#ffd598";g.fillRect(from+bw/ratioMax,yy-4,1.5,8);
+      }
+    },
+
     drawScreens(g, S, t) {
       const sm = LP.summary || {};
+      const operations = document.body.classList.contains("dispatch");
+      const dashboard = operations && LP.dispatch?.instruments;
       for (const sc of this.screens) {
         // 首页左侧经营摘要会覆盖部分仪表，隐藏被切断的字，沉浸模式恢复完整表盘。
         const left = S.zen || S.compact ? 0 : this.clearLeft + 8 - this.hx;
@@ -3665,6 +3708,8 @@
           this.flightDisplay(g, {x,y,w,h}, S);
         } else if (sc.kind === "ring" && (S.zen || S.compact || w < 152 || h < 85)) {
           this.powerDisplay(g, {x,y,w,h});
+        } else if (operations && sc.kind === "trend") {
+          this.operatingDisplay(g, {x,y,w,h}, dashboard, pad);
         } else if (sc.kind === "trend") {
           g.fillText("月度报告金额 · 近 12 个月", x + pad, y + 8);
           const m = (sm.monthly || []).slice(-12);
@@ -3697,8 +3742,8 @@
             g.textAlign = "left";
           }
         } else if (sc.kind === "ring") {
-          g.fillText(this.mobile ? "年度累计进度" : "今年累计 / 去年全年", x + pad, y + 8);
-          const p = sm.ytd_vs_last_full || 0;
+          g.fillText(operations ? "本期可分析问题" : this.mobile ? "年度累计进度" : "今年累计 / 去年全年", x + pad, y + 8);
+          const p = operations ? (dashboard?.total ? dashboard.available/dashboard.total : 0) : sm.ytd_vs_last_full || 0;
           const cx = x + w * 0.5, cy = y + h * 0.5 + 8;
           const R = Math.min(w, h) * (this.mobile ? 0.29 : 0.31);
 
@@ -3722,10 +3767,11 @@
 
           g.fillStyle = "#f2faff"; g.font = U.font(this.mobile ? 15 : 17, 700);
           g.textAlign = "center"; g.textBaseline = "middle";
-          g.fillText(p ? `${Math.round(p * 100)}%` : "-", cx, cy);
+          const dial=operations ? (dashboard ? dashboard.available+"/"+dashboard.total : "—") : p ? `${Math.round(p * 100)}%` : "-";
+          g.fillText(dial, cx, cy, R*1.65);
           g.textAlign = "left"; g.lineCap = "butt";
         } else {
-          g.fillText(S.zen ? "近域扫描" : w < 166 ? "今日点子" : "舱外扫描 · 今日点子", x + pad, y + 8);
+          g.fillText(S.zen ? "近域扫描" : operations ? "本月新预警" : w < 166 ? "今日点子" : "舱外扫描 · 今日点子", x + pad, y + 8);
           const cx = x + w * 0.5, cy = y + h * 0.5 + 8;
           const R = Math.min(w, h) * 0.34;
           const a = t * 1.35;
@@ -3745,7 +3791,7 @@
           }
           g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, R, a - 0.85, a); g.closePath(); g.fill();
 
-          const today = (LP.state && LP.state.basket) || [];
+          const today = operations ? dashboard?.alerts || [] : (LP.state && LP.state.basket) || [];
           if (S.zen) {
             // 雷达俯视图。范围 400 米，近身的物体颜色变暖并从仪表下端掠过。
             const f=this.flight;
@@ -3765,7 +3811,7 @@
           }
           today.slice(0, 12).forEach((b, i) => {
             const ang = i * 2.39996, rr = R * (0.28 + ((i * 37) % 62) / 100);
-            const col = (LP.TYPES[b.idea.type] || LP.TYPES.chance).color;
+            const col = operations ? "#ffb476" : (LP.TYPES[b.idea.type] || LP.TYPES.chance).color;
             const bx = cx + Math.cos(ang) * rr, by = cy + Math.sin(ang) * rr;
             g.fillStyle = col; g.beginPath(); g.arc(bx, by, 2.3, 0, Math.PI * 2); g.fill();
             U.glow(g, bx, by, 5.5, col, 0.42);
@@ -3778,7 +3824,7 @@
             }
           }
           g.fillStyle = "rgba(235,248,255,0.85)"; g.font = U.font(10.5, 600); g.textAlign = "right";
-          g.fillText(`${today.length} 个`, x + w - pad, y + 8);
+          g.fillText(operations && !dashboard ? "—" : `${today.length} 个`, x + w - pad, y + 8);
           g.textAlign = "left";
         }
         g.restore();

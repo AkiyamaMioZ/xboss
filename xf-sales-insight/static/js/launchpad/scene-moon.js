@@ -780,7 +780,7 @@
         this.paddleSide=1;
         this.phase=.166;this.strokeActive=false;this.rings=[];
         this.heading=0;this.speed=0;
-        this.aim=S.zen?.5:.55;
+        this.aim=S.zen||S.dispatch?.5:.55;
         const r=rng(49);
         this.stars=Array.from({length:440},()=>({u:r()*3.6-1.8,v:.265+r()*.47,ph:r()*tau,sp:.35+r()*.65,a:r()*.85}));
         this.waves=Array.from({length:1120},()=>({x:(r()-.5)*28,z:r()*39,w:.025+r()*.349,ph:r()*tau,f:r()}));
@@ -853,7 +853,7 @@
       const yaw=heading+v.yaw*clamp(.53*W/H,.385,.514);
       const f=clamp(W*.84,H*.51,H*.99);
       const wide=W/H>1.25;
-      this.aim=lerp(this.aim,S.zen||!wide?.5:.553,S.reduceMotion?1:1-Math.exp(-8*raw));
+      this.aim=lerp(this.aim,S.zen||S.dispatch||!wide?.5:.553,S.reduceMotion?1:1-Math.exp(-8*raw));
       const eye=this.eye={
         x:bank(this.distance)+v.side*2.61,height:1.047+heave,heave,heading,pitch,yaw,f,cx:W*this.aim,cy:H*.457+(.99*H-f)*.109,
         bank:sin(this.time*.931)*.014-.04*v.steer+.023*sin(this.phase*tau)*drive*this.paddleSide,

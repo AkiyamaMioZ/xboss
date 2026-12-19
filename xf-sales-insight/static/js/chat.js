@@ -6,7 +6,9 @@
   const STORE = "xf-chat", PREF = "xf-voice-autosend";
   const MAX_SEND = 10, MAX_KEEP = 40, MAX_ROUNDS = 3;
   const SUGGEST = {
-    "index.html": ["今年报告金额是多少，同比呢", "打开经营总览", "各代表处的收入占比有何变化？", "打开反馈核验"],
+    "index.html": ["哪些代表处超预算？", "看看逾期应收", "项目进展怎么样？", "打开销售驾驶舱"],
+    "insights.html": ["为什么？下一步怎么查", "上月呢？", "看看投入产出", "本月回款达标了吗？", "打开跟进清单"],
+    "sources.html": ["打开经营发现", "打开问题库", "打开销售驾驶舱"],
     "overview.html": ["北京代表处 2025 年金额是多少", "只看政企BG 2025年", "产品段看占比", "看一下代表处排名"],
     "analysis.html": ["按代表处和产品段看", "换成条形图", "看合同数，前10", "只看互联网BG"],
     "detail.html": ["只看北京代表处今年的 AI服务器", "按金额从高到低", "下一页", "导出"],
@@ -23,6 +25,7 @@
   const save = () => { try { sessionStorage.setItem(STORE, JSON.stringify({ ...state, messages: state.messages.slice(-MAX_KEEP) })); } catch (e) { /* 忽略 */ } };
   const page = () => location.pathname.split("/").pop() || "index.html";
   let busy = false;
+  const analyzing = new WeakSet();
 
   // ---------- DOM 工具 ----------
   function el(tag, cls, text) {
@@ -43,7 +46,8 @@
     list.textContent = "";
     if (!state.messages.length) {
       const empty = el("div", "chat-empty");
-      empty.appendChild(el("p", null, "可以查询报告金额、筛选合同明细，或打开经营页面。试试下面的问题。"));
+      const operations = page() === "insights.html" || page() === "sources.html" || document.body.classList.contains("dispatch");
+      empty.appendChild(el("p", null, operations ? "可以查金额、项目或应收。接着问“为什么”，核对本期数据和可能的原因。" : "可以查询报告金额、筛选合同明细，或打开经营页面。试试下面的问题。"));
       const chips = el("div", "chat-suggest");
       (SUGGEST[page()] || []).concat(DEFAULT_SUGGEST).slice(0, 6).forEach(s => {
         const b = el("button", "chip", s); b.type = "button";
@@ -60,6 +64,14 @@
       const bub = el("div", "bubble", m.content);
       if (m.role === "assistant") XF.noOrphan(bub);   // 中文排版：最后一行不只剩一两个字
       wrap.appendChild(bub);
+      if (analyzing.has(m) || m.analysis) {
+        const hint = el("div", "chat-analysis");
+        const a = m.analysis;
+        hint.appendChild(el("b", null, a?.label || "本机模型正在核对关联事实…"));
+        if (a?.hypothesis) hint.appendChild(el("p", null, a.hypothesis));
+        if (a?.verify) hint.appendChild(el("p", null, a.verify));
+        wrap.appendChild(hint);
+      }
       if (m.steps && m.steps.length) {
         const ol = el("ol", "chat-steps");
         m.steps.forEach(s => {
@@ -129,7 +141,7 @@
     const res = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(Object.assign({ messages: history(), context: XF.agent.context() }, extra)),
+      body: JSON.stringify(Object.assign({ uid: XF.uid(), messages: history(), context: XF.agent.context(), previous: state.messages.at(-2)?.opsContext }, extra)),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || res.statusText);
@@ -144,6 +156,25 @@
     await ask({});
   }
 
+  function analyze(message) {
+    if (!XF.ops || !message.opsContext?.id) return;
+    const {id, period, office, revision} = message.opsContext;
+    analyzing.add(message);
+    XF.ops.ai("explain", {id, period, office, revision}, () => state.messages.includes(message), result => {
+      if (result.state === "pending") return;
+      analyzing.delete(message);
+      const path = result.paths?.[0];
+      message.analysis = path ? {
+        label: XF.ops.modelName(result.provider) + " · 待验证的假设",
+        hypothesis: path.hypothesis, verify: path.verify
+      } : { label: result.state === "offline" ? "模型离线，保留台账和核查建议。" :
+          result.message || "未取得可核验的模型建议，可在详情重试。" };
+      save();
+      // Don't pull the reader away from a later reply.
+      if (state.open && state.messages.at(-1) === message) renderMessages();
+    });
+  }
+
   async function ask(extra) {
     busy = true; sendBtn.disabled = true; save(); renderMessages();
     try {
@@ -151,9 +182,11 @@
       state.provider = data.provider;
       const runId = data.trace_id;
       state.messages.push({
-        role: "assistant", content: data.reply, runId, rejected: data.rejected, round: data.round, sources: data.sources,
+        role: "assistant", content: data.reply, runId, rejected: data.rejected, round: data.round, sources: data.sources, opsContext: data.ops_context,
         steps: (data.actions || []).map(a => ({ label: a.label || a.type, status: "pending" })),
       });
+      if (data.analysis) analyze(state.messages.at(-1));
+      if (data.refresh) document.dispatchEvent(new Event("xf:preference-changed"));
       save(); paintProvider();
       if (data.actions && data.actions.length) {
         renderMessages();
@@ -217,7 +250,11 @@
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     voice.mode = serverStt && window.MediaRecorder && navigator.mediaDevices ? "server" : SR ? "browser" : "none";
     micBtn.disabled = voice.mode === "none";
-    micBtn.title = { server: "语音输入（服务端转写）", browser: "语音输入（浏览器识别）", none: "当前浏览器不支持语音识别，且服务端未配置转写" }[voice.mode];
+    if (voice.mode === "browser") {
+      const option=panel.querySelector(".chat-opt");
+      if (option) option.title="浏览器可能使用在线语音识别。涉及敏感数据请使用文字。";
+    }
+    micBtn.title = { server: "语音输入（服务端转写）", browser: "语音由浏览器识别，可能使用在线服务。敏感内容请改用文字。", none: "当前浏览器不支持语音识别，且服务端未配置转写" }[voice.mode];
   }
 
   function finishVoice(session, text) {

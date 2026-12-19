@@ -244,6 +244,13 @@ class Evidence(Workspace):
         older = op.entity(dict(args, period='202401'))
         self.assertTrue(all(r['period'] <= '202401' for r in older['rows']))
 
+    def test_indicator_changes_do_not_round_small_movements_to_zero(self):
+        self.import_csv('月份,代表处,订货额,收入,回款,费用,预算\n'
+                        '202610,东部,1000000,1000000,100,10,10\n'
+                        '202611,东部,1000000.01,999999.99,120,10,10')
+        changes = {r['label']: r['change'] for r in self.feed()['indicators']}
+        self.assertEqual(changes, {'订货': '<0.01%', '收入': '>−0.01%', '回款': '+20.00%', '费用': '0.00%'})
+
     def test_monthly_comparison_requires_just_two_snapshots(self):
         args = dict(id='kpi_turn', period='202402')
         detail = op.detail(self.uid, args)

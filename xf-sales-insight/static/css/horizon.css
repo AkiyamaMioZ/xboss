@@ -28,6 +28,11 @@ body.lp {
 .lp .nav .badge,.lp .nav .imported {display:inline-flex;align-items:center;gap:8px;background:none;color:#d2e3f6;border:0;box-shadow:none;letter-spacing:.025em;padding:0;font-size:12px;font-weight:400}
 .lp .nav .badge::before,.lp .nav .imported::before {content:"";width:5px;height:5px;border-radius:50%;background:#ffd79e;box-shadow:0 0 8px #ffce84aa}
 .lp .nav .imported::before {background:#85ecd5}
+.lp .nav.sales-nav .nav-cur {display:none}
+.lp .nav.sales-nav.external-sales .badge {box-shadow:none;color:#d2e3f6}
+.lp .sales-nav.external-sales .badge::before {background:#85ecd5}
+.lp .sales-nav .nav-group.active>.nav-item {color:var(--gold)}
+.lp .sales-nav .nav-group.active>.nav-item::after {bottom:calc(50% - 21px);background:var(--gold);border-radius:3px}
 .lp .nav-agent,.gear,.subtool {display:grid;place-items:center;cursor:pointer;color:#e6f1ff;background:none;border:0;box-shadow:none;border-radius:50%;width:36px;height:36px;padding:0}
 .lp .nav-agent {display:flex;width:auto;gap:7px;border:var(--glass-line);padding:0 14px;border-radius:22px;background:#c2dfff0f;font-size:13px;color:#f4f7ff}
 .lp .nav-agent .spark {color:#ffe3b7;width:15px;height:15px}
@@ -201,10 +206,11 @@ body.lp {
 /* 演示标识跟随摘要的位置，短屏和长屏都不覆盖数值。 */
 .measures {position:relative}
 .measure-source {display:none}
-@media (max-width:930px) {
+@media (max-width:930px), (max-height:620px) {
   .lp .nav .badge,.lp .nav .imported {display:none}
   .measure-source {display:flex;align-items:center;position:absolute;bottom:calc(100% + 6px);left:0;font-size:11px;color:#e0edff;gap:6px;text-shadow:0 1px 4px #051127}
   .measure-source::before {content:"";background:var(--gold);width:4px;height:4px;border-radius:50%}
+  .sales-nav.external-sales ~ .welcome .measure-source::before {background:#85ecd5}
 }
 @media (max-width:760px) {
   .measures {margin-top:24px}

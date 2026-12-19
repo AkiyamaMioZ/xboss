@@ -439,7 +439,7 @@ def chat(body):
                 page, params = pages[name]
                 return {'provider': 'rule', 'reply': '正在打开' + name, 'actions': [
                     {'type': 'navigate', 'page': page, 'params': params, 'label': '打开' + name}]}
-        if re.search('客户洞察|经营总览|多维分析|明细查询|反馈核验|启动台', text):
+        if re.search('客户洞察|销售总览|经营总览|多维分析|明细查询|反馈核验|启动台', text):
             return flow.chat(body)
     if '撤销' in text:
         return flow.chat(body)

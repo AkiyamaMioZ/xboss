@@ -45,12 +45,9 @@
     const stamp = $("nav-source");
     const source = document.createElement("span");
     source.className = "measure-source";
-    source.textContent = (sm.source==="csv" ? "数据截至 " : "演示数据 · ") + p.slice(0,4) + "." + p.slice(4);
+    source.textContent = XF.salesSourceLabel(sm.source) + " · " + p.slice(0,4) + "." + p.slice(4);
     $("figures").prepend(source);
-    if (stamp) { stamp.textContent=source.textContent; stamp.hidden=sm.source==="csv"; }
-    if (sm.source === "csv") {
-      const label = $("nav-updated"); label.classList.add("imported"); label.textContent = "数据截至 " + sm.latest_label;
-    }
+    if (stamp) { stamp.dataset.period=p; stamp.textContent=source.textContent; }
   });
   S.on("summaryerror",()=>{
     $("figures").innerHTML='<button type="button" id="retry-ideas"><span class="m-label">暂时无法读取经营摘要</span><b>重新读取 ↻</b></button>';
@@ -123,6 +120,9 @@
     if (!text || button.disabled) { $("topic").focus(); return; }
     const note = $("query-note"); note.textContent = ""; button.disabled = true;
     try {
+      if (document.body.classList.contains("dispatch")) {
+        await LP.dispatch.ask(text); $("topic").value=""; return;
+      }
       const r = await XF.post("analysis/follow", {text});
       if (r.subject) {
         XF.track({kind:"ask",dim:r.subject.group,item:r.subject.id,text});
@@ -145,6 +145,7 @@
     try {
       const pref = angle == null ? await XF.api("analysis/preference", {uid:XF.uid()}) : await XF.post("analysis/preference",{angle});
       if (request!==prefRequest) return;
+      if (angle!=null && document.body.classList.contains("dispatch")) LP.dispatch.load();
       pop.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.angle === (pref.source === "explicit" ? pref.angle : ""))));
       if (angle==null && document.activeElement===initial) pop.querySelector('button[aria-pressed="true"]')?.focus({preventScroll:true});
       hint.textContent = pref.source === "explicit" ? "已保存，下次分析生效。" : (pref.angle ? "根据历史反馈，当前优先展示"+(pref.angle === "growth" ? "增长" : "风险")+"。" : "将根据问题和你的选择调整顺序。");

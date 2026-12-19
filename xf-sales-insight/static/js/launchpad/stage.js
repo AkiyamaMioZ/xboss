@@ -208,6 +208,7 @@
   function resize() {
     const W=innerWidth, vh=innerHeight;
     S.zen=document.body.classList.contains("zen");
+    S.dispatch=document.body.classList.contains("dispatch");
     S.compact=!S.zen && W<=760 && W<vh;
     const H=S.compact ? Math.round(vh*(vh<690?.451:.505)) : vh;
     const dpr=Math.min(maxDpr,window.devicePixelRatio||1,Math.sqrt(3280000/(W*H)));

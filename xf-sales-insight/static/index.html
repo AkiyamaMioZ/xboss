@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <title>xBoss v4.0 · 第一人称经营驾驶舱</title>
+  <title>xBoss v5.0 · 第一人称经营驾驶舱</title>
   <script>
     // 经营总览原来就在首页：带筛选参数的旧链接（/?bu_lv1=…）自动转到新地址
     (function () { var q = location.search; if (/[?&](period_from|period_to|bu_lv1|rep_office|seg)=/.test(q)) location.replace("overview.html" + q); })();
@@ -15,7 +15,10 @@
   <link rel="stylesheet" href="css/horizon.css">
   <link rel="stylesheet" href="css/scenes.css">
   <link rel="stylesheet" href="css/view.css">
+  <link rel="stylesheet" href="css/garage.css">
+  <link rel="stylesheet" href="css/dispatch.css">
   <script src="js/common.js"></script>
+  <script src="js/operations.js"></script>
   <script src="js/agent.js"></script>
   <script src="js/chat.js"></script>
   <script src="js/launchpad/stage.js"></script>
@@ -29,11 +32,14 @@
   <script src="js/launchpad/ideas.js"></script>
 </head>
 <body class="lp">
+  <script>
+    if (new URLSearchParams(location.search).get("mode") !== "sales") document.body.classList.add("dispatch");
+  </script>
   <canvas id="lp-stage" tabindex="0" aria-label="第一人称场景，拖动环视，WASD 移动，空格互动，R 回正，P 停下，F 进入或退出沉浸模式"></canvas>
   <div class="lp-vignette" aria-hidden="true"></div>
 
   <main class="welcome">
-    <div class="almanac"><span id="local-time"></span><i></i><span id="lp-date"></span></div>
+    <div class="greeting"><div class="almanac"><span id="local-time"></span><i></i><span id="lp-date"></span></div>
     <h1><span id="lp-hello">你好</span>
       <svg class="orbit" width="90" height="64" viewBox="0 0 90 64" aria-hidden="true">
         <defs><linearGradient id="tail"><stop stop-color="#ffe8c2" stop-opacity="0"/><stop offset="1" stop-color="#ffd094"/></linearGradient></defs>
@@ -41,8 +47,36 @@
         <path d="M53 5Q54 16 63 16Q54 17 53 27Q52 17 43 16Q52 16 53 5M73 27Q74 32 78 32Q74 33 73 37Q72 33 68 32Q72 32 73 27" fill="#ffdfaa"/>
         <circle cx="30" cy="22" r="1.4" fill="#ffeaca"/><circle cx="77" cy="9" r="2" fill="#ffdfaa"/>
       </svg>
-    </h1>
+    </h1></div>
     <section class="measures" aria-label="报告金额" id="figures"></section>
+    <section class="route-intel ops-only" id="route-intel" aria-label="为你推荐的经营发现">
+      <div class="stream-bar">
+        <a href="insights.html" id="route-title">今日发现</a>
+        <div class="stream-jog">
+          <button type="button" data-dir="-1" title="上一组" aria-label="上一组"></button>
+          <button type="button" id="stream-pause" title="暂停轮换" aria-pressed="false"></button>
+          <button type="button" data-dir="1" title="下一组" aria-label="下一组"></button>
+        </div>
+      </div>
+      <div class="route-items" id="route-items"><span class="route-loading">正在核对经营数据…</span></div>
+    </section>
+    <section class="route-side ops-only" aria-label="经营温度与联看线索">
+      <div class="stat-block">
+        <a id="month-stamp" href="sources.html">月度经营</a>
+        <div id="month-values"></div>
+      </div>
+      <div class="connection-block">
+        <div class="stream-bar">
+          <span id="connection-title"></span><button type="button" id="connection-next" title="换一条联看线索" aria-label="换一条联看线索"></button>
+        </div>
+        <div id="route-connection"></div>
+      </div>
+    </section>
+    <section class="route-links ops-only" aria-label="经营快捷入口">
+      <a href="insights.html?mode=library" id="route-library">问题库</a>
+      <a href="insights.html?mode=alerts" id="route-alerts" aria-label="我的提醒">提醒</a>
+      <a href="insights.html?mode=tasks" id="route-tasks">跟进</a>
+    </section>
     <section class="suggest" aria-label="猜你想问">
       <header><svg class="twinkle" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3Q11 12 19 13Q11 14 10 23Q9 14 1 13Q9 12 10 3M19 0Q19 5 24 5Q19 5 19 10Q19 5 14 5Q19 5 19 0" fill="currentColor"/></svg>
         <h2>猜你想问</h2><button type="button" id="shuffle" disabled><svg viewBox="0 0 24 24"><path d="M20 5v5h-5M4 19v-5h5M20 10a8.3 8.3 0 0 0-15-3M4 14a8.3 8.3 0 0 0 15 3"/></svg>换一批</button>
@@ -64,8 +98,10 @@
     <h2>分析偏好</h2><p>选择下次优先展示的解读角度。</p>
     <div class="angles"><button data-angle="">自动</button><button data-angle="risk">先看风险</button><button data-angle="growth">先看增长</button></div>
     <p id="pref-state" role="status"></p>
-    <p>浏览、图表点击和追问会影响明天的推荐。自写答案核验后才可用于训练。</p>
-    <a href="review.html">反馈核验与训练进度 ↗</a>
+    <p class="ops-only">关注和会议选题即时生效。浏览、点击与追问会影响明天的顺序。</p>
+    <a class="ops-only" href="sources.html#meetings">从会议纪要提取关注问题 ↗</a>
+    <p class="sales-only">浏览、图表点击和追问会影响明天的推荐。自写答案核验后才可用于训练。</p>
+    <a class="sales-only" href="review.html">反馈核验与训练进度 ↗</a>
   </section>
 
   <aside class="lp-rail" id="lp-rail" aria-label="今日点子">
@@ -107,6 +143,9 @@
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg>
       </button>
     </div>
+    <button class="subtool" id="garage-open" type="button" aria-label="换车与车漆" title="换车与车漆" aria-haspopup="dialog" aria-controls="hud-pop" aria-expanded="false" hidden>
+      <svg viewBox="0 0 28 18" aria-hidden="true"><path d="M3 12H1V8l6-1 5-4h8l4 5 3 1v3h-2M9 12h10M7 7h13M16 4v3"/><circle cx="6" cy="12" r="2.6"/><circle cx="22" cy="12" r="2.6"/></svg>换车
+    </button>
     <button class="subtool" id="ambience" type="button" aria-label="环境声" aria-pressed="false" title="环境声">
       <svg viewBox="0 0 24 24"><path d="M10 6v12l-5-4H2v-4h3l5-4Z"/><path class="mute" d="m15 9 6 6m0-6-6 6"/><path class="play" d="M14 8q4 4 0 8m4-11q7 7 0 14"/></svg>
     </button>
@@ -160,6 +199,8 @@
   <div class="lp-toast" id="lp-toast" role="status" aria-live="polite"></div>
 
   <script src="js/launchpad/scene-moon.js"></script>
+  <script src="js/launchpad/garage.js"></script>
+  <script src="js/launchpad/dispatch.js"></script>
   <script src="js/launchpad/main.js"></script>
   <script src="js/launchpad/horizon.js"></script>
   <script src="js/launchpad/soundscape.js"></script>

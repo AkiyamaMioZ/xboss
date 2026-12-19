@@ -384,7 +384,7 @@ def follow(uid, body):
 
 def chat(body):
     text = str(body['messages'][-1]['content'])[:300]
-    pages = {'经营总览':'overview', '多维分析':'analysis','明细查询':'detail',
+    pages = {'销售总览':'overview', '经营总览':'overview', '多维分析':'analysis','明细查询':'detail',
              '客户洞察':'customer','反馈核验':'review','启动台':'index'}
     for name, page in pages.items():
         if name in text and re.search('打开|进入|切换|去看|回到', text):

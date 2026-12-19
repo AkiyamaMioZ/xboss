@@ -1,9 +1,19 @@
-/* 西部公路 · 敞篷车驾驶位
+/* 西部公路 · 敞篷车、硬派越野与复古 GT
  * 公路由有高度、曲率的短路段组成。车辆沿弯道行进，驾驶者可以变道、
  * 转头或停下。地面、两侧物件、动物和广告牌都按它们在道路上的位置投影。 */
 (function () {
   "use strict";
   const LP = window.LP, U = LP.u;
+
+  // 夕阳下的金属漆。各档从受光面、主色、半影到遮蔽处，车身与后视镜共用。
+  const finishes = {
+    cherry: { name:"樱桃红", high:"#d41b20", base:"#9d0e14", mid:"#5c070b", low:"#2c0306", deep:"#160306" },
+    amber:  { name:"琥珀橙", high:"#ffbd54", base:"#dd6418", mid:"#9f3510", low:"#5b210a", deep:"#2b0c08" },
+    jade:   { name:"松石绿", high:"#54bda6", base:"#22786b", mid:"#114338", low:"#092821", deep:"#071315" },
+    cobalt: { name:"钴蓝",   high:"#5599e8", base:"#214f9c", mid:"#122e60", low:"#0d1b3a", deep:"#080e1c" },
+    ivory:  { name:"象牙白", high:"#fff4cc", base:"#dec69d", mid:"#a78b69", low:"#584454", deep:"#241e28" },
+    slate:  { name:"石墨灰", high:"#87939e", base:"#454e5e", mid:"#262e40", low:"#161822", deep:"#0a0b0f" },
+  };
 
   // ---------------------------------------------------------------- 基础常量与调色板
   // 两张独立的表盘、三辐方向盘仅在首次进入时烘焙。仪表和方向盘的轴心单独运动。
@@ -235,8 +245,160 @@
     }
   }
 
-  function dashboard(g, center, base, radius, angle, speed, rpm) {
+  function metal(g,y1,y2) {
+    return U.vgrad(g,y1,y2,[[0,"#ce9474"],[.24,"#ffecc4"],[.46,"#bea987"],[.50,"#574856"],
+      [.61,"#241e2a"],[.88,"#897b6c"],[1,"#ffe2ae"]]);
+  }
+
+  function cabinWheel(model) {
+    const gt = model==="gt";
+    return sprite(512,512,g=>{
+      g.translate(256,256);
+      // 越野车的四辐握把和双排按键。GT 的三辐辐条与喇叭铜环共轴。
+      const chrome = metal(g,-33,36);
+      for (const side of [-1,1]) {
+        g.save();g.scale(side,1);
+        if(gt) {
+          trim(g,"M38 -9 221 -27 218 15 39 31Z",chrome,"#352023",2);
+          trim(g,"M65 4Q119 -5 175 -6Q187 -3 176 4L66 15Q58 10 65 4Z","#322432","#fdd6a0",2);
+          for(const x of [52,194])bolt(g,x,1,4.5);
+        } else {
+          const shell=U.vgrad(g,-50,70,[[0,"#4e4b4d"],[.24,"#20252c"],[1,"#0c0f16"]]);
+          trim(g,"M37 -32 192 -64 212 -37 194 27 58 56Z",shell,"#0b0d12",3);
+          trim(g,"M39 13 187 -9 184 23 57 47Z",chrome,"#11101a",2);
+          trim(g,"M56 42 142 175 108 197 12 49Z",shell,"#87755e",3);
+          trim(g,"M37 48 112 187",null,"#82796a",4);
+          g.save();g.rotate(-.145);
+          panel(g,84,-31,88,57,9,"#131820","#77726e",2);
+          for (let i=0;i<3;i++) {
+            panel(g,90+26*i,-24,21,41,4,"#242835","#121017");
+            panel(g,96+26*i,-8,9,2,1,i===1?"#ffb06a":"#95e3df");
+          }
+          g.restore();
+        }
+        g.restore();
+      }
+      if(gt) {
+        trim(g,"M-11 42 -27 221 27 221 11 42Z",metal(g,41,221),"#44281b",2);
+        circle(g,0,0,73,"#120f16",8);circle(g,0,-1,73,metal(g,-75,75),5);
+      }
+      const ring=g.createRadialGradient(0,0,192,0,0,254);
+      const stops = gt ? ["#32131b","#8e4122","#df8543","#8f3a1d","#c57740","#ffe6a3","#54212c"]
+        : ["#040609","#1b1b21","#171822","#10151c","#252837","#4d4742","#131116"];
+      stops.forEach((v,i)=>ring.addColorStop(i/(stops.length-1),v));
+      circle(g,0,0,223,ring,gt?38:56);
+      if(gt) {
+        const random=U.rng(441);
+        for(let i=0;i<280;i++) {
+          const a=random()*Math.PI*2, r=205+random()*35;
+          g.beginPath();g.arc(0,0,r,a,a+.08+random()*.43);
+          g.strokeStyle=i%3===0 ? "#ffbd6552" : "#55191e56";g.lineWidth=random()*1.8;g.stroke();
+        }
+        for(let n=0;n<16;n++) {
+          const a=(n+.5)*Math.PI/8;
+          bolt(g,221*Math.cos(a),221*Math.sin(a),3.4);
+        }
+        circle(g,0,0,241,"#fff0bdcc",2);circle(g,0,0,204,"#ecd899a6",1.5);
+        circle(g,0,0,55,"#291419");circle(g,0,0,52,metal(g,-53,54),7);
+        circle(g,0,0,40,"#51251b");circle(g,0,0,37,"#d9a868",2);
+        trim(g,"M-28 -7H-8L0 -16 8 -7H28L0 15Z","#efc787","#6b492a");
+      } else {
+        g.setLineDash([3,4]);circle(g,0,0,203,"#d29b63",2);g.setLineDash([]);
+        for(let i=0;i<44;i++) {
+          g.save();g.rotate(i*Math.PI/22);
+          trim(g,"M-5 -247 3 -225 1 -206",null,"#06081098",2);
+          g.restore();
+        }
+        panel(g,-14,-251,28,56,3,"#de8240","#f9ac6c",1.5);
+        trim(g,"M-66 -41H66L87 -17 56 69H-56L-87 -17Z","#151923","#736550",3);
+        trim(g,"M-60 -36H60L81 -13 51 60H-51L-81 -13Z","#292934","#090a14",2);
+        for(const s of [-1,1]) bolt(g,s*60,-16,4);
+        trim(g,"M-37 18 -11 -13 1 -2 12 -19 38 18 13 4 2 13 -9 1Z","#f1b471");
+      }
+    });
+  }
+
+  function ivoryDial(g,x,y,r,units,max) {
+    g.save();g.translate(x,y);g.scale(r/100,r/100);
+    circle(g,0,2,104,"#0c0b13");circle(g,0,0,98,metal(g,-101,99),10);
+    circle(g,0,0,90,U.vgrad(g,-90,90,[[0,"#8c6e5a"],[.21,"#fbe4bc"],[.58,"#fff6d2"],[1,"#c77749"]]));
+    circle(g,0,0,83,"#7c5233",1.5);circle(g,0,0,47,"#ac684a",1);
+    g.textAlign="center";g.textBaseline="middle";g.font="bold 16px system-ui";
+    const marks = max===60 ? 30 : 40;
+    for(let i=0;i<=marks;i++){
+      g.save();g.rotate(Math.PI*(.75+i*1.5/marks));
+      g.fillStyle=i>marks*.85?"#b12a20":"#402a29";g.fillRect(i%5===0?66:74,-1, i%5===0?15:7, i%5===0?3:1.6);
+      if(i%5===0) {
+        g.translate(56,0);g.rotate(-Math.PI*(.75+i*1.5/marks));g.fillText(String(i*max/marks),0,0);
+      }
+      g.restore();
+    }
+    g.fillStyle="#5a2822";g.font="bold 13px system-ui";g.fillText(units,0,-26);
+    g.restore();
+  }
+
+  function instruments(model) {
+    return sprite(680,410,g=>{
+      g.translate(340,230);
+      if(model==="gt") {
+        const cap = "M-291 88 -277 -54Q-253 -132 -172 -126C-99 -123 -132 -206 0 -206S99 -123 172 -126Q253 -132 277 -54L291 88Z";
+        trim(g,cap,U.vgrad(g,-203,0,[[0,"#b67043"],[.07,"#532c24"],[.23,"#20161b"],[1,"#100d15"]]),"#efce9a",2);
+        ivoryDial(g,-133,-69,47,"×1000",8);
+        ivoryDial(g,133,-69,47,"SEC",60);
+        ivoryDial(g,0,-102,85,"km/h",160);
+      } else {
+        trim(g,"M-293 102 -278 -80 -198 -170 -165 -193H165L198 -170 278 -80 293 102Z",
+          U.vgrad(g,-193,47,[[0,"#8b735b"],[.044,"#373542"],[.19,"#151924"],[1,"#0b0b12"]]),"#c29f7a",2.3);
+        trim(g,"M-200 -30 -177 -143 -147 -170H147L177 -143 200 -30Z","#0f121b","#463f3e",4);
+        panel(g,-155,-160,310,124,15,"#06171e","#548489",1.6);
+        panel(g,-149,-154,298,112,10,null,"#1b3845");
+        for(const s of [-1,1]) {
+          bolt(g,s*178,-62,4);bolt(g,s*148,-178,3);
+          for(let i=0;i<5;i++)panel(g,s*115-9,-65-i*12,18,6,2,"#183743");
+        }
+        g.textAlign="center";g.fillStyle="#a0cfc7";g.font="bold 13px system-ui";
+        g.fillText("km/h",0,-57);
+      }
+    });
+  }
+
+  function sweep(g,x,y,r,value) {
+    g.save();g.translate(x,y);g.rotate(Math.PI*(.75+1.5*U.clamp(value,0,1)));
+    trim(g,`M-12 -2L${r} -1V1L-12 3Z`,"#b3231f","#752624",.7);
+    circle(g,0,0,4.8,"#272029");circle(g,0,-1,2.5,"#c08a5d");g.restore();
+  }
+
+  function customDashboard(g,cabin,angle,speed,rpm,S) {
+    g.drawImage(cabin.cluster,-340,-230);
+    if (cabin.model==="gt") {
+      sweep(g,-133,-69,36,rpm/8);sweep(g,133,-69,36,(S.t%60)/60);sweep(g,0,-102,67,speed/160);
+    } else {
+      g.fillStyle="#b7fff2";g.textAlign="center";g.textBaseline="middle";g.font="bold 55px monospace";
+      g.fillText(String(Math.round(speed)),0,-99);
+      g.font="bold 22px monospace";g.fillStyle="#ffc283";g.fillText(speed<.1?"P":"D",-80,-90);
+      // 右侧姿态水平仪，绿色光条随发动机转速升降。
+      g.save();g.translate(82,-92);g.rotate(cabin.steerRoll*2);
+      trim(g,"M-19 1H-7L0 -5 7 1H19",null,"#a4eddc",2);g.restore();
+      for(let i=0;i<24;i++) {
+        const c=i/24 >= rpm/8 ? "#17343c" : i>19 ? "#fc9562" : "#67f4d9";
+        panel(g,-118+i*10,-145,7.5,10,1.5,c);
+      }
+      for(const s of [-1,1]) {
+        const n=U.clamp(s>0?speed/160:rpm/8,0,1);
+        for(let i=0;i<Math.round(n*5);i++)panel(g,s*115-9,-65-i*12,18,6,2,"#56e6d5");
+      }
+    }
+    g.save();g.rotate(angle);g.drawImage(cabin.wheel,-256,-256);g.restore();
+    drivingHands(g,angle,speed);
+  }
+
+  function dashboard(g, center, base, radius, angle, speed, rpm, cabin, S) {
     g.save(); g.translate(center,base); g.scale(radius/248,radius/248);
+    if (cabin.model!=="open") {
+      customDashboard(g,cabin,angle,speed,rpm,S);
+      g.restore();
+      return;
+    }
     // 上翘遮光罩和两只凹入的琥珀色仪表。
     g.fillStyle=U.vgrad(g,-195,25,[[0,"#693634"],[.10,"#33191d"],[.34,"#130f18"],[1,"#06070e"]]);
     g.beginPath();g.moveTo(-277,108);g.lineTo(-267,-21);
@@ -2750,8 +2912,9 @@
 
   // ---------------------------------------------------------------- 逐像素烘焙天空与 4 层方山
   /** 逐像素生成天空渐变 + 银河暮星 + 卷云与受夕阳照亮云底的层积云 */
+  const skyHeight = H => Math.ceil(H * 1.2 * .72);
   function buildSky(W, H, hy, sunBaseX) {
-    const skyH = Math.ceil(H * 0.72);
+    const skyH = skyHeight(H);
     const [sky, g] = U.layer(W, skyH, 1);
 
     // 用 0.5x 分辨率逐像素计算无缝晚霞与云层，放大后自带柔焦质感
@@ -2857,7 +3020,7 @@
       g.fillRect(sx, sy, sz, sz);
     }
 
-    return { sky, skyH };
+    return sky;
   }
 
   /** 逐像素地形照明生成方山层：平顶桌山 + 水平沉积岩层 + 侵蚀冲沟 + 碎石裙坡 */
@@ -3015,8 +3178,25 @@
     return c;
   }
 
-  // ---------------------------------------------------------------- 敞篷跑车驾驶舱（引擎盖 + 进气口 + 车标 + 极细 A 柱与镀铬边）
-  function hoodOutline(g,W,cx,hh,yOff) {
+  // 车头轮廓与反射遮罩共享同一路径。手绘件以引擎盖中轴为原点，向左右各展开 500 单位。
+  function hoodOutline(g,W,cx,hh,yOff,model) {
+    if (model !== "open") {
+      g.save();g.translate(cx,yOff);g.scale(W/1000,hh/200);
+      g.beginPath();g.moveTo(-500,209);
+      if (model === "trail") {
+        g.lineTo(-438,94);g.lineTo(-408,69);g.lineTo(-323,61);g.lineTo(-292,39);
+        g.quadraticCurveTo(0,25,292,39);
+        g.lineTo(323,61);g.lineTo(408,69);g.lineTo(438,94);
+      } else {
+        g.bezierCurveTo(-427,44,-287,-10,-221,33);
+        g.quadraticCurveTo(-189,58,-163,53);
+        g.quadraticCurveTo(0,11,163,53);
+        g.quadraticCurveTo(189,58,221,33);
+        g.bezierCurveTo(287,-10,427,44,500,209);
+      }
+      g.lineTo(500,209);g.closePath();g.restore();
+      return;
+    }
     const top = hh*.24;
     g.beginPath();
     g.moveTo(0,yOff+hh+6);
@@ -3025,32 +3205,123 @@
     g.closePath();
   }
 
-  function buildCarCockpit(W, H, cx, narrow) {
-    const hh = Math.round(H * (narrow ? 0.185 : 0.225));
+  function trim(g,d,fill,line,w=1) {
+    const path = new Path2D(d);
+    if (fill) {g.fillStyle=fill;g.fill(path);}
+    if (line) {g.lineWidth=w;g.strokeStyle=line;g.stroke(path);}
+  }
+
+  function panel(g,x,y,w,h,r,fill,line,lw=1) {
+    g.beginPath();g.roundRect(x,y,w,h,r);
+    if (fill) {g.fillStyle=fill;g.fill();}
+    if (line) {g.strokeStyle=line;g.lineWidth=lw;g.stroke();}
+  }
+
+  function bolt(g,x,y,r) {
+    circle(g,x,y+1,r+1,"#0d0c13");
+    circle(g,x,y,r,"#82776d");circle(g,x,y-1,r*.77,"#caba96");circle(g,x,y,r*.45,"#312735");
+  }
+
+  function raisedHood(g,model,p) {
+    const edge = U.vgrad(g,35,150,[[0,"#ffe8b9"],[.14,"#965d43"],[.18,"#ffe0bb"],[1,"#3d242b"]]);
+    const shade = U.vgrad(g,40,186,[[0,p.high],[.08,p.base],[.48,p.mid],[1,p.low]]);
+    for(const side of [-1,1]) {
+      g.save();g.scale(side,1);
+      if (model==="trail") {
+        // 方形翼子板、散热格栅、铆接拉手及示宽灯。
+        trim(g,"M295 39 413 70 487 184 366 190 316 81Z",shade,"#151922",2);
+        trim(g,"M298 42 319 70 406 77 447 116",null,"#fff0be99",1.4);
+        trim(g,"M235 40 272 38 348 191 310 193Z",p.deep+"69",p.high+"9e",1.3);
+        trim(g,"M231 40 304 188",null,"#ffdda481",1.3);
+        trim(g,"M50 35 123 37 225 176 72 173Z","#04080e35");
+        trim(g,"M50 35 71 170",null,"#fff3ce7d",2);
+        trim(g,"M115 89 195 86 220 138 134 144Z","#141721","#f8d5a57d",1.1);
+        for (let i=0;i<6;++i) {
+          const y=96+i*7, x=123+3*i;
+          trim(g,`M${x} ${y}l70-4 2 4-70 4Z`,"#34343a","#070912",1.4);
+        }
+        panel(g,246,71,46,16,3,p.low,"#080a0f",2);
+        for(const x of [251,282]) {
+          panel(g,x,45,8,36,2,"#111622","#8b8981",1);
+          bolt(g,x+4,78,2);
+        }
+        panel(g,249,42,43,10,3,"#141b22","#ad9d85",1.2);
+        trim(g,"M356 71 359 60 381 62 386 75Z","#16151a");
+        panel(g,362,64,16,6,2,"#ffb441","#ffdf90");
+        U.glow(g,370,67,18,"#ff963b",.40);
+      } else {
+        // 圆润高耸的翼子板和双条竞速漆线。
+        const wing = g.createLinearGradient(155,0,408,36);
+        for (const [at,c] of [[0,p.deep],[.18,p.mid],[.42,p.high],[.63,p.base],[.98,p.mid]]) wing.addColorStop(at,c);
+        trim(g,"M163 53 C233 64 230 -31 374 3L508 204 269 204Z",wing,p.low,1.3);
+        trim(g,"M182 56 Q241 43 269 22 M165 54 Q213 94 270 205",null,"#ffe3afab",1.4);
+        trim(g,"M189 72 Q233 116 275 210",null,"#190e1c7d",2);
+        const stripe = p===finishes.slate || p===finishes.cobalt ? "#e7d1a4" : "#152436";
+        trim(g,"M28 28 39 29 69 205 48 205Z",stripe+"cb");
+        trim(g,"M43 30 45 30 81 205 76 205Z",stripe+"eb");
+        for(let i=0;i<5;i++) {
+          const x=117+5*i, y=85+10*i;
+          trim(g,`M${x} ${y}l45-4 1 4-44 4Z`,p.low,"#ffdda768",1);
+        }
+        trim(g,"M319 40Q342 47 372 82",null,"#fff1ce78",2.5);
+      }
+      g.restore();
+    }
+    if(model==="gt") {
+      trim(g,"M-2 40L-5 200H5L2 40Z",edge,"#4c3225",.8);
+    } else {
+      // 中轴抬起的装甲折边与凹入进风槽。
+      trim(g,"M-51 71 -46 64H46L51 71 54 88H-54Z",shade,"#0b141b",1.7);
+      trim(g,"M-48 72H48L51 85H-51Z","#0c1019","#efcd9a60",1);
+      for(let x=-45;x<50;x+=6) panel(g,x,73,2,10,0,"#333439");
+    }
+  }
+
+  function buildCarCockpit(W, H, cx, narrow,model,p) {
+    const hh = Math.round(H * (narrow ? 0.185 : 0.225) * (model==="open" ? 1 : 1.095));
     const top = hh * 0.24;
     const [hood, hg] = U.layer(W, hh);
 
-    // 1. 樱桃金属红曲面基底（三档明暗：鼻尖亮红 → 主盖深樱桃 → 雨刮槽幽暗酒红）
-    hoodOutline(hg,W,cx,hh,0);
+    hoodOutline(hg,W,cx,hh,0,model);
     hg.fillStyle = U.vgrad(hg, top * 0.86, hh, [
-      [0, "#d41b20"],
-      [0.24, "#9d0e14"],
-      [0.58, "#5c070b"],
-      [0.86, "#2c0306"],
-      [1, "#160306"],
+      [0, p.high], [0.24, p.base], [0.58, p.mid], [0.86, p.low], [1, p.deep],
     ]);
     hg.fill();
 
     hg.save();
-    hoodOutline(hg,W,cx,hh,0);
+    hoodOutline(hg,W,cx,hh,0,model);
     hg.clip();
+
+    if (model !== "open") {
+      hg.translate(cx,0);hg.scale(W/1000,hh/200);
+      raisedHood(hg,model,p);
+      hg.restore();
+      hg.save();hoodOutline(hg,W,cx,hh,0,model);hg.clip();
+      hg.translate(cx,0);hg.scale(W/1000,hh/200);
+      trim(hg,"M-520 171Q0 181 520 171V215H-520Z","#11111a","#af9e88",2);
+      for (const x of [-270,80]) {
+        trim(hg,`M${x} 181l171-23 47 12`,null,"#211c20",6);
+        trim(hg,`M${x+82} 160h184`,null,"#11121a",6);
+        trim(hg,`M${x+80} 157h184`,null,"#e9c49087",1);
+      }
+      hg.restore();
+      hoodOutline(hg,W,cx,hh,0,model);hg.lineWidth=2;hg.strokeStyle="#fff0c57d";hg.stroke();
+      if(model==="gt") {
+        hg.save();hg.translate(cx,hh*.16);
+        const k=U.clamp(hh/202,.5,2);
+        hg.scale(k,k);
+        trim(hg,"M-4 4 -4 -9 -25 -17 -6 -16 0 -24 6 -16 25 -17 4 -9 4 4Z",metal(hg,-21,1),"#392330",1.35);
+        circle(hg,0,-12,4.8,"#942122");circle(hg,0,-13,2.1,"#ffd6a7");hg.restore();
+      }
+      return { hood, hoodH:hh };
+    }
 
     // 两侧前翼子板弧面隆起高光（Fender swells）
     for (const side of [-1, 1]) {
       const fx = cx + side * W * (narrow ? 0.34 : 0.27);
       const fg = hg.createRadialGradient(fx, top * 1.25, 10, fx, hh * 0.65, W * 0.16);
       fg.addColorStop(0, "rgba(255, 130, 95, 0.28)");
-      fg.addColorStop(0.55, "rgba(180, 20, 24, 0.12)");
+      fg.addColorStop(0.55, p.base+"20");
       fg.addColorStop(1, "rgba(0, 0, 0, 0)");
       hg.fillStyle = fg;
       hg.fillRect(0, 0, W, hh);
@@ -3079,8 +3350,8 @@
       hg.transform(1, 0, side * -0.32, 1, 0, 0);
       const vg = hg.createLinearGradient(0, -vh * 0.5, 0, vh * 0.5);
       vg.addColorStop(0, "rgba(255, 168, 128, 0.26)");
-      vg.addColorStop(0.25, "#3a070b");
-      vg.addColorStop(0.75, "#150406");
+      vg.addColorStop(0.25, p.low);
+      vg.addColorStop(0.75, p.deep);
       vg.addColorStop(1, "rgba(255, 150, 112, 0.24)");
       hg.fillStyle = vg;
       hg.beginPath();
@@ -3158,10 +3429,149 @@
     // 引擎盖前缘夕阳清漆高光包边
     hg.strokeStyle = "rgba(255, 224, 182, 0.54)";
     hg.lineWidth = 2.2;
-    hoodOutline(hg,W,cx,hh,0);
+    hoodOutline(hg,W,cx,hh,0,model);
     hg.stroke();
 
     return { hood, hoodH: hh };
+  }
+
+  // 车厢横向部件预渲染一次。转头后越过屏幕边界的部分也能进入视野。
+  function fascia(model) {
+    return sprite(2400,470,g=>{
+      const gt=model==="gt";
+      g.translate(1200,32);
+      const shell="M-1200 480V-24Q0 26 1200 -24V480Z";
+      trim(g,shell,U.vgrad(g,-3,140,[[0,gt?"#612f27":"#4a4342"],[.13,gt?"#24151a":"#252530"],[.34,"#16141c"],[1,"#080a11"]]),
+        gt?"#ffdda3":"#ac9d8a",2.5);
+      g.save();g.clip(new Path2D(shell));
+      if(gt) {
+        // 贴面胡桃木、镶边及细密木纹。
+        panel(g,-1200,21,2400,125,10,U.vgrad(g,22,142,[[0,"#56312b"],[.23,"#a25b30"],[.56,"#744027"],[1,"#341624"]]),
+          "#170f17",4);
+        const random=U.rng(6322);
+        for(let n=0;n<170;n++) {
+          const start=random()*128;
+          g.strokeStyle=n%4===0?"#ffcf8435":"#2411143b";
+          g.lineWidth=.4+random()*1.8;g.beginPath();
+          for(let j=0;j<=70;j++){
+            const y=start+21+Math.sin(j*.57+start*.037)*(3+random()*2)+Math.sin(j*.14+start*.065)*8;
+            g.lineTo(j*36-1260,y);
+          }
+          g.stroke();
+        }
+        panel(g,-1200,19,2400,6,2,metal(g,19,25));
+        panel(g,-1200,140,2400,7,2,metal(g,140,147));
+        panel(g,332,38,220,78,12,"#201820",metal(g,38,119),5);
+        panel(g,375,47,136,31,5,"#402828","#7d7060");
+        for(let n=0;n<33;n++)panel(g,380+n*3.9,52,1.5,n%4?8:15,0,"#f1bd70");
+        panel(g,462,50,2,25,0,"#f24539");
+        for(let n=0;n<5;n++) panel(g,377+n*27,86,23,16,2,metal(g,86,102),"#080b12");
+        for(const x of [355,530]) {
+          circle(g,x,80,17,metal(g,63,97));circle(g,x,80,12,"#1b1419");circle(g,x,80,10,"#928671",1);
+        }
+        for(const x of [-508,619]) {
+          circle(g,x,74,44,metal(g,32,121));circle(g,x,74,37,"#130d12");
+          for(let i=-3;i<=3;i++) {
+            const half=Math.sqrt(34*34-81*i*i), y=74+i*9;
+            panel(g,x-half,y-2,half*2,4,1.5,metal(g,y-2,y+2));
+          }
+        }
+      } else {
+        panel(g,-1200,19,2400,175,6,"#181b24","#050812",4);
+        for(let i=0;i<175;i++) panel(g,-1210+i*14,21,7,167,3,"#23262e");
+        for (const x of [-497,354,672]) {
+          panel(g,x-60,10,120,110,9,"#413a39","#12111a",4);
+          panel(g,x-56,14,112,102,7,"#24242d","#8b7767",2);
+          panel(g,x-45,26,90,58,3,"#0a0d13");
+          for(let n=0;n<5;n++)panel(g,x-42,30+10*n,84,6,1,metal(g,29+n*10,41+n*10));
+          panel(g,x-15,42,29,16,3,"#42444a","#a5a79b");
+          panel(g,x-24,97,48,5,2,"#e08d4e");
+          for(const s of [-1,1])bolt(g,x+s*45,100,3.3);
+        }
+        panel(g,432,26,161,82,9,"#17141d","#544846",3);
+        panel(g,442,30,140,48,3,"#0d1016");
+        for(const x of [450,573]){
+          panel(g,x-11,50,22,52,4,"#413d3d","#1d1722",2);
+          bolt(g,x,91,5);
+        }
+        panel(g,440,41,144,28,9,U.vgrad(g,40,68,[[0,"#ae8266"],[.2,"#3c393d"],[1,"#101118"]]),"#110e1a",2);
+      }
+      g.restore();
+    });
+  }
+
+  // 前风挡的 A 柱、胶条和上沿跟随车身倾斜。越野使用近直立的支柱，GT 使用镀铬曲边。
+  function windshield(g,model,p) {
+    const gt=model==="gt";
+    const outline=gt
+      ? "M-736 820 C-680 459 -662 276 -596 153 Q-577 98 -492 83 Q0 17 492 83 Q577 98 596 153 C662 276 680 459 736 820"
+      : "M-653 815 -593 131Q-588 84 -548 84L548 84Q588 84 593 131L653 815";
+    const roof=gt
+      ? "M-1290 -420H1290V104L689 118 596 153Q577 98 492 83Q0 17 -492 83Q-577 98 -596 153L-689 118 -1290 104Z"
+      : "M-1290 -420H1290V83L626 115 585 99 548 84H-548L-585 99 -626 115 -1290 83Z";
+    trim(g,roof,U.vgrad(g,-76,107,[[0,"#090c16"],[.75,gt?"#332027":"#191824"],[1,"#0a0b12"]]));
+    g.save();g.lineCap="round";g.lineJoin="round";
+    if (gt) {
+      trim(g,outline,null,"#18131c",35);
+      trim(g,outline,null,metal(g,39,270),28);
+      trim(g,outline,null,"#3e2828",16);
+      trim(g,outline,null,p.mid,11);
+      trim(g,outline,null,"#fff0c694",2);
+    } else {
+      trim(g,outline,null,"#080b12",79);
+      trim(g,outline,null,p.mid,72);
+      trim(g,outline,null,"#3a363a",61);
+      trim(g,outline,null,"#201f29",51);
+      trim(g,outline,null,"#070910",3);
+      for(const s of [-1,1]) {
+        g.save();g.scale(s,1);
+        for(const y of [190,459,540,730])bolt(g,593+(y-131)*.087,y,7);
+        trim(g,"M606 253 583 270 573 389 594 409 621 408",null,"#0c0d15",27);
+        trim(g,"M606 253 583 270 573 389 594 409 621 408",null,"#514b45",18);
+        trim(g,"M597 261 579 278 569 385 590 406",null,"#efa8778f",2);
+        g.restore();
+      }
+      for(const x of [-445,-205,205,445])bolt(g,x,84,6);
+    }
+    trim(g,outline+"L720 825H-730Z",U.vgrad(g,88,317,[[0,"#17344760"],[1,"#19314800"]]));
+    g.restore();
+  }
+
+  // 后视镜内的道路按当前累计里程向镜面消失点后退，偏移量与方向盘、横向位置联动。
+  function rearMirror(g,cabin) {
+    const gt=cabin.model==="gt",r=gt?21:7;
+    panel(g,-10,-119,20,103,7,gt?metal(g,-95,-20):"#151722","#27202d",2);
+    panel(g,-104,-30,208,60,r,gt?metal(g,-30,31):"#171b24","#090a11",2);
+    if(!gt)panel(g,-100,-26,200,52,7,null,"#736662",1.6);
+    panel(g,-94,-22,188,44,gt?15:4,U.vgrad(g,-22,22,[[0,"#363563"],[.39,"#bf6f7c"],[.53,"#d68e70"],[1,"#392334"]]));
+    g.save();g.clip();
+    trim(g,"M-95 6V-4L-65 -12H-50L-43 -4 -33 -8 -20 -5 -4 0 34 -7 57 -12 76 -5 96 -8V6Z","#5f364b");
+    g.translate(cabin.steerRoll*118,2);g.rotate(-cabin.steerRoll*.31);
+    const dx=cabin.playerX*43;
+    trim(g,`M-4 0H4L${65+dx} 28H${dx-65}Z`,"#292232");
+    for(let i=0;i<5;i++) {
+      const t=1-(cabin.pos/(SEG*18)+i/5)%1, z=t*t;
+      panel(g,dx*z,25*z,1+2*z,1+6*z,0,"#e8b45d");
+      const x=-30-78*z;
+      panel(g,x,-1-22*z,1+z,3+29*z,0,"#361e30");
+      panel(g,x-7*z,-1-20*z,14*z,1,0,"#361e30");
+    }
+    g.restore();
+    trim(g,"M-71 20 -42 -21H-25L-52 20Z","#fbe5c125");
+    circle(g,0,26,1.8,gt?"#e2b98b":"#90cdb8");
+  }
+
+  function cabinFrame(g,cabin,W,H,hub,sill,top) {
+    const gt=cabin.model==="gt";
+    g.save();g.translate(hub,top);g.scale(W/1440,(sill-top)/800);
+    windshield(g,cabin.model,cabin.paint);g.restore();
+    const scale=Math.min(W*.00108,H*.00125,1.75);
+    const mirrorX=hub+W*(cabin.dispatch && W>760 ? .09 : .173);
+    g.save();g.translate(mirrorX,top+H*(gt ? .123 : .163));g.scale(scale,scale);
+    rearMirror(g,cabin);g.restore();
+    g.save();g.translate(hub,sill);g.scale(W/1440,H/900);
+    g.drawImage(cabin.fascia,-1200,-32);
+    g.restore();
   }
 
   // ---------------------------------------------------------------- 平滑弯道与坡度生成
@@ -3321,6 +3731,7 @@
   // ---------------------------------------------------------------- 场景注册
   LP.scene({
     id: "road",
+    finishes,
     art: { src: "img/scenes/road.webp", focus: .65, hint: "点击公路或按空格鸣笛，惊起走鹃与风滚草" },
     name: "西部公路",
     actionLabel: "鸣笛",
@@ -3359,10 +3770,12 @@
         mote: i % 2 === 0,
       }));
 
-      // 连续拖动窗口时节流重烘焙，防止卡顿
-      if (resized && this.sky) {
+      // 拖动同一朝向的窗口可以复用旧贴图。手机全屏或旋转时立即按新投影重绘，
+      // 否则前几帧会沿用半屏的山体和引擎盖高度。
+      clearTimeout(this._resizeTimer);
+      const sameLayout = this.compact === S.compact && this.landscape === (S.W >= S.H);
+      if (resized && this.sky && sameLayout) {
         this.frame(S);
-        clearTimeout(this._resizeTimer);
         this._resizeTimer = setTimeout(() => {
           if (LP.stage.scene === this) { this.prerender(S); S.dirty=true; }
         }, 120);
@@ -3382,7 +3795,7 @@
       clearTimeout(this._resizeTimer);
       this.eggs.length = this.carriers.length = 0;
       this.burst = 0;
-      this.sky = this.layers = this.desertBase = this.hood = null;
+      this.sky = this.layers = this.desertBase = this.hood = this.cluster = this.wheel = this.fascia = null;
       this.segs = null;
       this.headX = this.headY = this.turn = this.lean = this.steerRoll = 0;
       this.playerX = .29;
@@ -3394,20 +3807,21 @@
     frame(S) {
       const { W, H } = S;
       this.zen = S.zen;
+      this.dispatch = !S.zen && document.body.classList.contains("dispatch");
       const narrow = W <= 760;
-      this.hy = H * (narrow && this.zen ? .47 : .482);
+      this.hy = H * (this.dispatch ? .469 : narrow && this.zen ? .47 : .482);
       this.depth = U.clamp(H / W * 1.57,.77,1.8);
       const safeW = Math.max(240, S.safe.r - S.safe.l);
-      this.vpBaseX = S.safe.cx + safeW * (this.zen ? 0 : narrow ? .145 : .161);
+      this.vpBaseX = this.dispatch ? W*.5 : S.safe.cx + safeW * (this.zen ? 0 : narrow ? .145 : .161);
     },
 
     prerender(S) {
       this.frame(S);
       const {W,H} = S, narrow = W <= 760, hy=this.hy;
-      const skyData = buildSky(W*1.66, H*1.2, hy+H*.165, this.vpBaseX+W*.33);
+      this.compact = S.compact;
+      this.landscape = W >= H;
+      this.sky = buildSky(W*1.66, H, hy+H*.165, this.vpBaseX+W*.33);
       this.skyOrigin = this.vpBaseX;
-      this.sky = skyData.sky;
-      this.skyH = skyData.skyH;
 
       this.desertBase = buildDesertBase(W, H, hy);
 
@@ -3433,7 +3847,21 @@
         },
       ];
 
-      const car = buildCarCockpit(W*1.32, H*1.13, W*.66, narrow);
+      this.fitVehicle(S);
+    },
+
+    // 换车仅重建近处零件，不碰道路、路旁消息、玩家输入或行驶进度。
+    fitVehicle(S) {
+      const { W,H } = S;
+      const { model, color } = LP.garage?.current || { model:"open", color:"cherry" };
+      if (this.model!==model || !this.wheel) {
+        this.wheel = model==="open" ? null : cabinWheel(model);
+        this.cluster = model==="open" ? null : instruments(model);
+        this.fascia = model==="open" ? null : fascia(model);
+      }
+      this.model = model;
+      this.paint = finishes[color];
+      const car = buildCarCockpit(W*1.32, H*1.13, W*.66, W<=760, model, this.paint);
       this.hood = car.hood;
       this.hoodH = car.hoodH;
     },
@@ -3830,7 +4258,9 @@
       const backdropPan = panX + this.vpBaseX - this.skyOrigin;
       g.fillStyle = "#0f0924";
       g.fillRect(0, 0, W, hyDyn + 6);
-      if (this.sky) g.drawImage(this.sky, U.clamp(backdropPan*.8, -W*.33, W*.33)-W*.33, Math.min(0, skyShiftY-H*.165), W*1.66, this.skyH);
+      // 连续调整窗口时按当前视口铺满天空。
+      if (this.sky) g.drawImage(this.sky, U.clamp(backdropPan*.8, -W*.33, W*.33)-W*.33,
+        Math.min(0, skyShiftY-H*.165), W*1.66, skyHeight(H));
 
       // 太阳体积辉光与柔边缘光盘
       g.save();
@@ -4066,15 +4496,15 @@
       }
 
       // 10. 左上角问候区专属柔和暗雾暗角（压暗提纯，让“问候语 + 猜你想问”白字格外清晰可读）
-      if(!this.zen) this.drawGreetingVignette(g, W, H, narrow);
+      if(!this.zen && !this.dispatch) this.drawGreetingVignette(g, W, H, narrow);
 
-      // 11. 红色敞篷车引擎盖 + 实时动态晚霞倒影 + 左下角完整流线后视镜（清理两侧边缘白色竖条残留）
+      // 11. 近处车身相对远景有独立俯仰、侧倾，反射面与驾驶位一起移动。
       const shake = S.reduceMotion ? 0 : (Math.sin(S.t*46)*.42+Math.sin(S.t*12.5)*.38)*this.velocity;
       const headShift=this.headY*H*.141;
       // 窄屏上抬高驾驶位，给下方摇杆与按键留出空间。
       const gap=this.zen
         ? U.clamp(1380-W,0,340)/340 * Math.min(H*.18,114)
-        : narrow ? H*.089 : H*.014;
+        : this.dispatch ? H * (S.compact ? .156 : .07) : narrow ? H*.089 : H*.014;
       const base=H-Math.max(H*.014,gap)+headShift+shake+this.lean*H*.045;
       const hub=this.vpBaseX+panX*.93-this.steerRoll*W*.18;
       const hoodCenter=hub+W*.055;
@@ -4089,21 +4519,22 @@
       g.drawImage(this.hood,0,hoodY,width,this.hoodH);
       this.drawHoodReflection(g,width,H,width*.5,hoodY,this.hoodH,sunX-left,S);
       g.restore();
-      if(!narrow || this.zen) {
+      if(this.model==="open" && (!narrow || this.zen)) {
         const scale=U.clamp(radius/104,.67,2.36);
         g.save();g.translate(hub-W*.465,base-this.hoodH*(narrow ? .675 : .55));
         g.scale(scale,scale);this.drawSideMirror(g,W,H,0,0,sunX);g.restore();
       }
-      // 软包仪表台与风挡边框。车身相对地平线有独立俯仰和侧倾。
       const sill=base-this.hoodH*.295;
-      g.beginPath();g.moveTo(-W,sill-H*.24);
-      g.quadraticCurveTo(hub,sill+H*.24,W*2,sill-H*.24);
-      g.lineTo(W*2,H*2);g.lineTo(-W,H*2);g.closePath();
-      g.fillStyle=U.vgrad(g,sill-25,sill+62,[[0,"#22121a"],[.2,"#593232"],[.29,"#26141a"],[.62,"#130e16"],[1,"#070910"]]);
-      g.fill();g.lineWidth=2;g.strokeStyle="#edbc8d8e";g.stroke();
+      if(this.model==="open") {
+        g.beginPath();g.moveTo(-W,sill-H*.24);
+        g.quadraticCurveTo(hub,sill+H*.24,W*2,sill-H*.24);
+        g.lineTo(W*2,H*2);g.lineTo(-W,H*2);g.closePath();
+        g.fillStyle=U.vgrad(g,sill-25,sill+62,[[0,"#22121a"],[.2,"#593232"],[.29,"#26141a"],[.62,"#130e16"],[1,"#070910"]]);
+        g.fill();g.lineWidth=2;g.strokeStyle="#edbc8d8e";g.stroke();
+      } else cabinFrame(g,this,W,H,hub,sill,headShift+shake+this.lean*H*.045);
       const kmh=Math.min(160,this.velocity*64);
       const rpm=Math.min(7.7,.82+kmh*.03+Math.max(0,this.lean)*6+Math.sin(S.t*6)*.045);
-      dashboard(g,hub,base,radius,this.turn,kmh,rpm);
+      dashboard(g,hub,base,radius,this.turn,kmh,rpm,this,S);
       g.restore();
     },
 
@@ -4319,11 +4750,12 @@
     drawHoodReflection(g, W, H, cx, hoodY, hh, sunX, S) {
       const top = hh * 0.24;
       g.save();
-      hoodOutline(g,W,cx,hh,hoodY);
+      hoodOutline(g,W,cx,hh,hoodY,this.model);
       g.clip();
 
       g.globalCompositeOperation = "lighter";
       const refX = U.lerp(cx, sunX, 0.72);
+      if (this.model==="trail") g.globalAlpha*=.52;
       // 柔和晚霞粉金大片倒影
       U.glow(g, refX, hoodY + top + hh * 0.14, W * 0.36, "#ff8b54", 0.26);
 
@@ -4359,11 +4791,12 @@
       const baseY = hoodY + hh * 0.58;
       g.save();
 
-      g.fillStyle = "#310617";
+      const p=this.paint;
+      g.fillStyle = p.low;
       g.beginPath(); g.ellipse(7,baseY+15,12,5,-.12,0,Math.PI*2); g.fill();
 
       // 2. 实体红色流线镜臂支架（与车门角浑然一体）
-      g.strokeStyle = "#4d070b";
+      g.strokeStyle = p.mid;
       g.lineWidth = 11;
       g.lineCap = "round";
       g.beginPath();
@@ -4380,9 +4813,9 @@
       // 3. 空气动力学樱桃红后视镜外壳（带三档体积明暗与夕阳高光边缘）
       const mx = 52, my = baseY - 12;
       const bodyGrad = g.createLinearGradient(mx - 26, my - 18, mx + 26, my + 18);
-      bodyGrad.addColorStop(0, "#cf2428");
-      bodyGrad.addColorStop(0.52, "#7e0a10");
-      bodyGrad.addColorStop(1, "#2a0306");
+      bodyGrad.addColorStop(0, p.high);
+      bodyGrad.addColorStop(0.52, p.base);
+      bodyGrad.addColorStop(1, p.low);
       g.fillStyle = bodyGrad;
       g.beginPath();
       g.moveTo(mx - 24, my + 4);

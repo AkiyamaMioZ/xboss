@@ -41,7 +41,7 @@
   const refs = arr => Array.isArray(arr) ? arr.filter(b=>b && typeof b.id==="string")
     .map(({id,ts,read})=>({id,ts,read:!!read})) : [];
   const stored=read(STORE);
-  const state = { ...fresh(), pace:"daily", scene:"road", rail:false, sound:false, tab:"today", ...prefs(stored) };
+  const state = { ...fresh(), pace:"daily", scene:"auto", rail:false, sound:false, tab:"today", ...prefs(stored) };
   if (!Object.hasOwn(PACES,state.pace)) state.pace="daily";
   if (!["today","kept","ask"].includes(state.tab)) state.tab="today";
   // 迁移旧版的收藏、冷却和已读标记。无法确认来源的旧卡片不得跟随另一张表显示。
@@ -494,10 +494,11 @@
   }
 
   LP.ideas = {
-    init() {
+    init(dispatch) {
       rail = document.getElementById("lp-rail"); list = rail.querySelector(".rail-list"); foot = rail.querySelector(".rail-foot");
       tabsEl = rail.querySelector(".rail-tabs"); countEl = rail.querySelector(".rail-count");
       tabBtn = document.getElementById("lp-rail-tab"); peekEl = document.getElementById("lp-peek"); toastEl = document.getElementById("lp-toast");
+      if (dispatch) return;
       list.addEventListener("click", e => (state.tab === "ask" ? onAskClick(e) : onListClick(e)));
       tabsEl.addEventListener("click", e => { const b = e.target.closest("button[data-tab]"); if (!b) return; state.tab = b.dataset.tab; openId = null; save(); renderList(); });
       rail.querySelector(".rail-close").addEventListener("click", () => setRail(false, true));
@@ -554,7 +555,7 @@
       save(); schedule(p === "quiet" ? 0 : Math.min(PACES[p].sec, 6));
     },
     setSound(on) { state.sound = !!on; save(); if (on) chime("good"); },
-    exposeAsks, openAsk, reload,
+    exposeAsks, openAsk, reload, chime,
     showTab(tab) { state.tab = tab; openId = null; save(); if (!railOpen()) setRail(true); renderList(); },
     get summary() { return summary; },
     get count() { return state.basket.length; },

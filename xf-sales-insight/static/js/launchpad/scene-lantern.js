@@ -1594,7 +1594,7 @@
       this.cos = Math.cos(yaw);
       this.sin = Math.sin(yaw);
       this.pitch = Math.atan((view.pitch || 0) * H * .12 / this.focal);
-      this.cx = S.safe.cx + (W > 760 && !S.zen ? span * .093 : 0);
+      this.cx = S.safe.cx + (W > 760 && !S.zen && !S.dispatch ? span * .093 : 0);
       this.hy = this.horizon + this.focal * Math.tan(this.pitch);
       this.skyX = Math.round(-this.padX - this.focal * Math.tan(yaw));
       this.skyY = Math.round(-this.padY + this.hy - this.horizon);

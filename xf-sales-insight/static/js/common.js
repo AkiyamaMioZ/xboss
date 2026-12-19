@@ -39,34 +39,22 @@
     </g></svg>`;
   const ICON_SUN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>`;
   const ICON_MOON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>`;
-  // xBoss 的菜单：启动台是首页；经营分析、人力资源、伙伴看板的各个页面收在二级菜单里
+  // 经营汇总、销售合同使用各自的数据范围。人力与伙伴历史样例收在数据接入的版本记录中。
   const MENU = [
-    { key: "home", name: "启动台", href: "index.html" },
-    { key: "sales", name: "经营分析", items: [
-      ["overview.html", "经营总览", "一屏看清经营全貌"],
-      ["analysis.html", "多维分析", "任选两个角度交叉对比"],
-      ["detail.html", "明细查询", "按任意条件查每一笔合同"],
+    {key:"home", name:"驾驶舱", href:"index.html"},
+    {key:"ops", name:"经营发现", href:"insights.html"},
+    {key:"sales", name:"销售分析", items:[
+      ["index.html?mode=sales", "销售驾驶舱", "查看销售合同的报告金额与推荐"],
+      ["overview.html", "销售总览", "销售合同金额与趋势"],
+      ["analysis.html", "多维分析", "按产品、行业和客户交叉对比"],
+      ["detail.html", "明细查询", "按条件查每一笔合同"],
       ["customer.html", "客户洞察", "客户排行与客户画像"],
-      ["review.html", "反馈核验", "核验用户自填的分析答案"]] },
-    { key: "hr", name: "人力资源", items: [
-      ["hr-cockpit.html", "人力驾驶舱", "组织、干部、员工，HRBP 与主管双视角"],
-      ["hr-plan.html", "战略到人", "SP → BP → 组织配置 → 个人目标"],
-      ["hr-efficiency.html", "岗位人效", "投入、产出、费用，是否符合预期"],
-      ["hr-people.html", "人员画像", "六维画像，点任何人看全貌"],
-      ["hr-review.html", "人才盘点", "绩效 × 潜力九宫格"],
-      ["hr.html", "人才结构", "部门、年龄、司龄、职级、学历"],
-      ["hr-roster.html", "人员盘点表", "按格子、按梯队看名单"],
-      ["hr-data.html", "数据维护", "预期与产出的录入、导入和修订记录"]] },
-    { key: "partner", name: "伙伴看板", items: [
-      ["pt-cockpit.html", "伙伴经营面板", "态势图 + 六个考察维度 + 今日提醒"],
-      ["pt-relation.html", "关系与动作", "组织型关系、七项关键动作与节奏"],
-      ["pt-people.html", "关键人物", "伙伴侧人物画像，一句话快捷录入"],
-      ["pt-business.html", "投入与经营", "人财物投入排名、认证级别经营数据"],
-      ["pt-watch.html", "动态与名单", "黑黄名单交叉检查、伙伴动态、飞书提醒"],
-      ["pt-map.html", "作战地图", "原表表头、项目机会点、业务设计"]] },
+      ["review.html", "反馈核验", "核验销售分析反馈"]]},
+    {key:"sources", name:"数据接入", href:"sources.html"}
   ];
-  // 不在菜单里的二级页面（专题、合同、客户画像）归属到哪个分组
-  const PAGE_GROUP = { "module.html": "sales", "contract.html": "sales", "hr-module.html": "hr" };
+  function salesSourceLabel(source) {
+    return source === "mock" ? "销售合同 · 演示数据" : source === "csv" ? "销售合同 · 外部 CSV" : "销售合同";
+  }
   const ICON_CARET = `<svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   const ICON_SPARK = `<svg class="spark" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 9.4 6.6 14.5 8 9.4 9.4 8 14.5 6.6 9.4 1.5 8 6.6 6.6Z" fill="currentColor"/></svg>`;
 
@@ -74,15 +62,14 @@
    *  active：当前页面文件名；app：sales | hr | partner（专题等不在菜单里的页面用来决定高亮哪个分组）；
    *  overlay：启动台用的透明顶栏；theme=false 时不显示主题切换；meta 为返回 {updated_at, source} 的 Promise */
   function renderNav(active, opts = {}) {
-    const groupOf = key => MENU.find(m => m.key === key);
-    const activeGroup = active === "index.html" ? "home"
-      : (MENU.find(m => (m.items || []).some(([h]) => h === active)) || groupOf(PAGE_GROUP[active] || opts.app || "sales")).key;
+    const activeGroup = (MENU.find(m => m.href === active || m.items?.some(([h]) => h === active)) || {key:"sales"}).key;
+    const sales = activeGroup === "sales" && (!opts.app || opts.app === "sales");
     const nav = document.createElement("header");
-    nav.className = "nav" + (opts.overlay ? " nav-overlay" : "");
+    nav.className = "nav" + (opts.overlay ? " nav-overlay" : "") + (sales ? " sales-nav" : "");
     nav.innerHTML = `
-      <a class="nav-brand" href="index.html" title="回到启动台">${LOGO}<span class="sep"></span><span class="title">xBoss</span></a>
+      <a class="nav-brand" href="index.html" title="返回经营驾驶舱" aria-label="返回经营驾驶舱">${LOGO}<span class="sep"></span><span class="title">xBoss</span>${sales ? '<span class="sales-back">驾驶舱</span>' : ""}</a>
       <nav class="nav-menu" aria-label="主菜单">${MENU.map(m => {
-        if (!m.items) return `<a class="nav-item${activeGroup === m.key ? " active" : ""}" href="${m.href}"${activeGroup === m.key ? ' aria-current="page"' : ""}>${ICON_SPARK}<span>${m.name}</span></a>`;
+        if (!m.items) return `<a class="nav-item${activeGroup === m.key ? " active" : ""}" href="${m.href}"${activeGroup === m.key ? ' aria-current="page"' : ""}><span>${m.name}</span></a>`;
         const cur = m.items.find(([h]) => h === active);
         return `<div class="nav-group${activeGroup === m.key ? " active" : ""}" data-group="${m.key}">
           <button class="nav-item" type="button" aria-haspopup="true" aria-expanded="false"><span>${m.name}</span>${cur ? `<span class="nav-cur">${cur[1]}</span>` : ""}${ICON_CARET}</button>
@@ -91,13 +78,25 @@
         </div>`;
       }).join("")}</nav>
       <div class="nav-right">
-        <span class="badge" id="nav-source" title="当前为虚拟演示数据">演示数据</span>
+        <span class="badge" id="nav-source">${sales ? "销售合同" : "演示数据"}</span>
         <span class="updated" id="nav-updated"></span>
         <span class="nav-clock" id="nav-clock"></span>
         <button class="nav-agent" id="nav-agent" type="button" aria-label="打开智能助手（快捷键 /）" title="智能助手（快捷键 /）">${ICON_SPARK}<span>智能助手</span><kbd>/</kbd></button>
         ${opts.theme === false ? "" : `<button class="icon-btn" id="theme-btn" type="button" aria-label="切换浅色/深色模式" title="切换浅色/深色模式"></button>`}
       </div>`;
     document.body.prepend(nav);
+    // 手机导航放不下来源标识。把它放在销售页标题旁，合同号等动态标题仍独立更新。
+    const heading = sales && !opts.overlay && document.querySelector("main :is(.page-head,.screen-head) h1");
+    let pageSource;
+    if (heading) {
+      const row = document.createElement("div");
+      row.className = "sales-heading";
+      heading.before(row);
+      pageSource = document.createElement("small");
+      pageSource.className = "sales-source";
+      pageSource.textContent = "销售合同";
+      row.append(heading, pageSource);
+    }
     // 无障碍：键盘用户第一下 Tab 可以直接跳过导航进入正文
     const main = document.querySelector("main") || document.querySelector(".lp-greet");
     if (main) {
@@ -118,20 +117,22 @@
     tick(); setInterval(tick, 15000);
     paintThemeIcon();
     (opts.meta || getMeta()).then(m => {
-      if (m.local_sales_only) {
-        // 保留原系统的全部路由。只有本地销售服务使用随附的历史材料。
-        const hr = nav.querySelector('[data-group="hr"] .nav-drop');
-        const pt = nav.querySelector('[data-group="partner"] .nav-drop');
-        if (hr) hr.innerHTML = [
-          ["人才结构","hr-structure-dark"], ["部门画像","hr-module"], ["人才盘点","hr-review-demo"]
-        ].map(([label,file]) => '<a role="menuitem" target="_blank" rel="noopener" href="archive/'+file+'.png"><b>'+label+' ↗</b><span>历史演示截图 · 人力库未连接</span></a>').join("");
-        if (pt) pt.innerHTML = '<a role="menuitem" href="samples/partner.xlsx" download="伙伴作战地图-演示.xlsx"><b>下载伙伴作战地图 ↓</b><span>演示 Excel · 伙伴库未连接</span></a>';
+      const badge = nav.querySelector("#nav-source");
+      if (!badge) return;
+      if (m.updated_at) nav.querySelector("#nav-updated").textContent = `数据更新 ${m.updated_at}`;
+      if (sales) {
+        const label = salesSourceLabel(m.source);
+        nav.classList.toggle("external-sales", m.source === "csv");
+        for (const mark of [badge, pageSource]) {
+          if (!mark) continue;
+          if (!mark.dataset.period) mark.textContent = label;
+          mark.title = label + "。销售合同与数据接入中的经营表分别计算。";
+        }
+        return;
       }
-      if (m.updated_at) {
-        nav.querySelector("#nav-updated").textContent = `数据更新 ${m.updated_at}`;
-        nav.querySelector("#nav-source").title = `当前为虚拟演示数据 · 数据更新 ${m.updated_at}`;  // 窄屏隐藏更新时间后仍可悬停查看
-      }
-      if (m.source && m.source !== "mock") nav.querySelector("#nav-source").remove();
+      if (m.source === "demo" || m.source === "mock" || m.revision?.startsWith("example-")) {
+        badge.title = m.name || "当前为虚拟演示数据" + (m.updated_at ? ` · 数据更新 ${m.updated_at}` : "");
+      } else if (m.source) badge.remove();
     }).catch(() => {});
     return nav;
   }
@@ -540,7 +541,7 @@
 
   window.XF = {
     uid, track, post, ctx, noOrphan, tailNW,
-    renderNav, MENU, api, getMeta, toQuery, filtersFromURL, detailURL, fmt, esc, shiftPeriod, delta,
+    renderNav, MENU, salesSourceLabel, api, getMeta, toQuery, filtersFromURL, detailURL, fmt, esc, shiftPeriod, delta,
     readTheme, baseOption, catAxis, valAxis, Charts, colorMap, shades, mixColor, inkOn, nestedRing, periodControl, periodPresets,
     multiSelect, bindSort, downloadCSV, effectiveTheme, setTheme, MULTI_KEYS,
   };

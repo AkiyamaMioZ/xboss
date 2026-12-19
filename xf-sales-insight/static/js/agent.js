@@ -12,7 +12,7 @@
   "use strict";
   const RUN_KEY = "xf-agent-run", UNDO_KEY = "xf-agent-undo", SEL_KEY = "xf-agent-selected";
   const MAX_UNDO = 20, RUN_TTL = 30000, NAV_DELAY = 450;
-  const PAGE_NAMES = { "index.html": "启动台", "overview.html": "经营总览", "analysis.html": "多维分析", "detail.html": "明细查询", "customer.html": "客户洞察", "contract.html": "合同详情", "module.html": "专题详情",
+  const PAGE_NAMES = { "index.html": "驾驶舱", "insights.html": "经营发现", "sources.html": "数据接入", "overview.html": "销售总览", "analysis.html": "多维分析", "detail.html": "明细查询", "customer.html": "客户洞察", "contract.html": "合同详情", "module.html": "专题详情",
     "hr.html": "人才结构", "hr-review.html": "人才盘点", "hr-roster.html": "人员盘点表", "hr-module.html": "人力专题详情",
     "pt-cockpit.html": "伙伴经营面板", "pt-relation.html": "关系与动作", "pt-people.html": "关键人物", "pt-business.html": "投入与经营",
     "pt-watch.html": "动态与名单", "pt-map.html": "伙伴作战地图" };

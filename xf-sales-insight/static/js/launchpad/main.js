@@ -21,7 +21,38 @@
   const check = '<svg class="check" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 8 3 3 7-7"/></svg>';
   const clock = '<svg class="clock" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M10 5v5l3 2"/></svg>';
 
-  XF.renderNav("index.html",{overlay:true,theme:false});
+  const dispatch=document.body.classList.contains("dispatch");
+  const boot=dispatch ? XF.ops.get("current") : null;
+  const navbar=XF.renderNav(dispatch ? "index.html" : "index.html?mode=sales",{overlay:true,theme:false,meta:boot});
+  if (dispatch) {
+    pace.setAttribute("aria-label","推送节奏");
+    pace.parentElement.querySelector("h3").textContent="推送节奏";
+    chime.setAttribute("aria-label","推送提示音");
+    document.querySelector('[for="hud-sound"]').textContent="推送提示音";
+  } else {
+    document.title="销售驾驶舱 · xBoss";
+    $("topic").placeholder="问销售合同、产品或客户…";
+    $("topic").setAttribute("aria-label","向销售驾驶舱提问");
+    // 仅接入合同 CSV 时，默认首页就是销售驾驶舱。避免返回链接又跳到这里。
+    XF.getMeta().then(meta=>{
+      if (meta.source!=="csv") return;
+      const brand=navbar.querySelector(".nav-brand"), home=navbar.querySelector('.nav-menu>a[href="index.html"]');
+      const refresh=async()=>{
+        if (document.hidden) return;
+        try {
+          const empty=(await XF.ops.get("current")).source==="empty";
+          brand.href=empty?"sources.html#tables":"index.html";
+          brand.title=empty?"接入经营表":"返回经营驾驶舱";
+          brand.setAttribute("aria-label",brand.title);
+          brand.querySelector(".sales-back").textContent=empty?"接入经营表":"驾驶舱";
+          home.hidden=empty;
+        } catch { /* 经营服务暂时不可用时保留原入口 */ }
+      };
+      refresh();
+      document.addEventListener("visibilitychange",refresh);
+      window.addEventListener("pageshow",e=>{ if (e.persisted) refresh(); });
+    }).catch(()=>{});
+  }
   if(new URLSearchParams(location.search).get("play")==="1") document.body.classList.add("zen");
   S.init($("lp-stage"));
   if (state.still) S.setMotion(false);
@@ -155,10 +186,10 @@
       b.classList.toggle("on",on);
       b.setAttribute("aria-checked",String(on));
     }
-    $("hud-pace-hint").textContent=LP.PACES[state.pace].hint;
+    $("hud-pace-hint").textContent=dispatch ? LP.dispatch.paceHint() : LP.PACES[state.pace].hint;
   }
   pace.addEventListener("click",e=>{
-    if (e.target.dataset.p) {LP.ideas.setPace(e.target.dataset.p); paintPace();}
+    if (e.target.dataset.p) {LP.ideas.setPace(e.target.dataset.p); paintPace(); if (dispatch) LP.dispatch.paceChanged();}
   });
   chime.onclick=()=>{LP.ideas.setSound(!state.sound); chime.setAttribute("aria-checked",String(state.sound));};
   motion.onclick=()=>{state.still=!S.reduceMotion; LP.save(); S.setMotion(!state.still);};
@@ -167,9 +198,10 @@
   motion.setAttribute("aria-checked",String(!S.reduceMotion));
 
   XF.chatOffsetRight=()=>document.body.classList.contains("rail-open") && innerWidth>=760 ? $("lp-rail").offsetWidth+24 : 0;
-  XF.agent.register("index.html",{getState:()=>({scene:S.scene?.id,ideas_today:LP.ideas.count})});
+  XF.agent.register("index.html",{getState:()=>({scene:S.scene?.id,...(dispatch ? LP.dispatch.context() : {sales:true,ideas_today:LP.ideas.count})})});
   paintScenes(); paintPace();
-  LP.ideas.init();
+  LP.ideas.init(dispatch);
+  if (dispatch) LP.dispatch.init(boot);
   S.setScene(scenes[target()],true);
   document.dispatchEvent(new Event("xf:ready"));
 })();

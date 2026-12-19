@@ -117,7 +117,7 @@
       <header class="drill-head">
         <div class="drill-tools">
           <button data-a="back" aria-label="返回上一级">${icon("back")}返回</button>
-          <span class="drill-tag">经营分析</span>
+          <span class="drill-tag">销售分析</span>
           <button data-a="facts" class="drill-sources" aria-expanded="false" aria-controls="drill-facts" hidden>${icon("book")}数据出处</button>
           <a class="drill-open" target="_blank" rel="noopener" hidden data-a="detail">合同明细${icon("out")}</a>
           <button data-a="close" aria-label="关闭分析" title="关闭（Esc）">${icon("x")}</button>
@@ -153,7 +153,7 @@
       if (!stack.includes(s)) return;
       s.data = d;
       el.querySelector("h2").textContent = d.title || question;
-      el.querySelector(".drill-sub").textContent = [d.period, d.scope, d.source === "mock" ? "演示数据" : ""].filter(Boolean).join("  ·  ");
+      el.querySelector(".drill-sub").textContent = [d.period, d.scope === "全部经营数据" ? "" : d.scope, XF.salesSourceLabel(d.source)].filter(Boolean).join("  ·  ");
       const link = el.querySelector(".drill-open");
       if (d.detail_url) {
         link.setAttribute("href", pageURL(d.detail_url));

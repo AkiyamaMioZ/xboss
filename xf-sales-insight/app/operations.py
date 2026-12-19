@@ -83,14 +83,16 @@ def _indicators(data, p, office):
         actual, goal, prior = _sum(now, key), _sum(now, target), _sum(prev, key)
         if actual is None:
             continue
-        change = None
+        change = ''
         if same and prior is not None and prior > 0:
-            change = Decimal(actual - prior) * 100 / prior
+            change = _percent(actual - prior, prior)
+            if actual > prior and change[0].isdigit():
+                change = '+' + change
         result.append({'label': label, 'value': _money(actual), 'id': qid,
                        'actual': _decimal(Decimal(actual) / 100) + '元',
                        'target': _money(goal) if goal is not None else '',
                        'achievement': _percent(actual, goal),
-                       'change': ('+' if change > 0 else '') + _decimal(change) + '%' if change is not None else ''})
+                       'change': change})
     return result
 
 

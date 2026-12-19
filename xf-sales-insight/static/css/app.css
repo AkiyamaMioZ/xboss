@@ -81,7 +81,7 @@ html, body { margin: 0; }
 body {
   background: var(--bg);
   color: var(--text);
-  font: 14px/1.5 "Inter", system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font: 14px/1.5 "Inter", system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
   -webkit-font-smoothing: antialiased;
   font-feature-settings: "tnum" 0;
 }
@@ -682,3 +682,38 @@ table.data td a:hover { color: var(--brand-ink); text-decoration-color: currentC
   body:not(.lp) .nav {gap:5px;padding:0 9px}
   body:not(.lp) .nav-item {padding-inline:4px}
 }
+
+/* 销售页始终显示合同来源。窄屏把标记移到标题旁，顶栏用带文字的返回入口。 */
+.sales-heading {display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;min-width:0}
+.sales-heading h1 {overflow-wrap:anywhere;min-width:0}
+.sales-heading h1::before {flex:none}
+.sales-source,.sales-back {display:none}
+.sales-nav .nav-menu>a[hidden] {display:none}
+.nav.sales-nav.external-sales .badge {color:#93e3d7;box-shadow:inset 0 0 0 1px #70d4c659}
+@media(max-width:1023px) {
+  .sales-source {display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-size:11.5px;font-weight:500;color:var(--text-2)}
+  .sales-source::before {content:"";border-radius:50%;width:6px;height:6px;background:#eb8e32;flex:none}
+  .sales-nav.external-sales ~ main .sales-source::before {background:#1dafa3}
+}
+@media(max-width:760px) {
+  .nav.sales-nav .nav-brand :is(svg,.sep,.title),.nav.sales-nav .nav-menu>a[href="index.html"] {display:none}
+  .nav.sales-nav .sales-back {display:inline-flex;align-items:center;gap:4px;height:40px;font-size:13px;font-weight:550}
+  .sales-back::before {content:"";width:7px;height:7px;transform:rotate(-45deg);border:solid currentColor;border-width:1.5px 0 0 1.5px}
+}
+
+/* 本机模型只给待验证方向，和前面的已核对事实分开阅读。 */
+.chat-msg .chat-analysis {
+  margin-top: 1px;
+  padding: 9px 12px;
+  background: color-mix(in srgb, #43bcb1 8%, var(--surface));
+  border: 1px solid color-mix(in srgb, #43bcb1 28%, var(--border));
+  border-radius: var(--radius);
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.chat-msg .chat-analysis b { color: var(--text); font-size: 12px; font-weight: 550; }
+.chat-msg .chat-analysis p { margin: 6px 0 0; color: var(--text); }
+.chat-msg .chat-analysis p + p { color: var(--text-2); }
+.chat-title .chat-provider { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+.chat-title > b { flex:none; }

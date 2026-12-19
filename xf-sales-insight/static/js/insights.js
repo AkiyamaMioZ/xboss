@@ -435,7 +435,7 @@
       <p class="quiet">月度经营记录当月发生额。项目和应收是期末快照，分别展示。点击代表处、固定码或单据号查看历月记录。</p>
       ${requested}
       ${!requested && indicators.length?`<div class="ledger-results">${indicators.map(m=>`<div>
-        <span>${esc(m.label)}</span><strong>${esc(m.actual)}</strong><small>${m.target?(m.label==="费用"?"预算 ":"目标 ")+esc(m.target):"未填目标"}${m.achievement?" · "+esc(m.achievement):""}</small>
+        <span>${esc(m.label)}</span><strong>${esc(m.actual)}</strong><small>${m.target?(m.label==="费用"?"预算 ":"目标 ")+esc(m.target):m.label==="费用"?"未填预算":"未填目标"}${m.achievement?" · "+esc(m.achievement):""}</small>
         ${m.id?href({id:m.id},"分析"+esc(m.label)+" "+icon("right"),"text-link",m.id):""}</div>`).join("")}</div>`:""}
       <div class="ledger-body"></div>
       <p class="table-note">当前版本　${esc(current.name)}　·　对应接入时的原表行号，金额已换算为人民币元，缺值为 — 。</p>

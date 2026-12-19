@@ -1,0 +1,103 @@
+/* 车型与车漆沿用场景面板的焦点和触控规则。 */
+#road-garage[hidden] { display: none; }
+#road-garage .pop-row { margin-bottom: 9px; }
+#paint-name { color: var(--tint); font-size: 12px; }
+#road-garage [role=radiogroup] { display: grid; gap: 6px; }
+#road-garage button {
+  display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0;
+  min-height: 38px; cursor: pointer; padding: 0; font-size: 12px; font-weight: 500;
+  background: none; border: 1px solid transparent; color: #dae2eb; border-radius: 9px;
+  transition: background .18s, border-color .18s, color .18s;
+}
+#road-garage button:hover { color: white; background: #ffffff14; }
+#road-garage button:focus-visible { outline: 2px solid var(--tint); outline-offset: 1px; }
+#road-garage .garage-models { grid-template-columns: repeat(3, minmax(0,1fr)); }
+#road-garage .garage-models button { background: #ddeaff0e; }
+#road-garage .garage-models button[aria-checked=true] { border-color: #ffdbaba6; color: var(--tint); background: #ffdbab14; }
+.garage-models svg { fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linejoin: round; stroke-linecap: round; width: 31px; }
+.garage-finishes { margin: 6px -3px -5px; grid-template-columns: repeat(6, minmax(0,1fr)); }
+.garage-finishes i {
+  display: block; width: 100%; max-width: 42px; height: 19px; border-radius: 12px;
+  background: linear-gradient(164deg, #ffffff87 4%, transparent 30%),
+    linear-gradient(155deg, var(--paint-high),var(--paint-base) 57%, var(--paint-low) 110%);
+  box-shadow: inset 0 1px 2px #ffffff42, inset 0 -2px 2px #06081632;
+  border: 1px solid #ffffff38;
+}
+.garage-finishes [aria-checked=true] i { outline: 2px solid var(--tint); outline-offset: 2px; }
+@media (pointer:coarse) {
+  #road-garage button { min-height: 42px; }
+}
+@media (max-width:440px) {
+  #road-garage .garage-models button { flex-direction: column; gap: 2px; padding: 5px 0; }
+  .garage-models svg { width: 38px; }
+  .garage-finishes i { width: min(82%, 36px); }
+}
+
+/* 车库快捷入口与场景菜单共用同一个面板。 */
+.lp #garage-open[hidden], .lp:not(.dispatch):not(.zen) #garage-open { display: none; }
+.lp #garage-open {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  -webkit-tap-highlight-color: transparent;
+  width: auto; padding: 0 13px; border-radius: 24px; font-size: 13px;
+  color: var(--tint); cursor: pointer; white-space: nowrap;
+}
+.lp #garage-open svg { width: 19px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.lp #garage-open:is(:hover,[aria-expanded=true]) { background: rgb(var(--panel)/85%); border-color: var(--tint); }
+.lp .lp-hud:has(#hud-pop:not([hidden])) { z-index: 25; }
+.lp .pop-scenes [data-s=road][aria-checked=false]::after {
+  content: "可换车"; position: absolute; inset: 6px auto auto 6px; border-radius: 5px;
+  background: #102037ba; padding: 1px 5px; color: #ffe2b3; font: 500 11px/1.55 system-ui,sans-serif;
+}
+.lp #hud-pop.garage-only { padding-block: 17px; }
+.lp .garage-only .pop-sec:first-child > :not(.gallery-header), .lp .garage-only .pop-sec:not(:first-child):not(#road-garage) { display: none; }
+.lp .garage-only .gallery-header { margin-bottom: 0; }
+.lp .garage-only #road-garage { padding-top: 10px; margin-top: 8px; }
+.lp .garage-only #road-garage .pop-row { display: none; }
+.lp .garage-only #paint-name { margin-left: auto; margin-right: 9px; }
+@media (min-width: 761px) and (max-width: 1150px) {
+  .lp.dispatch:not(.zen) .scene-dial:has(+ #garage-open:not([hidden])) .turn-scene { display: none; }
+  .lp.dispatch:not(.zen) .lp-hud { gap: 7px; }
+}
+@media (min-width: 761px) and (max-width: 965px) {
+  .lp.dispatch:not(.zen) #garage-open:not([hidden]) ~ #zen { width: 40px; padding: 0; justify-content: center; }
+  .lp.dispatch:not(.zen) #garage-open:not([hidden]) ~ #zen span { display: none; }
+}
+@media (max-width: 1100px) {
+  .lp #garage-open { padding: 0 12px; }
+  .lp #garage-open svg { display: none; }
+}
+@media (max-width: 760px) {
+  .lp #garage-open { font-size: 12px; padding: 0 10px; }
+  .lp.zen #garage-open:not([hidden]) { height: 36px; }
+  .lp.zen .scene-dial:has(+ #garage-open:not([hidden])) #hud-scene > svg:first-child { display: none; }
+}
+@media (max-width: 760px) and (orientation: portrait) {
+  .lp.dispatch:not(.zen) #garage-open {
+    position: fixed; top: calc(var(--band) + 21px); right: var(--gutter);
+    height: 34px; gap: 6px; padding: 0 12px; background: rgb(var(--panel)/63%);
+  }
+  .lp.dispatch:not(.zen) #garage-open svg { display: block; }
+  .lp.dispatch:not(.zen) #hud-pop.garage-only {
+    position: fixed; right: var(--gutter); left: auto; bottom: calc(67px + env(safe-area-inset-bottom));
+    max-width: calc(100vw - 2 * var(--gutter));
+  }
+  .lp:not(.zen) #hud-pop { max-height: calc(100dvh - var(--nav-h) - 83px - env(safe-area-inset-bottom)); }
+  .lp.dispatch:not(.zen) #hud-scene { gap: 5px; padding: 0 7px; }
+  .lp.dispatch:not(.zen) #hud-scene > svg:first-child { display: none; }
+}
+@media (max-height: 420px) {
+  .lp #hud-pop.garage-only { padding: 10px 15px 12px; }
+  .lp .garage-only #road-garage { padding-top: 6px; margin-top: 4px; }
+  .lp .garage-only .garage-finishes { margin-top: 2px; }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .lp.dispatch:not(.zen) #hud-pop.garage-only {
+    position: fixed; left: var(--edge); top: calc(var(--nav-h) + 10px); bottom: auto;
+  }
+  .lp #hud-pop.garage-only { width: clamp(290px, 43vw, 412px); }
+  .lp .garage-only .garage-models button { white-space: nowrap; gap: 4px; }
+  .lp .garage-only .garage-models svg { width: 24px; min-width: 0; }
+}
+@media (max-height: 560px) and (max-width: 760px) and (orientation: landscape) {
+  .lp .garage-only .garage-models svg { display: none; }
+}
