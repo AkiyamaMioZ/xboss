@@ -13,7 +13,7 @@ def retry_data(page, trigger, failures):
     """Fail initial reads only. Any retry control must refresh both sections."""
     for endpoint in failures:
         page.route(f'**/api/{endpoint}?*', lambda route: route.abort(), times=1)
-    page.goto('/')
+    page.goto('/?mode=sales')
     loc = page.locator
     if 'questions' in failures:
         expect(loc('#retry-home')).to_be_visible()
@@ -67,7 +67,7 @@ def unavailable_thumbnails(page):
     page.keyboard.press('Escape')
     page.set_viewport_size(dict(width=1280,height=800))
     wait_scene(page,SCENES[-1])
-    expect(page.locator('.suggestion')).to_have_count(3)
+    expect(page.locator('#route-items .notice-card')).to_have_count(2)
     assert len(attempts)==6, attempts
     page.unroute(pattern, block)
     page.reload()

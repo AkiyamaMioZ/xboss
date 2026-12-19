@@ -58,7 +58,7 @@ def within_screen(page, selector):
 
 def small_screens(page):
     page.emulate_media(reduced_motion='reduce')
-    page.goto('/?scene=space')
+    page.goto('/?mode=sales&scene=space')
     wait_scene(page, 'space')
     loc = page.locator
     expect(loc('.suggestion')).to_have_count(3)

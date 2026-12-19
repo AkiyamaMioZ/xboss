@@ -124,10 +124,11 @@ def action(page, key):
         assert page.evaluate(get)>old, (key,old,page.evaluate(get))
 
 
-def enter_world(page,key):
-    page.goto(f'/?scene={key}&play=1')
+def enter_world(page,key, *, sales=False):
+    page.goto(f'/?scene={key}&play=1' + ('&mode=sales' if sales else ''))
     wait_scene(page,key)
-    page.wait_for_function('LP.stage.zen && LP.stage.H===innerHeight && LP.summary?.revision')
+    ready='LP.summary?.revision' if sales else 'LP.dispatch.context()?.revision'
+    page.wait_for_function('LP.stage.zen && LP.stage.H===innerHeight && '+ready)
     page.evaluate("""() => {window.actions=[];
         LP.stage.on('action',id=>actions.push(id));
     }""")
@@ -229,7 +230,7 @@ def paddle(page):
 
 def fishing(page):
     """Use ordinary inputs and the actual game clock, including the strike window."""
-    enter_world(page,'lake')
+    enter_world(page,'lake',sales=True)
     loc=page.locator
     press=page.keyboard.press
     def phase(name):
@@ -421,7 +422,7 @@ def check_layout(page, w, h):
 
 def controls(page):
     loc = page.locator
-    page.goto('/?scene=lantern')
+    page.goto('/?mode=sales&scene=lantern')
     expect(loc('.suggestion')).to_have_count(3)
     wait_scene(page,'lantern')
     loc('#hud-scene').click()
@@ -493,7 +494,7 @@ def controls(page):
 def scenes(page, touch, keys=SCENES):
     loc=page.locator
     tap = (lambda s:loc(s).tap()) if touch else (lambda s:loc(s).click())
-    page.goto('/?scene=road')
+    page.goto('/?mode=sales&scene=road')
     expect(loc('.suggestion')).to_have_count(3)
     tap('#hud-scene')
     tap('[data-p=quiet]')

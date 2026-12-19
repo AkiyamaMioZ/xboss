@@ -50,7 +50,7 @@ def profile(browser, url, errors):
 
 
 def home(page):
-    page.goto('/')
+    page.goto('/?mode=sales')
     expect(page.locator('.suggestion')).to_have_count(3)
     uid = page.evaluate("localStorage.getItem('xf-uid')")
     assert uid

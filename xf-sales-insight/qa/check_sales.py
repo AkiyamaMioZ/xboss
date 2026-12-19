@@ -244,7 +244,7 @@ def mobile(page):
     page.reload()
     loc('#prefs-toggle').tap()
     expect(loc('#prefs [data-angle=risk]')).to_have_attribute('aria-pressed', 'true')
-    loc('#prefs a').tap()
+    loc('#prefs a[href="review.html"]').tap()
     expect(loc('.rv-text')).to_have_text(custom)
     expect(loc('.rv-facts')).to_contain_text(amount)
     assert query(loc('.rv-act a').get_attribute('href')) == scope
@@ -258,7 +258,7 @@ def mobile(page):
     counts(page, total=5, valid=3, pairs=4, neither=1)
 
     # Even a reviewer approving a fabricated figure cannot put it into training.
-    page.goto('/')
+    page.goto('/?mode=sales')
     loc('#figures [data-period=ytd]').tap()
     assert analysis(page, 'product_name') == dict(period_from=['202601'], period_to=['202611'])
     loc('.drill [data-a=custom]').tap()
@@ -267,7 +267,7 @@ def mobile(page):
     expect(loc('.ai-done')).to_contain_text('找不到')
     loc('.drill [data-a=close]').tap()
     loc('#prefs-toggle').tap()
-    loc('#prefs a').tap()
+    loc('#prefs a[href="review.html"]').tap()
     expect(loc('.rv-item')).to_contain_text('找不到')
     loc('.rv-item [data-v=verified]').tap()
     expect(loc('#list .empty-state')).to_be_visible()
@@ -292,7 +292,7 @@ def main():
                            if r.status >= 400 and '/api/' in r.url else None)
                 context.set_default_timeout(8000)
                 page = context.new_page()
-                page.goto('/')
+                page.goto('/?mode=sales')
                 expect(page.locator('.suggestion')).to_have_count(3)
                 check_width(page)
                 test(page)

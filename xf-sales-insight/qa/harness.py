@@ -9,10 +9,11 @@ from threading import Thread
 
 
 @contextmanager
-def demo_server(*, fixture=None):
+def demo_server(*, fixture=None, live_model=False):
     with TemporaryDirectory(prefix='xboss-sales-') as tmp:
         os.environ['XBOSS_LEARNING_DB'] = str(Path(tmp) / 'feedback.sqlite')
-        os.environ['XBOSS_MODEL'] = ''
+        if not live_model:
+            os.environ['XBOSS_MODEL'] = ''
         os.environ.pop('XBOSS_SALES_CSV', None)
         if fixture is not None:
             os.environ['XBOSS_SALES_CSV'] = str(fixture)
@@ -24,7 +25,8 @@ def demo_server(*, fixture=None):
         port = int(os.getenv('XBOSS_QA_PORT', '0'))
         with ThreadingHTTPServer(('127.0.0.1', port), Handler) as server:
             learning.init()
-            flow.warmup()
+            if not live_model:
+                flow.warmup()
             worker = Thread(target=server.serve_forever, daemon=True)
             worker.start()
             try:
