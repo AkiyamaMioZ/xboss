@@ -15,7 +15,8 @@ from . import __version__, analytics, flow, learning, local_ai, ops_api, ops_que
 
 STATIC = Path(__file__).resolve().parents[1] / 'static'
 XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-_INPUT_LIMITS = {'api/ops/preview': 18 * 1024**2, 'api/ops/meeting/preview': 9 * 1024**2}
+_INPUT_LIMITS = {'api/ops/preview': 18 * 1024**2, 'api/ops/meeting/preview': 9 * 1024**2,
+                 'api/ops/review/preview': 5 * 1024**2}
 
 
 def api(method, path, query, body):
@@ -81,7 +82,8 @@ class Handler(BaseHTTPRequestHandler):
             filename = 'xBoss-operations' if self.path.startswith('/api/ops/') else 'sales'
             self.send_header('Content-Disposition', f'attachment; filename="{filename}.csv"')
         if mime == XLSX:
-            name = 'demo' if 'demo=1' in self.path else 'template'
+            name = 'review-v5' if self.path.startswith('/api/ops/review.xlsx') else (
+                'demo' if 'demo=1' in self.path else 'template')
             self.send_header('Content-Disposition', f'attachment; filename="xBoss-{name}.xlsx"')
         self.end_headers()
         if self.command != 'HEAD':
@@ -106,7 +108,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError('参数应为 JSON 对象')
             data = api('POST' if self.command == 'POST' else 'GET', path[4:],
                        parse_qs(url.query, max_num_fields=200), body)
-            if path == 'api/ops/template.xlsx':
+            if path in ('api/ops/template.xlsx', 'api/ops/review.xlsx'):
                 return self.reply(data, mime=XLSX)
             return self.reply(data, mime='text/csv; charset=utf-8' if isinstance(data, bytes) else 'application/json; charset=utf-8')
         if self.command == 'POST':

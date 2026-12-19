@@ -77,7 +77,7 @@
     rotate(pane,`<a class="connection-card" href="${esc(url)}" data-open="${current.first}" data-with="${current.next}"
         data-seen="${current.first}" data-dim="${esc(feed.questions.find(v=>v.id===current.first).topic)}"
         data-also-dim="${esc(feed.questions.find(v=>v.id===current.next).topic)}">
-        <div class="connection-heading"><span>${icon("pin")}${esc(current.office)}</span><small>${ai?icon("spark")+(current.adaptive?" 延伸提问":badge.question?" 本机拟题":" 本机精选"):"同月联看"}</small>${icon("up")}</div>
+        <div class="connection-heading"><span>${icon("pin")}${esc(current.office)}</span><small>${current.preferred?icon("focus")+" 优先联看":ai?icon("spark")+(current.adaptive?" 延伸提问":badge.question?" 本机拟题":" 本机精选"):"同月联看"}</small>${icon("up")}</div>
         <strong>${esc(ai && badge.question || current.question)}</strong>
         <div class="linked-signals">${rows}</div>
         <span class="connection-note">${esc(ai && badge.check || current.check)}</span>

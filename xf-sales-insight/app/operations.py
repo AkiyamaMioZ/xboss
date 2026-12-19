@@ -256,7 +256,7 @@ def feed(uid, params):
             kpi['id'] = ''
     return {'current': meta, 'period': p, 'office': o, 'topics': TOPICS, 'indicators': indicators,
             'today': learning._now().date().isoformat(), 'ordered': list(ranks), 'questions': questions,
-            'connections': _spotlights(meta, p, o, ranked),
+            'connections': _spotlights(meta, p, o, ranked, personal[0]),
             'available': sum(q['available'] for q in questions), 'size': len(CATALOG), 'tasks': personal[1],
             'alerts': ops_alerts.saved(uid, meta, p),
             'angle': personal[-1], 'risks': sum(q['tone'] == 'risk' for q in questions)}
@@ -266,6 +266,7 @@ def _context(personal, ranked):
     focus, _, _, notes, angle = personal
     return {
         '已关注': [q['title'] for k, q in CATALOG.items() if focus.get(k) == 'watch'][:8],
+        '优先联看': [title for a, b, title, _ in _CONNECTIONS if focus.get(f'{a}.{b}') == 'watch'],
         '会议中选定的经营问题': [i['question'] for i in notes.values()][:8],
         '近期阅读与提问方向': [CATALOG[r['id']]['title'] for r in ranked if '近期' in r['why']][:5],
         '偏好': {'risk': '先看风险', 'growth': '先看增长'}.get(angle, '均衡')
@@ -278,9 +279,15 @@ def brief(uid, params):
         return {'state': 'empty', 'provider': '本地统计规则'}
     candidates = [evaluated[r['id']] for r in ranked[:6]]
     ctx = _context(personal, ranked)
-    pairs = _spotlights(meta, p, o, ranked)
-    pool = _pair_stats(str(learning._DB), meta['revision'], p, o)[3]
-    draft = ops_discovery.propose(pool, {r['id']: r['rank_score'] for r in ranked}, _STANDARD)
+    pairs = _spotlights(meta, p, o, ranked, personal[0])
+    preferred = [a for a in pairs if a.get('preferred')]
+    if preferred:
+        # An explicit review takes precedence over a speculative pairing. The
+        # remaining topics are still available when the user flips through.
+        pairs, draft = preferred, None
+    else:
+        pool = _pair_stats(str(learning._DB), meta['revision'], p, o)[3]
+        draft = ops_discovery.propose(pool, {r['id']: r['rank_score'] for r in ranked}, _STANDARD)
     key = [uid, meta['revision'], p, o, [q['id'] for q in candidates], ctx,
            [(a['office'], a['key']) for a in pairs], (draft['office'], draft['choices']) if draft else None]
     return ops_ai.job('daily', key, candidates, ctx, pairs, draft, retry=params.get('retry') == '1')
@@ -322,6 +329,11 @@ def detail(uid, params, explain=False):
         summary['lead'] = next(iter(change['rows']), None)
     also = learning._text(params.get('also'), 60)
     discovery = ops_discovery.build(o, evaluated, k, also, _STANDARD) if also else None
+    # A link from the complete list stays verifiable even when the reader has
+    # muted it in their personal recommendations.
+    if o and also and frozenset((k, also)) in _STANDARD:
+        pairs = _pair_stats(str(learning._DB), meta['revision'], p, o)[0]
+        discovery = next((a for a in pairs if {a['first'], a['next']} == {k, also}), None)
     return {'changes': summary, 'discovery': discovery,
             'question': dict(_limited(q), **_short(q, personal, rank)), 'period': p, 'office': o,
             'revision': meta['revision'], 'previous': history, 'related': [_short(r, personal) for r in related]}
@@ -622,20 +634,22 @@ def linked(params):
                 revision=meta['revision'], matches=sum(case['count'] for case in cases))
 
 
-def _spotlights(meta, p, o, ranked):
+def _spotlights(meta, p, o, ranked, focus):
     weights = {r['id']: r['rank_score'] for r in ranked}
     pairs, _, _, _ = _pair_stats(str(learning._DB), meta['revision'], p, o)
-    matches = [a for a in pairs if a['first'] in weights and a['next'] in weights]
+    matches = [dict(a, preferred=focus.get(a['key']) == 'watch') for a in pairs
+               if a['first'] in weights and a['next'] in weights and focus.get(a['key']) != 'mute']
     # Two offices can have the same pair but very different exposure. Keep the
     # result independent of spreadsheet row order, and include a real code link if possible.
-    matches.sort(key=lambda a: (-(weights[a['first']] + weights[a['next']] + a['intensity']),
+    matches.sort(key=lambda a: (not a['preferred'], -(weights[a['first']] + weights[a['next']] + a['intensity']),
                                 -a['intensity'], a['office'], a['key']))
     if o:
         # A link opened from the company view must remain accessible even if
         # this office has many higher-ranked matches.
         return matches
     chosen, offices, keys = [], set(), set()
-    anchored = next((a for a in matches if a['key'] == 'project_delay.ar_projects'), None)
+    anchored = None if any(a['preferred'] for a in matches) else next(
+        (a for a in matches if a['key'] == 'project_delay.ar_projects'), None)
     for a in matches:
         if anchored and a['office'] == anchored['office'] and a is not anchored:
             continue

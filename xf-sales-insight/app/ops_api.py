@@ -1,5 +1,5 @@
 """本机经营数据、问题、纪要服务。"""
-from . import learning, local_ai, meetings, operations, ops_alerts, ops_monitor, ops_query, ops_store
+from . import learning, local_ai, meetings, operations, ops_alerts, ops_monitor, ops_query, ops_review, ops_store
 
 
 def dispatch(method, path, query, body, uid):
@@ -8,6 +8,10 @@ def dispatch(method, path, query, body, uid):
         fields = {key: v[0] for key, v in query.items() if v}
         if path == 'sources':
             return ops_store.overview()
+        if path == 'review.xlsx':
+            return ops_review.template()
+        if path == 'review':
+            return ops_review.current(uid)
         if path == 'template.xlsx':
             return ops_store.template(fields.get('demo') == '1')
         if path == 'meetings':
@@ -42,6 +46,10 @@ def dispatch(method, path, query, body, uid):
             return operations.entity(fields)
     else:
         body = dict(body, uid=uid)
+        if path == 'review/preview':
+            return ops_review.preview(uid, body)
+        if path == 'review/apply':
+            return ops_review.apply(uid, body)
         if path == 'suggest':
             return ops_store.suggest(body)
         if path == 'preview':

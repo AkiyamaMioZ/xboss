@@ -24,3 +24,4 @@ xf-sales-insight/data/*
 !xf-sales-insight/data/samples/
 xf-sales-insight/data/samples/*
 !xf-sales-insight/data/samples/伙伴作战地图-演示.xlsx
+!xf-sales-insight/resources/review-v5.xlsx
