@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
-from app import learning, local_ai, operations as op, ops_ai, ops_discovery as discover, ops_query as query, ops_store
+from app import learning, local_ai, operations as op, ops_ai, ops_discovery as discover, ops_match, ops_query as query, ops_store
 
 
 class Conversation(unittest.TestCase):
@@ -134,6 +134,92 @@ class Conversation(unittest.TestCase):
             draft = job.call_args.args[-1]
             self.assertNotIn(k, draft['active'])
             self.assertTrue(all(k not in pair for pair in draft['choices']))
+
+    def test_every_link_title_has_the_same_scope_and_both_verified_facts(self):
+        cases = op.linked(self.scope)['cases']
+        self.assertEqual(len(cases), 9)
+        with patch.object(local_ai, 'generate', side_effect=AssertionError('unexpected model call')):
+            for case in cases:
+                with self.subTest(key=case['key']):
+                    result = self.send(case['question'], mode='data', source='ledger', metric='revenue')
+                    ctx = result['ops_context']
+                    self.assertEqual((ctx['mode'], ctx['source']), ('links', case['key']))
+                    self.assertNotIn('metric', ctx)
+                    self.assertIn(f"{case['count']} 家同时触发", result['reply'])
+                    for match in case['matches'][:5]:
+                        self.assertIn(match['office'], result['reply'])
+                        for fact in match['facts']:
+                            self.assertIn(fact['headline'], result['reply'])
+        questions = {case['key']: case['question'] for case in cases}
+        self.assertIn('回款未达标', questions['kpi_orders.flow_run'])
+        self.assertIn('从达标转为未达标', questions['flow_yoy.kpi_turn'])
+
+    def test_opposite_or_unknown_conditions_cannot_silently_reuse_a_positive_filter(self):
+        questions = (
+            '哪些代表处收入达标还超支', '本月收入达标还超预算的是谁', '哪些代表处未超预算但收入未达标',
+            '哪些代表处预算超支超过100万元而且收入未达标', '哪些代表处预算有结余且收入已达标',
+            '订货没达标但回款达标', '订货未达标的代表处，回款完成率如何', '本月订货和回款都没达标',
+            '订货未达标且回款连续低于收入', '回款达标但没有长期逾期的代表处',
+            '本月回款未达标还有哪些长期逾期款', '回款没完成目标，账上有逾期款的代表处',
+            '收入同比环比均上升，从达标转为未达标，还差多少', '收入同比环比均下降，未从达标转为未达标',
+            '费用增加、收入上升，毛利能覆盖费用吗', '收入下降、回款下降，同时有哪些新增逾期',
+            '回款不低于收入但有逾期款', '回款低于收入但没有逾期的代表处',
+            '安庆同月联看', '同月联看安庆', '同月联看，北京和上海', '上海以外的同月联看',
+            '同月联看，按部门看超预算但收入未达标', '近三个月超预算且收入未完成目标的代表处')
+        with patch.object(local_ai, 'generate', side_effect=AssertionError('unsupported conditions must not be guessed')):
+            for text in questions:
+                with self.subTest(text=text):
+                    result = self.send(text, office='北京代表处')
+                    self.assertNotIn('ops_context', result, text)
+                    self.assertNotIn('sources', result, text)
+                    self.assertTrue(result['reply'])
+
+    def test_same_month_links_keep_both_general_and_specific_followups(self):
+        overall = self.send('同月联看')
+        older = self.send('上月呢', overall)
+        office = self.send('北京呢', older)
+        self.assertEqual(office['ops_context']['period'], '202610')
+        self.assertEqual(office['ops_context']['office'], '北京代表处')
+        self.assertEqual(office['ops_context']['mode'], 'links')
+        self.assertNotIn('source', office['ops_context'])
+        self.assertNotIn('ops_context', self.send('安庆呢', office))
+        selected = self.send('有哪些代表处超预算还收入不达标', overall)
+        last = self.send('上月呢', selected)
+        self.assertIn('0 家同时触发', last['reply'])
+        current = self.send('这个月呢', last)
+        self.assertIn('2 家同时触发', current['reply'])
+        self.assertEqual(current['ops_context']['source'], 'budget_pressure.kpi_gap')
+        self.assertNotIn('source', self.send('同月联看', current)['ops_context'])
+        self.assertNotIn('ops_context', self.send('上月呢', mode='links', source='stale.filter'))
+
+    def test_known_single_questions_do_not_gain_extra_conditions(self):
+        for text, key in (
+            ('哪些代表处预算有结余但收入没有完成目标', 'budget_room'),
+            ('本月哪些代表处收入从达标转为未达标', 'kpi_turn'),
+            ('哪些代表处回款达标但有逾期款', 'ar_cash'),
+            ('哪些代表处订货达标但回款没完成目标', 'kpi_orders'),
+            ('哪些代表处订货收入回款都没达标', 'kpi_all'),
+            ('哪些项目既延期，又有逾期款未收', 'ar_projects'),
+        ):
+            with self.subTest(text=text):
+                ctx = self.send(text)['ops_context']
+                self.assertEqual(ctx.get('id'), key)
+                self.assertNotEqual(ctx.get('mode'), 'links')
+
+    def test_generated_question_must_not_invert_a_goal_or_overrun(self):
+        base = dict(title='哪些代表处订货达标，回款未达标？', keywords=[])
+        self.assertTrue(ops_match.valid_question('哪些代表处回款未达标但订货达标？', base))
+        for question in ('哪些代表处订货未达标而回款达标？', '哪些代表处订货达标且回款达标？'):
+            self.assertFalse(ops_match.valid_question(question, base))
+        base = dict(title='超预算的同时，收入距目标还差多少？', keywords=[])
+        self.assertFalse(ops_match.valid_question('未超预算的同时，收入距目标还差多少？', base))
+        questions = {row['key']: dict(title=row['question'], keywords=[]) for row in op.linked(self.scope)['cases']}
+        for key, short, valid in (
+            ('kpi_orders.flow_run', '订货达标，回款比收入少多少？', '订货达标，回款未达标，连续三月回款低于收入多少？'),
+            ('flow_yoy.kpi_turn', '收入同比环比都下降，离目标还差多少？', '收入同比环比下降，刚转为未达标还差多少？'),
+        ):
+            self.assertFalse(ops_match.valid_question(short, questions[key]))
+            self.assertTrue(ops_match.valid_question(valid, questions[key]))
 
 
 if __name__ == '__main__':

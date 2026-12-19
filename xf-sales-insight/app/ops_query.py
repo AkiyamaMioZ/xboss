@@ -73,19 +73,91 @@ def _entity(code, kind, data, p, o):
     return exact[0]
 
 
-# These combinations require two independent results in the same accounting scope.
+# 联看只能选择已定义的双题条件。两个信号要求同月、同一代表处。
+_LINKS = {a + '.' + b: title for a, b, title, _ in operations._CONNECTIONS}
+_LINK_TITLES = {ops_match.normalize(title): key for key, title in _LINKS.items()}
+_LINK_WORDS = re.compile(r'关联发现|同月联看|一起触发|联看问题')
+
+
+def _check_link_scope(text, office):
+    """概览没有指标名可辅助识别地名。检查剩余文本，避免“安庆同月联看”沿用上次范围。"""
+    parts = ops_match.normalize(_LINK_WORDS.sub('', text))
+    if office:
+        for name in (office, re.sub(r'(代表处|办事处|分公司)$', '', office)):
+            if name:
+                parts = parts.replace(ops_match.normalize(name), '')
+    parts = re.sub(r'请问|请|帮我|麻烦|打开|进入|查看|再看|切换到|换成|换到|回到|改成|改为|只看|看看|看|'
+                   r'还有哪些|有哪几家|有哪些|哪些|多少家|多少|全部|所有|各个?|每个|全公司|全国|整体|不限|取消筛选|'
+                   r'当前|最新|上上?|当|这|本|个月|去年|同期|的|呢|那|吧|月份?|期|年|'
+                   r'[0-9./\-一二三四五六七八九十〇零]+|代表处|办事处|分公司|地区|区域|结果|情况|清单|列表', '', parts)
+    if parts:
+        raise ValueError('联看范围不明确，请指定台账中的代表处和一个会计月。')
+
+
 def _link(text):
-    for key, a, b in (
-            ('budget_pressure.kpi_gap', r'超预算|预算超|费用超|超支', r'收入|营收'),
-            ('roi_change.roi_margin', r'费用上升|费用增加|增投|投入增加', r'毛利'),
-            ('flow_slippage.ar_new', r'回款.{0,4}(?:降|减|少|落)', r'刚逾期|转逾期|新增逾期'),
-            ('ar_cash.ar_age', r'(?:回款|收款).{0,5}(?:达标|完成)', r'账龄|九十天|90天|长期逾期'),
-            ('kpi_orders.flow_run', r'(订货|订单).{0,4}(达标|完成)', r'连续.{0,4}回款|回款连续'),
-            ('project_stale.project_accept', r'停滞|没动|未推进|未进展', r'验收'),
-            ('flow_yoy.kpi_turn', r'收入同比|收入环比|收入下降', r'转为未达标|转为落后'),
-            ('flow_cash.ar_overdue', r'回款.{0,5}(?:低于|落后|跟不上|小于|少于).{0,3}收入', r'逾期|欠款')):
-        if re.search(a, text) and re.search(b, text):
-            return key
+    clean = ops_match.normalize(text)
+    if clean in _LINK_TITLES:
+        return _LINK_TITLES[clean]
+
+    def has(pattern):
+        return bool(re.search(pattern, clean))
+
+    def choose(key, supported):
+        if not supported:
+            raise ValueError('这组条件与现有联看口径不同，请拆开提问。可联看“' + _LINKS[key] + '”')
+        if has(r'按客户|按产品|按项目|按合同|按行业|按人|按部门|各客户|各项目|每个项目|同一个项目|同一项目|'
+               r'哪些客户|哪家客户|多少客户|哪些单据|单据有哪些'):
+            raise ValueError('联看按同一会计月和代表处核对两项条件，不能按客户、项目或部门重新分组。')
+        if (has('年内|今年以来|年初至今|年度累计|前[三3]个?月|最近[六6]个?月')
+                or key != 'kpi_orders.flow_run' and has('(?:近|过去|连续)[三3]个?月')):
+            raise ValueError('联看以单个会计月为准，请指定截止月份。')
+        measured = re.sub('超过(?:90|九十)天', '', clean) if key == 'ar_cash.ar_age' else clean
+        if re.search(r'[0-9一二三四五六七八九十百千]+(?:万|元|亿|%|成|天)', measured):
+            raise ValueError('联看采用固定条件。自定义金额、天数或比例请单独提问。')
+        return key
+
+    states = ops_match.goal_states(text)
+    income, order, cash = states['revenue'], states['orders'], states['cash']
+    late = not ops_match.excludes_condition(clean, 'late')
+    if has('超支|超(?:出|过)?(?:费用)?预算|预算超|费用超(?:了|标)') and has('收入|营收'):
+        return choose('budget_pressure.kpi_gap', not ops_match.excludes_condition(clean, 'over')
+                      and income == {'miss'})
+
+    if has('毛利') and has('费用(?:上升|增加|上涨|增长|下降|减少)|增投|投入增加'):
+        return choose('roi_change.roi_margin',
+                      has('费用(?:上升|增加|上涨|增长)|增投|投入增加')
+                      and has('(?:收入|营收).{0,4}(?:下降|减少|回落|下滑)')
+                      and not has('毛利.{0,4}(?:高于|已覆盖|不低于|足以覆盖)|费用未增加|收入未下降'))
+
+    if has('刚逾期|转为?逾期|新增逾期') and has('(?:回款|收款).{0,4}(?:降|减|少|落|涨|增|升)'):
+        return choose('flow_slippage.ar_new', late and has('(?:收入|营收).{0,4}(?:增|升|涨)')
+                      and has('(?:回款|收款).{0,4}(?:降|减|少|落)')
+                      and not has('(?:没|未|不)(?:增长|增加|升|涨|下降|减少|降|落)'))
+
+    if cash and has('账龄|九十天|90天|长期逾期'):
+        return choose('ar_cash.ar_age', late and cash == {'met'} and
+                      has('长期逾期|长账龄|逾期超过(?:90|九十)天|超过(?:90|九十)天的?逾期'))
+
+    if order and has('连续.{0,5}回款|回款.{0,6}连续'):
+        return choose('kpi_orders.flow_run', order == {'met'} and cash == {'miss'}
+                      and has('(?:落后|低于|少于|跟不上|比)收入') and not has('(?:不低于|高于|超过)收入'))
+    if order and cash and (order != {'met'} or cash != {'miss'}) and not has('达成率|完成率|达标率|收入|营收'):
+        raise ValueError('可核对“订货达标、回款未达标”的代表处。其他组合请分开查询各项目标。')
+
+    if has('延期项目|项目.{0,4}延期|固定码.{0,4}延期') and has('逾期|欠款'):
+        if not late or has('联看|延期项目中'):
+            return choose('project_delay.ar_projects', late)
+
+    if has('停滞|没动|未推进|未进展') and has('验收') and has('长期|同时|分别|联看|也有'):
+        return choose('project_stale.project_accept', not has('已推进|已完成|进度正常|正常验收'))
+
+    if has('收入|营收') and has('同比|环比') and has('转为?未达标|转为?落后|转为?达标|走弱.{0,6}目标'):
+        return choose('flow_yoy.kpi_turn', has('同比') and has('环比') and has('下降|减少|走弱|下滑|双降')
+                      and has('转为?未达标|转为?落后')
+                      and not has('增加|上升|上涨|增长|未下降|(?:没|未|不)(?:有|再)?(?:从|由)?(?:达标)?转'))
+
+    if has('(?:回款|收款).{0,5}(?:低于|落后|跟不上|小于|少于|高于|超过|多于).{0,3}(?:收入|营收)') and has('逾期|欠款'):
+        return choose('flow_cash.ar_overdue', late and not has('(?:未|没|不)(?:低于|落后|小于|少于)|高于|超过|多于'))
     return ''
 
 
@@ -191,14 +263,15 @@ def query(uid, body):
     original = p, o
     data = operations._snapshot(meta['revision'])
     remainder, code, kind = _extract_key(text, data)
-    o = ops_scope.office(remainder, meta['offices'], o)
+    o = ops_scope.office(_LINK_WORDS.sub('', remainder), meta['offices'], o)
     p = ops_scope.period(remainder, meta, p)
     relative = (original != (p, o) or _ALL.search(text) or _RELATIVE.search(text) or text.endswith(('呢', '呢?')))
     specific = re.search('这个项目|该项目|此项目|这个固定码|这笔|该单据|这张|这项|对应单据|相关单据|关联单据|它的', text)
     if specific and not code and not body.get('key'):
         raise ValueError('请先指定要查询的单个固定码或单据号。')
     explain = bool(_EXPLAIN.search(text))
-    if not code and body.get('key') and (specific or (relative or explain) and not ops_match.business(text)):
+    if not code and body.get('key') and not _LINK_WORDS.search(text) and (
+            specific or (relative or explain) and not ops_match.business(text)):
         code = learning._text(body['key'], 400)
         kind = learning._text(body.get('source'), 20)
         if kind not in ('projects', 'receivables'):
@@ -209,8 +282,19 @@ def query(uid, body):
     matches = ops_match.scores(text)
     # An explicit question title always keeps its original business definition.
     exact = bool(matches and matches[0][0] == 100)
-    spec = None if entity or exact else ops_monitor.parse(text)
-    if not spec and body.get('mode') == 'alerts' and body.get('rule') and not entity and not ops_match.business(text):
+    pair_key = _link(text) if not entity and not exact else ''
+    all_links = not entity and not exact and bool(_LINK_WORDS.search(text))
+    if all_links and not pair_key and ops_match.business(text):
+        raise ValueError('这组条件没有对应的联看问题。可打开“同月联看”查看全部组合，或分开提问。')
+    keep_links = (not entity and not exact and body.get('mode') == 'links' and relative
+                  and not ops_match.business(text) and not all_links)
+    if keep_links:
+        pair_key = learning._text(body.get('source'), 80)
+    if keep_links or all_links and not pair_key:
+        _check_link_scope(text, o)
+    linked = pair_key or all_links or keep_links
+    spec = None if entity or exact or linked else ops_monitor.parse(text)
+    if not spec and body.get('mode') == 'alerts' and body.get('rule') and not entity and not linked and not ops_match.business(text):
         adjust = re.fullmatch(r'(?:改为|换成|改成|换到|那|改到|调到)?\s*(\d+(?:\.\d+)?)\s*(天|万元|%)\s*(?:呢|如何)?[?。]?', text)
         if adjust:
             stored = ops_monitor.normalize(body)
@@ -231,16 +315,12 @@ def query(uid, body):
         return {'type': 'insight', 'mode': 'alerts', **spec, 'period': p, 'office': o, 'revision': meta['revision'],
                 'provider': '本地条件筛查', 'title': report['title'], 'name': meta['name'], 'topic': '个人提醒',
                 'direct': report['title'] + '。' + report['headline'] + detail, 'available': bool(report['covered'])}
-    fields = None if entity or exact or re.search('花的钱|换来了|花出去|钱投|砸钱|划算', text) else ops_amounts.detect(text, body, relative and not ops_match.business(text))
-    pair_key = _link(text) if not entity and not exact else ''
-    if not pair_key and body.get('mode') == 'links' and relative and not ops_match.business(text):
-        pair_key = learning._text(body.get('source'), 80)
-    if pair_key or (not entity and re.search('关联发现|同月联看|一起触发', text)):
+    if linked:
         data_links = operations.linked(dict(body, period=p, office=o))
         cases = [a for a in data_links['cases'] if not pair_key or pair_key == a['key']]
-        selected = cases[0] if pair_key else None
         if not cases:
             raise ValueError('请选择可计算的关联问题。')
+        selected = cases[0] if pair_key else None
         if selected:
             learning.events({'uid': uid, 'items': [
                 {'kind': 'ask', 'item': i, 'dim': CATALOG[i]['topic']} for i in (selected['first'], selected['next'])]})
@@ -252,15 +332,21 @@ def query(uid, body):
                 line = f"{case['comparable']} 家可核对，{case['count']} 家同时触发。"
             else:
                 line = '缺少两项都能计算的代表处，未判断。'
-            if case['count']:
-                line += '、'.join(r['office'] for r in case['matches'][:5])
+            if case['count'] and selected:
+                line += '\n' + '\n'.join(
+                    r['office'] + '　' + '。'.join(q['headline'] for q in r['facts'])
+                    for r in case['matches'][:5])
                 if case['count'] > 5:
-                    line += '等'
+                    line += '\n其余代表处可打开联看明细查看。'
+            elif case['count']:
+                line += '、'.join(r['office'] for r in case['matches'][:5]) + ('等' if case['count'] > 5 else '')
             facts.append(case['question'] + ' ' + line)
         return {'type': 'insight', 'mode': 'links', 'source': pair_key, 'name': meta['name'],
                 'revision': meta['revision'], 'period': p, 'office': o, 'topic': '同月联看',
                 'direct': '\n'.join(facts) if facts else '本期没有同时触发的组合，请查看各组可比范围。',
                 'provider': '本地交叉核对', 'title': '同月联看'}
+    filtered = ops_match.filtered_question(text) if not entity and not exact else ''
+    fields = None if entity or exact or filtered or re.search('花的钱|换来了|花出去|钱投|砸钱|划算', text) else ops_amounts.detect(text, body, relative and not ops_match.business(text))
     if fields:
         table = ops_amounts.summarize(data, p, o, fields)
         k = table['amounts'][0]['id']
@@ -275,6 +361,8 @@ def query(uid, body):
         k, provider = entity['id'], '本地编号匹配'
     elif exact:
         k, provider = matches[0][1], '本地问题库'
+    elif filtered:
+        k, provider = filtered, '本地问题库'
     elif re.search('项目|固定码|交货', text) and re.search('没动静|没有动静|卡在|卡住|没推进|没进展|没动过', text):
         k, provider = 'project_stale', '本地问题库'
     elif re.search('订单|订货', text) and re.search('不错|达标|完成|好看', text) and re.search('钱|回款', text):

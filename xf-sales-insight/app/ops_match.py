@@ -78,6 +78,74 @@ def business(text):
                           r'项目|固定码|kpi|[订定]收回|订货|定货|订单|收入|营收|支出|毛利|达标|账龄|目标|成本|roi', text, re.I))
 
 
+_SUBJECT = re.compile(r'订货|定货|订单|签单|回款|(?<!应)收款|营收|收入|费用|预算|支出|毛利|差旅|项目|逾期')
+_MEASURES = {'订货': 'orders', '定货': 'orders', '订单': 'orders', '签单': 'orders',
+             '回款': 'cash', '收款': 'cash', '收入': 'revenue', '营收': 'revenue'}
+_GOAL_STATE = re.compile(
+    r'(?P<negative>没有|没能|没|未能|未|不曾|不是|不|并非)?(?:按期|如期|能|完全|全部|如数|成功)?'
+    r'(?:达标|达成(?!率)|完成(?!率|度|日)|达到(?:了)?(?:既定)?目标|过线|达线)|'
+    r'(?P<short>低于目标|目标未完成|还差|仍差|距目标|离目标|有(?:多少)?缺口|差目标)|'
+    r'不低于目标|高于目标|超出目标|超过目标|超额')
+
+
+def goal_states(text):
+    """按指标识别达标方向。“订货达标，回款没达标”不能匹配成两者都达标。"""
+    result = {name: set() for name in ('orders', 'cash', 'revenue')}
+    parts = _SUBJECT.split(text)
+    for term, tail in zip(_SUBJECT.findall(text), parts[1:]):
+        if term not in _MEASURES:
+            continue
+        for hit in _GOAL_STATE.finditer(tail[:20]):
+            result[_MEASURES[term]].add('miss' if hit['negative'] or hit['short'] else 'met')
+    return result
+
+
+_NOT_OVER = re.compile(r'(?:未|不|没有|没|无|非|并非|还没|尚未)(?:发生|出现|能)?(?:超支|超(?:出|过)?(?:费用)?预算)|'
+                       r'预算(?:还)?(?:有结余|有余量|有剩余|有富余|内)|低于预算')
+_NOT_LATE = re.compile(r'(?:没有|无|未|没|从未|不存在|不含|排除)(?:任何|发生|出现)?(?:新的?|长期|新增|转为|转)?'
+                       r'(?:逾期|欠款|延期)|(?:逾期|欠款).{0,4}(?:已结清|已收清|已清零)')
+
+
+def excludes_condition(text, condition):
+    """否定词要与它修饰的条件一起判断，避免把“未达标”截成“达标”。"""
+    return bool((_NOT_OVER if condition == 'over' else _NOT_LATE).search(text))
+
+
+def filtered_question(text):
+    """优先处理明确的组合筛选，避免把未命中的条件交给近义词匹配。"""
+    states = goal_states(text)
+    income, cash, orders = (states[key] for key in ('revenue', 'cash', 'orders'))
+    listing = re.search('哪|谁|几家|多少家|的代表处|名单|列出', text)
+    metrics = {_MEASURES[m] for m in _SUBJECT.findall(text) if m in _MEASURES}
+    if re.search('收入|营收', text) and re.search('转为?未达标|转为?落后', text):
+        if re.search('(?:没|未|不)(?:有|再)?(?:从|由)?(?:达标)?转', text):
+            raise ValueError('可查看上月收入达标、本月未达标的代表处。其他变化请分别查询两个月。')
+        return 'kpi_turn'
+    if ((re.search('[订定]收回', text) or len(metrics) == 3) and re.search('达标|未完成|没完成', text)
+            and re.search('都|全部|同时|均|三项|几项', text)):
+        return 'kpi_all'
+    if metrics == {'orders', 'cash'} and 'miss' in orders:
+        raise ValueError('可查订货已达标而回款未达标的代表处。要看订货未达标，请单独查询订货达成率。')
+    if listing and re.search('(?:没有|没|未|不|无)(?:超支|超(?:出|过)?预算)', text):
+        raise ValueError('当前按超预算筛查。要核对未超预算的代表处，请查看各代表处预算执行明细。')
+    if income and re.search('预算.{0,4}(?:结余|余量|余额|有余|剩余)|还(?:剩|有)多少预算', text):
+        if income == {'miss'} and not re.search('(?:没有|无|没)(?:预算)?(?:结余|余量|余额|剩余)|不剩', text):
+            return 'budget_room'
+        raise ValueError('可以核对预算有结余且收入未达标的代表处。其他组合请分别查询。')
+    if (cash and re.search('逾期|欠款', text) and not re.search('假设|如果|全收|全部|全额|都收回|催回|追回', text)):
+        if cash == {'met'} and not _NOT_LATE.search(text):
+            return 'ar_cash'
+        raise ValueError('可以核对回款达标后仍有逾期的代表处。其他组合请分别查询回款目标与逾期款。')
+    if (listing or re.search('都|均|全部', text)) and re.search('达标(?!率)|未完成|没完成', text):
+        if len(metrics) >= 2:
+            if metrics == {'orders', 'cash'} and orders == {'met'} and cash == {'miss'}:
+                return 'kpi_orders'
+            raise ValueError('无法按这组达标条件筛选。可查“订货达标，回款未达标”或订收回三项的达标分布。')
+        if income == {'miss'}:
+            return 'kpi_gap'
+    return ''
+
+
 def unsupported_name(text, source):
     """Generated copy need not introduce a city, company, or personal name."""
     names = re.findall(r'西宁|南宁|太原|大理|唐山|兰州|贵阳|拉萨|乌鲁木齐|海口|呼和浩特', text)
@@ -106,6 +174,20 @@ def _trends(text):
 def consistent_question(text, q, extra=''):
     """允许改写词序和问法。原题/本期事实未提供的指标方向和条件一律不用。"""
     source = q['title'] + '。' + extra
+    scope = goal_states(source)
+    asked = goal_states(text)
+    if any(states and not states <= scope[metric] for metric, states in asked.items()):
+        return False
+    # 两个联看标题各有额外筛选条件。改写若省略其中一项，会把读者带到更小的样本范围。
+    if '连续' in q['title'] and scope['orders'] == {'met'} and scope['cash'] == {'miss'}:
+        if (asked['orders'] != {'met'} or asked['cash'] != {'miss'} or '收入' not in text
+                or not re.search('连续三个月|连续三月', text)):
+            return False
+    if all(term in q['title'] for term in ('同比', '环比', '转为未达标')):
+        if not ('同比' in text and '环比' in text and _FALL.search(text) and re.search('转为?未达标|转为?落后', text)):
+            return False
+    if any(check.search(text) and not check.search(source) for check in (_NOT_OVER, _NOT_LATE)):
+        return False
     if not set(_trends(text)) <= set(_trends(source)):
         return False
     if any(pattern.search(text) and not pattern.search(source) for pattern in (_RISE, _FALL)):
