@@ -410,6 +410,24 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(records(qs['project_progress'])[0][-1], '-5.5个百分点')
         self.assertEqual(metrics(qs['project_progress'])['可比较'], '1个')
 
+    def test_explicit_no_risk_differs_from_blank_and_qualified_statements(self):
+        clean = ['无风险。', '暂无风险。', '未发现风险', '暂无明显风险', '目前未见异常', '尚未发现风险点！',
+                 '0', '无', ' no risk ', '正常', '否', '目前没有任何风险']
+        blank = [None, '', '  ', '—']
+        flagged = ['无风险，但验收材料未齐', '无新增风险，旧问题仍待解决', '无重大风险', '暂无回款']
+        rows = [project(str(i), risk=text) for i, text in enumerate(clean + blank + flagged)]
+        q = run_questions(projects=rows)['project_risk']
+        self.assertEqual(metrics(q)['有风险记录'], f'{len(flagged)}个')
+        self.assertEqual(metrics(q)['风险栏空白'], f'{len(blank)}个')
+        self.assertCountEqual([row[-1] for row in records(q)], flagged)
+        q = run_questions(projects=rows[:len(clean)])['project_risk']
+        self.assertIn('均已填写', q['summary'])
+        self.assertNotIn('空白', q['action'])
+        self.assertEqual(q['tone'], 'neutral')
+        completed = run_questions(projects=[project('A', stage='完成')])['project_risk']
+        self.assertIn('没有未完项目', completed['headline'])
+        self.assertNotIn('均已填写', completed['summary'])
+
     def test_customer_and_risk_records_are_not_duplicates_of_project_totals(self):
         rows = [project('A', risk='暂无风险'), project('B', risk='需要补验收材料'),
                 project('C', stage='完成', risk='历史风险', progress=100),

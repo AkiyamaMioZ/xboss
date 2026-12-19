@@ -538,6 +538,8 @@ def task(uid, body):
         raise ValueError('缺少数据，暂时无法跟进此结论')
     key = (uid, meta['revision'], p, o, k)
     with learning._db(True) as cx:
+        if ops_store._active(cx)[0] != meta['revision']:
+            raise ValueError(_STALE)
         if state != 'remove':
             cx.execute('INSERT OR REPLACE INTO ops_actions VALUES (?,?,?,?,?,?,?,?,?)',
                        (*key, state, note or q['action'], due, learning._now().strftime('%Y-%m-%d %H:%M')))

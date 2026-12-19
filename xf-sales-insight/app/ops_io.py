@@ -40,7 +40,7 @@ _FIELDS = {
     'progress': ('完成度', 'progress', '0 至 100 或百分比，如 68%', '进度 进度百分比 完成率 项目进度 完成比例 当前进度 项目完成度'),
     'plan_date': ('计划完成日', 'date', '如 2026-12-31', '计划日期 计划完成日期 计划完工日期 预计完成日 预计完成日期 计划完成时间 计划交付日 计划交付日期'),
     'updated': ('最后推进日', 'date', '不晚于当月最后一天', '最后更新时间 最近推进日期 最近推进日 最后推进日期 更新日期 更新时间 最后更新日 最后更新日期 最近跟进日 最新进展日期 updated_at'),
-    'risk': ('风险', 'text', '可选，简要说明明确的风险事实', '风险描述 风险说明 已知风险 风险点 风险事项 风险原因 阻塞事项'),
+    'risk': ('风险', 'text', '已核实无风险可填“无风险”，尚未核实请留空', '风险描述 风险说明 已知风险 风险点 风险事项 风险原因 阻塞事项'),
     'invoice': ('单据号', 'text', '同月全表唯一，建议文本格式', '发票号 发票号码 发票编号 单据编号 应收编号 应收单号 应收单据号 账单号 invoice_no'),
     'paid': ('累计已收', 'money', '截至月末已收金额，未收请填 0', '累计已收金额 已收 已收款 已收金额 已收款金额 已回款 已回款额 已回款金额 累计收款 累计回款 累计回款额 累计实收金额'),
     'due': ('到期日', 'date', '合同约定到期日，如 2026-12-31', '应收到期日 到期日期 到期时间 应收日期 约定回款日 约定付款日 应回款日期 due_date'),
@@ -244,8 +244,11 @@ def _styles(book):
         code = re.sub(r'"[^"]*"|\[[^\]]*\]|\\.', '', display)
         # [$-409] 是区域格式，[$¥-804] 是人民币格式，[$$-409] 才带美元符号。
         currency = re.sub(r'\[\$([^\]-]*)(?:-[^\]]+)?\]', r'\1', display)
-        units = set(re.findall(r'(?:人民币)?(千元|万元|亿元|元)', currency))
-        if _UNSUPPORTED_UNIT.search(currency):
+        # 自定义格式可以把单位写在数字之后，如 0.00"万" 和 0"分"。
+        # 先统一全称和简称，再判断各段格式的单位是否冲突。
+        unit_text = re.sub(r'["\\\s]', '', currency)
+        units = {_EXTRA_UNITS.get(u, u) for u in _FORMAT_UNITS.findall(unit_text)}
+        if _UNSUPPORTED_UNIT.search(currency) or _UNSUPPORTED_UNIT.search(unit_text):
             styles.append(_Invalid('Excel 数值格式含外币或不支持的单位，请先换算为人民币'))
         elif len(units) > 1 or re.search(r'[0#?],+(?![0#?,])', code):
             styles.append(_Invalid('Excel 自定义格式含缩放或多种单位，请先核对原值和单位'))
@@ -520,12 +523,15 @@ def _inputs(files):
 
 
 # 表头匹配限于同一类业务，不凭“金额”等模糊名称跨业务猜测。
-_UNIT_WORD = r'(?:(?:金额)?单位:?|币种:?)?(?:人民币)?(千元?|万元?|亿元?|元|分|cny|rmb)'
+_UNIT_WORD = r'(?:(?:金额)?单位:?|币种:?)?(?:人民币)?(千元?|万元?|亿元?|元|分|cny|rmb)(?:\s*人民币)?'
 _UNIT = re.compile(_UNIT_WORD + '$', re.I)
 _UNIT_TAG = re.compile(r'[\[(【]' + _UNIT_WORD + r'[\])】]', re.I)
+_FORMAT_UNITS = re.compile(r'千元|万元|亿元|元|[千亿万分](?=人民币|[^\u4e00-\u9fff]|$)')
 _EXTRA_UNITS = {'万': '万元', '千': '千元', '亿': '亿元', 'cny': '元', 'rmb': '元'}
-_UNSUPPORTED_UNIT = re.compile(r'[十百千万亿][万亿]|[十百]元|(?:韩|美|欧|港|澳|加|日|新西兰)元|港币|美金|日币|英镑|外币|'
-                               r'usd|eur|hkd|jpy|gbp|aud|cad|[$€£]')
+_UNSUPPORTED_UNIT = re.compile(r'[十百千万亿][万亿]|[十百]元|(?:韩|美|欧|港|澳|加|日|新西兰|澳门|新加坡|台)元|'
+                               r'(?:港|日|台|臺|韩|澳|澳门|新)[币幣]|美金|美刀|英镑|外币|卢布|卢比|泰铢|'
+                               r'usd|eur|hkd|jpy|gbp|aud|cad|twd|ntd|sgd|krw|nzd|mop|chf|'
+                               r'(?:rub|inr|thb)(?![a-z])|[$€£₩₹₽]')
 _RATIO = re.compile(r'%|比例|比率|占比|达成率|完成率|执行率|增长率|毛利率|同比|环比|增幅')
 _CUMULATIVE = re.compile(r'累计|累积|全年|年度|ytd')
 
@@ -711,7 +717,8 @@ def _convert(field, raw, unit, default):
             isinstance(raw, _ExcelNumber) and len(value.lstrip('0')) > 15
             or re.fullmatch(r'\d+(?:\.\d+)?[eE][+-]\d+', value)):
         raise ValueError('长数字编号或科学计数法可能已丢失精度，请从来源系统复制完整编号并按文本导入')
-    if key == 'risk' and value in ('无', '暂无', '无风险', '暂无风险', '无明显风险', '-', '—'):
+    # 已填“无风险”也是已核查的记录。保留原文和标点，由经营分析区分否定、待核实和风险描述。
+    if key == 'risk' and value in ('-', '--', '—'):
         return None
     if key != 'risk' and any(c in value for c in '\r\n\t'):
         raise ValueError('标识和名称中不能换行或含制表符')

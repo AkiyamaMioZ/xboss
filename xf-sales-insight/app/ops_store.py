@@ -298,6 +298,17 @@ def _replacement_warning(previous, report, tables):
         ops_io._problem(report, None, message, warn=True)
 
 
+def _pending(cx, uid, revision, update):
+    """只继承不会因更新月份或其比较基期受到影响的个人未结事项。"""
+    if not update or not cx.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='ops_actions'").fetchone():
+        return ()
+    first = min(r['period'] for changes in update['changes'].values() for r in changes)
+    rows = cx.execute("SELECT period,office,id,state,note,due,updated FROM ops_actions "
+                      "WHERE uid=? AND revision=? AND state='open' AND period<? ORDER BY period,office,id",
+                      (uid, revision, first))
+    return tuple(tuple(row) for row in rows)
+
+
 def preview(body):
     uid = learning._user(body.get('uid', 'anon'))
     _init()
@@ -323,8 +334,12 @@ def preview(body):
         q = list(dict.fromkeys(e['message'] for e in report['warnings']))
         if report['warning_count'] > len(report['warnings']):
             q.append(f'共 {report["warning_count"]} 条质量提醒，预览仅列出前 30 条')
+        with learning._db() as cx:
+            pending = _pending(cx, uid, base, report.get('update'))
+        if report.get('update'):
+            report['carry_count'] = len(pending)
         with _LOCK:
-            _STAGED[token] = dict(uid=uid, database=str(learning._DB), base=(base, generation),
+            _STAGED[token] = dict(uid=uid, pending=pending, database=str(learning._DB), base=(base, generation),
                                   expires=time.monotonic() + LIMITS['ttl'], size=sum(report['counts'].values()),
                                   name=report['name'], warnings=q, tables=tables, demo=demo,
                                   update=deepcopy(report.get('update')))
@@ -349,6 +364,11 @@ def commit(body):
     with learning._db(True) as cx:
         if _active(cx) != entry['base'] or demo and _default() == _EMPTY:
             raise ValueError('当前数据版本已变更，请重新预览后再提交')
+        if body.get('carry') is True:
+            if not entry['pending'] or entry['pending'] != _pending(cx, uid, entry['base'][0], entry['update']):
+                raise ValueError('可保留的跟进已变更，请重新预览并确认')
+            cx.executemany('INSERT INTO ops_actions(uid,revision,period,office,id,state,note,due,updated) '
+                           'VALUES(?,?,?,?,?,?,?,?,?)', ((uid, revision, *row) for row in entry['pending']))
         cx.execute('INSERT INTO ops_versions(revision,metadata) VALUES(?,?)', (revision, learning._json(meta)))
         for table, fields in COLUMNS.items():
             keys = ['row', 'sheet', *fields]

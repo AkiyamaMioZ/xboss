@@ -130,6 +130,63 @@ class Ranking(Workspace):
         self.assertFalse(self.feed()['tasks'])
 
 
+class Handover(Workspace):
+    header = '月份,代表处,预算,费用\n'
+
+    def setUp(self):
+        super().setUp()
+        self.base = self.import_csv(self.header + '202609,华东,100,117\n202610,华东,100,110')['revision']
+        self.item = dict(period='202610', revision=self.base, office='华东', id='budget_pressure',
+                         note='私有事项，复核付款凭证', state='open', due='2026-11-18')
+        op.task(self.uid, self.item)
+        op.task('other', self.item)
+        op.task(self.uid, dict(self.item, state='done', period='202609', note='已处理'))
+        op.task(self.uid, dict(self.item, period='202609', office='', note='九月全公司'))
+
+    def prepare(self, month='202611', mode='months'):
+        data = self.header + month + ',华东,100,95'
+        f = dict(name='十一月.csv', base64=base64.b64encode(data.encode()).decode())
+        report = ops_store.preview(dict(uid=self.uid, base=self.base, mode=mode, files=[f]))
+        self.assertTrue(report['ok'], report.get('errors'))
+        self.assertNotIn('私有事项', str(report))
+        return report
+
+    def adopt(self, preview, **options):
+        version = ops_store.commit(dict(uid=self.uid, token=preview['token'], **options))
+        self.assertNotIn('私有事项', str(version))
+        return version['current']['revision']
+
+    def test_unmodified_earlier_months_only_and_only_by_consent(self):
+        report = self.prepare()
+        self.assertEqual(report['carry_count'], 2)
+        before = [t for t in self.feed()['tasks'] if t['state'] == 'open']
+        new = self.adopt(report, carry=True)
+        self.assertCountEqual(self.feed()['tasks'], before)
+        self.assertFalse(self.feed('other')['tasks'])
+        op.task(self.uid, dict(self.item, revision=new, state='done'))
+        ops_store.restore(dict(base=new, revision=self.base))
+        self.assertEqual(len(self.feed()['tasks']), 3)
+        self.assertCountEqual([t for t in self.feed()['tasks'] if t['state'] == 'open'], before)
+        self.adopt(self.prepare())
+        self.assertFalse(self.feed()['tasks'])
+
+    def test_restatement_cannot_copy_tasks_with_affected_baselines(self):
+        self.assertEqual(self.prepare('202609')['carry_count'], 0)
+        report = self.prepare('202610')
+        self.assertEqual(report['carry_count'], 1)
+        self.adopt(report, carry=True)
+        self.assertEqual([t['note'] for t in self.feed()['tasks']], ['九月全公司'])
+
+    def test_changed_draft_or_replacement_cannot_inherit(self):
+        draft = self.prepare()
+        op.task(self.uid, dict(self.item, note='更新后的事项'))
+        for report in [draft, self.prepare(mode='replace')]:
+            with self.assertRaisesRegex(ValueError, '重新预览'):
+                self.adopt(report, carry=True)
+            self.assertEqual(self.base, ops_store.current()['revision'])
+        self.assertEqual(len(self.feed()['tasks']), 3)
+
+
 class Evidence(Workspace):
     def test_scope_transaction_no_silent_bookmark_rebase(self):
         for values in ({'period': '202612'}, {'period': '2026Q4'}, {'office': '未知'}, {'revision': 'lost'}):

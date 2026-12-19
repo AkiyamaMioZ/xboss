@@ -359,6 +359,57 @@ class StoreTests(unittest.TestCase):
         self.save(rows([receivable(单据号='2026011234567890123')]))
         self.assertEqual(store.snapshot()['receivables'][0]['invoice'], '2026011234567890123')
 
+    def test_excel_display_units_are_converted_once_and_conflicts_block_commit(self):
+        cell = '<c r="F7" s="4"><v>11</v></c>'
+        for style, cents in (('0.00"万"', 11_000_000), ('0"分"', 11), ('0.00"千"', 1_100_000),
+                             ('0.00"亿"', 110_000_000_000), ('0.00"万元人民币"', 11_000_000),
+                             ('0.00"万";[Red]-0.00"万元"', 11_000_000), (r'0.00\万', 11_000_000)):
+            with self.subTest(style=style):
+                self.save(excel(cell, style=style, amount='项目额'))
+                self.assertEqual(store.snapshot()['projects'][0]['amount'], cents)
+        self.save(excel(cell, style='0"万"', amount='项目额（万元）'))
+        self.assertEqual(store.snapshot()['projects'][0]['amount'], 11_000_000)
+        for style in ('0.00"万";[Red]-0.00"亿"', '0.00"新台币"', '"TWD"0.00', '0.00,"万"', '0"分"'):
+            with self.subTest(style=style):
+                p = self.preview(excel(cell, style=style))
+                self.assertFalse(p['ok'])
+                self.assertFalse(p['token'])
+                self.assertEqual(p['errors'][0]['row'], 7)
+        self.assertFalse(self.preview(excel('<c r="F7" s="4"><v>1.2</v></c>', style='0.0"分"', amount='项目额'))['ok'])
+
+    def test_rmb_suffix_works_for_monthly_title_column_and_cell(self):
+        start = self.save(rows([ledger('125.68', '202608')]))
+        following = file('月报.csv', '经营月报（万元人民币）\n月份,代表处,收入,费用（千元人民币）,回款,订单\n'
+                         '202609,华东,11,1.25,1.234567 万元人民币,13分人民币')
+        p = self.preview(following, mode='months', base=start['revision'])
+        self.assertTrue(p['ok'], p['errors'])
+        self.assertEqual(p['sheets'][0]['unit'], '万元')
+        self.assertEqual(p['sheets'][0]['normalized']['revenue'], '110,000.00 元')
+        store.commit(dict(token=p['token']))
+        entries = {r['period']: r for r in store.snapshot()['ledger']}
+        self.assertEqual(entries['202608']['revenue'], 12568)
+        self.assertEqual([entries['202609'][key] for key in ('revenue', 'expense', 'cash', 'orders')],
+                         [11_000_000, 125_000, 1_234_567, 13])
+        for unit in ('万元人民币', '人民币万元', '万人民币'):
+            p = self.preview(file('月报.csv', f'单位：{unit}\n月份,代表处,收入\n202610,华东,11'))
+            self.assertEqual(p['sheets'][0]['normalized']['revenue'], '110,000.00 元')
+        for unit in ('新台币', '新臺幣', 'TWD', 'SGD', '韩币', '新西兰元', '万元人民币/千元人民币'):
+            p = self.preview(file('月报.csv', f'单位：{unit}\n月份,代表处,收入\n202610,华东,11'))
+            self.assertFalse(p['ok'], unit)
+            self.assertFalse(p['token'])
+
+    def test_risk_denials_remain_distinct_from_missing_values_and_keep_original_wording(self):
+        values = ['无', '暂无', '无风险', '暂无风险', '无明显风险', '未发现风险', '正常', '无风险。', '暂无风险。',
+                  '暂无明显风险', '否', '0', '暂无风险，但客户待补交材料', '待核实', '本周内需复核。']
+        placeholders = ['', '  ', '-', '--', '—']
+        sheet = '月份,代表处,固定码,阶段,风险\n' + '\n'.join(
+            f'202602,青山,ID{i},交付,{s}' for i, s in enumerate(values + placeholders))
+        before = self.save(file('风险.csv', sheet))
+        expected = values + [None] * len(placeholders)
+        self.assertEqual([p['risk'] for p in store.snapshot()['projects']], expected)
+        self.save(rows([ledger('0.01', '202603')]), mode='months', base=before['revision'])
+        self.assertEqual([p['risk'] for p in store.snapshot()['projects']], expected)
+
     def test_bad_files_are_rejected_cleanly(self):
         bad = [file('book.xlsx', 'not a zip'), file('../book.csv', 'unsafe'), file('old.xls', 'unused'),
                file('data.json', '[{"a":3,"a":4}]'), file('data.json', '[{"field":NaN}]'),

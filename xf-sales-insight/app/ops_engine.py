@@ -7,6 +7,7 @@ from collections import defaultdict
 from datetime import date
 from decimal import Decimal, ROUND_HALF_UP, localcontext
 from fractions import Fraction
+import re
 
 from .analytics import _period, _shift
 from .ops_catalog import SINGLE_OFFICE_TITLES, catalog
@@ -1680,15 +1681,20 @@ def project_stale(c):
         '距最后推进日的天数', _PROJECT_COLS + ' 最后推进日 未推进天数', '天')
 
 
-_NO_RISK = {'无', '暂无', '未发现', '无风险', '暂无风险', '正常', '否', '无异常', '0', '-', '—', 'none', 'no'}
+_NO_RISK = re.compile(
+    r'(?:0|none|no|false|norisk|否|正常|一切正常|'
+    r'(?:当前|目前|现阶段|本月|暂时)?(?:尚未发现|暂未发现|未发现|未见|没有|暂无|无)(?:任何|明显|已知)?(?:风险(?:事项|点)?|异常)?)'
+)
 
 
 def _risk_record(r):
     """None 是空白，空字符串是已填否定值，其余返回原始风险描述。"""
     value = (r.get('risk') or '').strip()
-    if not value:
+    if value in ('', '-', '—', '--'):
         return None
-    return '' if value.casefold() in _NO_RISK else value
+    # 整句匹配。含“但”、限定范围或补充说明的风险必须留给业务人员复核。
+    label = re.sub(r'\s+', '', value.casefold()).rstrip('。.!！;；')
+    return '' if _NO_RISK.fullmatch(label) else value
 
 
 @_rule
@@ -1698,13 +1704,22 @@ def project_risk(c):
     flagged = [r for r in described if _risk_record(r)]
     counts = {s: sum(r['stage'] == s for r in flagged) for s in STAGES if s != '完成'}
     peak = max(counts, key=counts.get)
+    blank = len(active) - len(described)
+    coverage = f'{blank}个未完项目风险栏空白，仍需核实。' if blank else '未完项目均已填写风险栏。'
+    action = '逐条复核风险原文、阻塞环节和解除条件。' if flagged else '定期复查未完项目的推进情况。'
+    if blank:
+        action += '对风险栏空白的项目补充确认。'
+    if not active:
+        coverage = '本月有明确阶段的项目均已完成。'
+        action = '核对已完项目的验收和结项凭证。'
     return _answer(
-        f'{len(flagged)}个未完项目有风险记录' if flagged else '未完项目暂无已登记风险',
+        f'{len(flagged)}个未完项目有风险记录' if flagged else '未完项目暂无已登记风险' if active else '本月没有未完项目',
         (f'{peak}阶段有{counts[peak]}个风险项目。' if flagged else '') +
-        f'{len(active) - len(described)}个未完项目风险栏空白，仍需核实。' + _coverage(skipped),
-        '逐条复核风险原文、阻塞环节和解除条件。对风险栏空白的项目补充确认。',
+        coverage + _coverage(skipped),
+        action,
         '仅统计未完固定码中填写风险描述的项目，排除空白和“无风险”“正常”等明确否定值。空白不能证明项目安全。',
-        '未完项目有风险描述' if flagged else '检查风险登记覆盖情况',
+        ('未完项目有风险描述' if flagged else '检查风险登记覆盖情况' if blank
+         else '风险栏均未报告异常' if active else '未完项目清单为空'),
         [('有风险记录', f'{len(flagged)}个'), ('风险栏空白', f'{len(active) - len(described)}个'), _project_amount(flagged)],
         _plot('有风险记录的项目阶段', counts.items(), '个'),
         _grid('未完项目风险原文', _PROJECT_COLS + ' 原始风险',
