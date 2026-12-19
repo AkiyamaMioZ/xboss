@@ -94,11 +94,17 @@ class ModelContract(unittest.TestCase):
         self.assertTrue(ai._investigation('是否有部分收入的验收日期与签收记录跨期？', check, facts, None))
         for bad in ('是否有多笔合同本月集中确认收入，推高了去年同月的对比基数？',
                     '是否本月的收入确认影响了去年同期的收入基数？',
+                    '是否去年收入下降系本月项目延期？',
+                    '是否有代表处收入下滑与本月目标调整有关而非实际业务萎缩？',
+                    '是否存在集中确认的收入使本月收入下滑？',
                     '是否本月收入变动金额最大？',
                     '是否北京代表处的收入调整需要核对？',
                     '是否相关代表处未按约定交付造成收入下降？'):
             self.assertFalse(ai._investigation(bad, check, facts, None), bad)
         self.assertFalse(ai._investigation('是否有部分收入的验收记录跨期？', '查阅本月收入情况。', facts, None))
+        facts = ai._facts(self.qs['flow_drivers'])
+        self.assertFalse(ai._investigation('是否上月收入减少系本月项目延期？', check, facts, None))
+        self.assertTrue(ai._investigation('是否上月收入使用了不同的入账口径？', check, facts, None))
         facts = ai._facts(self.qs['flow_cash'])
         for bad in ('是否本月回款与收入的差额和应收余额一致？', '是否回款收据未经审批就已登记？',
                     '是否最高回款记录包含多笔到账？'):
@@ -125,6 +131,46 @@ class ModelContract(unittest.TestCase):
                     '核对上季度逾期与回款台账。', '核对逾期应收款和回款流水相差的45万元。', '查逾期应收。'):
             self.assertFalse(ai._valid_check(bad, pair), bad)
         self.assertTrue(ai._valid_check('核对逾期单据对应的客户与回款流水中的付款方。', pair))
+
+    def test_same_unit_and_receivable_basis_are_required_on_each_check(self):
+        invalid = (
+            '核对每笔应收余额与合同金额字段是否一致。',
+            '对照该项目的合同总价，核查应收未收金额是否匹配。',
+            '是否逾期款的余额等于该笔原值？',
+            '查阅上月末台账中转为逾期单据的到期日与余额字段，核对是否与原始签收单日期一致。',
+            '核对台账中每笔逾期单据的累计已收金额字段与银行流水的收款日期是否逐笔匹配。',
+            '核对单据的逾期起算日是否与付款到期日相同。',
+            '查阅相关逾期台账和交付记录，比对验收日期与到期日是否一致。',
+            '是否有到期日被推迟的逾期单据，其展期后余额未从净收回分母中剔除？',
+            '核对项目进度和回款金额是否完全相符。',
+        )
+        for item in invalid:
+            self.assertTrue(ai._invalid_comparison(item), item)
+        for item in ('核对两版合同约定的到期日是否一致。', '核对单据原值、累计已收和未收余额。',
+                     '按到账日期核对银行流水上的金额和应收台账的核销记录。',
+                     '检查两份台账的逾期余额字段是否吻合。'):
+            self.assertFalse(ai._invalid_comparison(item), item)
+        q = ai._facts(self.qs['ar_projects'])
+        h = '是否该笔逾期应收余额已按固定码逐笔登记且未重复计入？'
+        self.assertFalse(ai._investigation(h, '查阅该固定码对应的应收台账，' + invalid[0], q, None))
+        self.assertTrue(ai._investigation(h, '查阅该固定码的逾期单据编号与应收台账的核销记录。', q, None))
+        pair = next(p for p in op.linked({})['cases'] if p['key'] == 'project_delay.ar_projects')['matches'][0]
+        self.assertFalse(ai._valid_check('核对延期项目的逾期应收余额与合同总额是否相等。', pair))
+
+    def test_hold_the_reporting_cutoff_and_scope_in_open_questions(self):
+        fixed = ai._facts(self.qs['project_due'])
+        h = '是否有未完项目的完成度字段尚未更新最新进展？'
+        for v in ('核对未完项目台账中的完成度，检查是否存在',
+                  '核对项目台账中计划完成日期早于当前日期的记录是否漏登。',
+                  '核对已过期项目的计划完成日是否漏填。'):
+            self.assertFalse(ai._investigation(h, v, fixed, None), v)
+        self.assertTrue(ai._investigation(h, '核对未完项目的台账更新记录与里程碑验收单。', fixed, None))
+        facts = ai._facts(self.qs['ar_recovery'])
+        check = '查阅银行到账流水与逾期单据的核销记录。'
+        self.assertFalse(ai._investigation('是否所有本月到账流水均已匹配至对应逾期单据？', check, facts, None))
+        self.assertTrue(ai._investigation('是否上月逾期单据存在到账后尚未核销的情况？', check, facts, None))
+        self.assertTrue(ai._outside_scope('roi_debt', '是否费用归属期间有出入？', '查阅合同签收记录。'))
+        self.assertFalse(ai._outside_scope('roi_debt', '是否费用归属期间有出入？', '核对费用分摊明细中的归属期间。'))
 
     def test_model_only_selects_from_candidates_and_cannot_rewrite_scope(self):
         self.generate.return_value = {'id': 'roi_revenue', 'period': '202512', 'office': '伪造代表处',
