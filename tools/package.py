@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "outputs"
 SCENES = ("road", "lantern", "space", "forest", "lake", "moon")
 DEMO_FILE = "xf-sales-insight/data/samples/伙伴作战地图-演示.xlsx"
+REVIEW_FILE = "xf-sales-insight/resources/review-v5.xlsx"
 
 
 def git(*args):
@@ -34,6 +35,20 @@ def verify_archive(path, prefix, commit):
             *(static + "js/launchpad/scene-" + key + ".js" for key in SCENES),
             *(static + "img/scenes/" + key + ".webp" for key in SCENES),
         )
+        if int(prefix.split("-v")[1].split(".")[0]) >= 5:
+            required += (
+                *(static + f for f in ('insights.html', 'sources.html', 'css/dispatch.css', 'css/intake.css',
+                                       'css/garage.css', 'css/insights.css', 'js/operations.js', 'js/insights.js',
+                                       'js/intake.js', 'js/launchpad/dispatch.js', 'js/launchpad/garage.js')),
+                *(static + 'js/ops-' + f + '.js' for f in ('chart', 'alerts', 'report', 'records', 'compare')),
+                *('xf-sales-insight/app/' + f + '.py' for f in
+                  ('operations', 'meetings', 'local_ai', 'ops_ai', 'ops_alerts', 'ops_amounts', 'ops_api',
+                   'ops_catalog', 'ops_changes', 'ops_discovery', 'ops_engine', 'ops_io', 'ops_match',
+                   'ops_monitor', 'ops_query', 'ops_review', 'ops_scope', 'ops_store')),
+                REVIEW_FILE, static + 'js/ops-review.js', static + 'css/ops-review.css',
+                *('xf-sales-insight/docs/' + f + '.md' for f in
+                  ('经营数据字典', '经营问题与口径', '会议关注点', '个人提醒', '推荐与反馈')),
+            )
         for item in required:
             if prefix + item not in names or not archive.getinfo(prefix + item).file_size:
                 raise ValueError(f"必需文件缺失或为空 {item}")
@@ -45,6 +60,8 @@ def verify_archive(path, prefix, commit):
             data = relative.startswith("xf-sales-insight/data/")
             if (not name.startswith(prefix) or ".." in item.parts or
                     (data and relative != DEMO_FILE) or item.name.startswith(".env") or
+                    (item.suffix.lower() in {".xls", ".xlsx", ".xlsm", ".xlsb", ".ods", ".tsv"}
+                     and relative not in {DEMO_FILE, REVIEW_FILE}) or
                     item.name == "config.local.json" or "__pycache__" in item.parts or
                     re.search(r"\.(?:csv|db(?:-.*)?|sqlite.*|pyc|pem|key)$", relative, re.I)):
                 raise ValueError(f"请检查归档中的本机文件 {relative}")
@@ -52,7 +69,7 @@ def verify_archive(path, prefix, commit):
 
 def package(tag):
     if not re.fullmatch(r"v[0-9]+(?:\.[0-9]+){1,2}(?:-[A-Za-z0-9.-]+)?", tag):
-        raise ValueError("请指定版本标签，例如 v4.0")
+        raise ValueError("请指定版本标签，例如 v5.0")
     ref = "refs/tags/" + tag
     commit = git("rev-parse", "--verify", ref + "^{commit}")
     if any(git("rev-parse", branch) != commit for branch in ("HEAD", "refs/heads/main")):
@@ -72,7 +89,8 @@ def package(tag):
         if refs.get("HEAD") != commit or refs.get("refs/heads/main") != commit or refs.get(ref) != git("rev-parse", ref):
             raise ValueError("Git 备份缺失版本或主分支")
         files = [archive, bundle]
-        for suffix in ("-scenes.jpg", "-tour.mp4"):
+        for suffix in ("-scenes.jpg", "-tour.mp4", "-座舱实驾.mp4", "-经营驾驶舱.jpg", "-经营简报.html",
+                       "-演示材料.zip", "-验收记录.md"):
             extra = OUT / (name + suffix)
             if extra.is_file():
                 files.append(extra)
@@ -89,5 +107,5 @@ def package(tag):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="从本机 main 的发布标签生成运行包、Git 备份与 SHA-256 清单")
-    parser.add_argument("tag", help="已创建的版本标签，例如 v4.0")
+    parser.add_argument("tag", help="已创建的版本标签，例如 v5.0")
     package(parser.parse_args().tag)

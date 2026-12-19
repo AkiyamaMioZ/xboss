@@ -5,3 +5,5 @@ xf-preview/show-*.png export-ignore
 xf-preview/launchpad-v2.0.png export-ignore
 xf-preview/hr-review-now.png export-ignore
 xf-preview/hr-structure-light.png export-ignore
+# Standalone presentation files are assembled into their own ZIP.
+tools/showcase export-ignore
