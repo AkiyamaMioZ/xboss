@@ -943,16 +943,18 @@ def _cross_check(report, tables, index):
     # 独立台账不强制相互覆盖。若明确关联同一项目，所属代表处和已填客户必须能对上。
     accepted = []
     for row in tables['receivables']:
-        sheet, code = sheets[row['_source']], row['project']
+        sheet, code = sheets.get(row['_source']), row['project']
+        origin = '' if sheet else f'沿用的 {row["sheet"]} · '
         if code and index['projects']:
             project = index['projects'].get((row['period'], code))
             if not project:
-                _problem(report, sheet, '同月项目清单中没有关联固定码，只分析应收本身', row['row'], '关联固定码', True)
+                _problem(report, sheet, origin + '同月项目清单中没有关联固定码，只分析应收本身', row['row'], '关联固定码', True)
             elif (row['office'] != project['office'] or
                   row['customer'] and project['customer'] and row['customer'] != project['customer']):
-                _problem(report, sheet, f'与 {project["sheet"]} 第 {project["row"]} 行同月项目的代表处或客户不一致',
+                _problem(report, sheet, origin + f'与 {project["sheet"]} 第 {project["row"]} 行同月项目的代表处或客户不一致',
                          row['row'], '关联固定码')
-                sheet['valid'] -= 1
+                if sheet:
+                    sheet['valid'] -= 1
                 continue
         accepted.append(row)
     tables['receivables'] = accepted
@@ -977,16 +979,17 @@ def _cross_check(report, tables, index):
             continue
         previous, uncovered = {}, set()
         for row in sorted(rows, key=lambda r: r['period']):
-            sheet = sheets[row['_source']]
+            sheet = sheets.get(row['_source'])
+            origin = '' if sheet else f'沿用的 {row["sheet"]} · '
             if index['ledger'] and (row['period'], row['office']) not in index['ledger']:
                 uncovered.add((row['period'], row['office']))
             key = row[KEYS[t]]
             prior = previous.get(key)
             if prior:
                 if prior['office'] != row['office']:
-                    _problem(report, sheet, '同一编号跨期变更代表处，请核对归属', row['row'], '代表处', True)
+                    _problem(report, sheet, origin + '同一编号跨期变更代表处，请核对归属', row['row'], '代表处', True)
                 if t == 'receivables' and prior['paid'] > row['paid']:
-                    _problem(report, sheet, '累计已收较上期减少，请核对退款或冲销记录', row['row'], '累计已收', True)
+                    _problem(report, sheet, origin + '累计已收较上期减少，请核对退款或冲销记录', row['row'], '累计已收', True)
             previous[key] = row
         if uncovered:
             _problem(report, None, f'{SCHEMA[t]["label"]}有 {len(uncovered)} 组代表处与月份未在经营表中出现', warn=True)
@@ -995,7 +998,36 @@ def _cross_check(report, tables, index):
             del row['_source']
 
 
-def prepare(body, external=False):
+def _roll_forward(history, report, tables, index):
+    """按表和会计月取完整快照。沿用行保留原行号、来源和以分计的精确金额。"""
+    changes = {}
+    retained = {}
+    for t, rows in tables.items():
+        old = Counter(r['period'] for r in history[t])
+        new = Counter(r['period'] for r in rows)
+        # Compare business keys too. Equal totals can hide a lost office or an unpaid invoice.
+        missed = Counter()
+        for r in history[t]:
+            key = r['period'], r[KEYS[t]]
+            if r['period'] in new:
+                if key not in index[t]:
+                    missed[r['period']] += 1
+                continue
+            keep = dict(r, _source='')
+            index[t][key] = keep
+            rows.append(keep)
+        changes[t] = [dict(period=p, before=old[p], after=new[p], omitted=missed[p]) for p in sorted(new)]
+        retained[t] = len(rows) - sum(new.values())
+        if missed:
+            _problem(report, None, f'{SCHEMA[t]["label"]}本次整月重报有 {sum(missed.values())} 条原记录未出现，'
+                     '这些记录不会保留。请确认上传了当月全表。', warn=True)
+    if sum(map(len, tables.values())) > LIMITS['rows']:
+        _problem(report, None, f'更新后超过 {LIMITS["rows"]} 行，建议改为整批接入需要分析的月份。')
+    report['update'] = dict(from_revision=history['revision'], from_name=history['name'],
+                            kept=retained, changes=changes)
+
+
+def prepare(body, external=False, *, history=None):
     """只返回用户所选字段的规范行。预览可见原表前三行，未选列不进入任何版本。"""
     files = body.get('files')
     name = _text(body.get('name') or '', 80)
@@ -1020,6 +1052,11 @@ def prepare(body, external=False):
         else:
             _problem(report, None, '演示工作簿含虚构数据，完整导入后将标记为演示', warn=True)
     if any(tables.values()):
+        if history is not None:
+            if demo:
+                _problem(report, None, '不能用演示工作簿更新自有数据，请使用空白模板。')
+            elif not report['error_count']:
+                _roll_forward(history, report, tables, index)
         _cross_check(report, tables, index)
     elif not report['error_count']:
         _problem(report, None, '没有可导入的经营数据，请填写至少一行并检查映射')

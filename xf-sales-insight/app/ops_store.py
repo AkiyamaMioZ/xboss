@@ -1,4 +1,4 @@
-"""经营资料库。导入是全量快照，三个经营主题永不自动拼接外部销售或演示。"""
+"""经营资料库。版本是独立快照。仅在用户选择按月更新时保留当前自有版本的未改月份。"""
 from collections import OrderedDict, defaultdict
 from copy import deepcopy
 from datetime import timedelta
@@ -294,7 +294,7 @@ def _replacement_warning(previous, report, tables):
     if offices:
         omissions.append(f'少 {len(offices)} 个原有代表处')
     if omissions:
-        message = '本批会整体替换当前版本。' + '，'.join(omissions) + '。如需连续比较，请将原有数据一并上传。'
+        message = '本批会整体替换当前版本。' + '，'.join(omissions) + '。如需保留其他月份，可改选“按月更新”。'
         ops_io._problem(report, None, message, warn=True)
 
 
@@ -304,10 +304,20 @@ def preview(body):
     with learning._db() as cx:
         base, generation = _active(cx)
         previous = _metadata(cx, base) if base.startswith('ops-') else None
-    report, tables, demo = ops_io.prepare(body, external=_default() == _EMPTY)
+    mode = body.get('mode', 'replace')
+    if mode not in ('replace', 'months'):
+        raise ValueError('请重新选择导入方式')
+    history = None
+    if mode == 'months':
+        if not previous or previous.get('demo'):
+            raise ValueError('按月更新仅适用于已接入的自有经营数据')
+        if base != body.get('base'):
+            raise ValueError('当前数据版本已变更，请刷新后重新核对按月更新的范围')
+        history = _snapshot(str(learning._DB), base)
+    report, tables, demo = ops_io.prepare(body, external=_default() == _EMPTY, history=history)
     token = ''
     if report['ok']:
-        if previous and not demo:
+        if previous and not demo and mode == 'replace':
             _replacement_warning(previous, report, tables)
         token = secrets.token_urlsafe(32)
         q = list(dict.fromkeys(e['message'] for e in report['warnings']))
@@ -316,7 +326,8 @@ def preview(body):
         with _LOCK:
             _STAGED[token] = dict(uid=uid, database=str(learning._DB), base=(base, generation),
                                   expires=time.monotonic() + LIMITS['ttl'], size=sum(report['counts'].values()),
-                                  name=report['name'], warnings=q, tables=tables, demo=demo)
+                                  name=report['name'], warnings=q, tables=tables, demo=demo,
+                                  update=deepcopy(report.get('update')))
             _prune()
     return dict(report, base=base, token=token)
 
@@ -333,6 +344,8 @@ def commit(body):
     revision = ('example-' if demo else 'ops-') + secrets.token_hex(12)
     meta = _describe(revision, entry['name'], 'import', tables, entry['warnings'],
                      learning._now().strftime('%Y-%m-%d %H:%M'))
+    if entry['update']:
+        meta['update'] = entry['update']
     with learning._db(True) as cx:
         if _active(cx) != entry['base'] or demo and _default() == _EMPTY:
             raise ValueError('当前数据版本已变更，请重新预览后再提交')

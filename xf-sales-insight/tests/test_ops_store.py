@@ -455,6 +455,82 @@ class StoreTests(unittest.TestCase):
             store.commit(dict(token=stale))
         self.assertEqual(len(store.overview()['versions']), 2)
 
+    def test_months_preserves_unmodified_history_sources_and_full_snapshot_on_restore(self):
+        start = self.save(rows(dict(ledger=[ledger('12.34')], projects=[project()],
+                                    receivables=[receivable()])), name='十一月')
+        before = store.snapshot()
+        p = self.preview(file('补报.csv', '会计期,代表处,收入（万元）\n202612,华东,15.6530'),
+                         mode='months', base=start['revision'])
+        self.assertTrue(p['ok'], p['errors'])
+        self.assertEqual(p['periods'], ['202611', '202612'])
+        self.assertEqual(p['update']['kept'], dict(ledger=1, projects=1, receivables=1))
+        self.assertEqual(p['update']['changes']['ledger'], [dict(period='202612', before=0, after=1, omitted=0)])
+        self.assertEqual(before, store.snapshot())
+        p['update']['from_name'] = '篡改客户端摘要'
+        after = store.commit(dict(token=p['token'], mode='replace'))['current']
+        self.assertEqual(after['update']['from_name'], '十一月')
+        snap = store.snapshot()
+        self.assertEqual(snap['projects'], before['projects'])
+        self.assertEqual(snap['receivables'], before['receivables'])
+        self.assertEqual([r for r in snap['ledger'] if r['period'] == '202611'], before['ledger'])
+        self.assertEqual(sorted(r['revenue'] for r in snap['ledger']), [1234, 15653000])
+        store.restore(dict(revision=start['revision'], base=after['revision']))
+        self.assertEqual(before, store.snapshot())
+        store.restore(dict(revision=after['revision'], base=start['revision']))
+        self.assertEqual(snap, store.snapshot())
+
+    def test_monthly_redelivery_cannot_reuse_disappeared_keys(self):
+        start = self.save(rows(dict(ledger=[ledger(1), ledger(3, office='华南'), ledger(5, '202610')],
+                                    projects=[project()])))
+        result = self.save(rows([ledger(42), ledger(6, office='西北')]), mode='months', base=start['revision'])
+        summary = result['update']
+        self.assertEqual(summary['changes']['ledger'], [dict(period='202611', before=2, after=2, omitted=1)])
+        self.assertEqual(summary['kept'], dict(ledger=1, projects=1, receivables=0))
+        self.assertIn('1 条原记录未出现', ' '.join(result['warnings']))
+        self.assertEqual(sorted(r['revenue'] for r in store.snapshot()['ledger']), [500, 600, 4200])
+        self.assertNotIn('华南', store.current()['offices'])
+
+    def test_months_cross_checks_retained_rows_without_mutating_source(self):
+        base = self.save(rows(dict(projects=[project()], receivables=[receivable()])))['revision']
+        before = store.snapshot()
+        for patch_data in (dict(projects=[project(客户='客户乙')]),
+                           dict(receivables=[receivable(办事处='西北')])):
+            p = self.preview(rows(patch_data), mode='months', base=base)
+            self.assertFalse(p['ok'])
+            self.assertFalse(p['token'])
+            self.assertIn('代表处或客户不一致', str(p['errors']))
+        p = self.preview(rows(dict(receivables=[receivable(月份='202612', 累计已收=2)])),
+                         mode='months', base=base)
+        self.assertTrue(p['ok'])
+        self.assertIn('累计已收较上期减少', str(p['warnings']))
+        self.assertEqual(store.snapshot(), before)
+
+    def test_months_explicit_base_no_demo_no_stale_bypass_or_silent_replacement(self):
+        f = rows([ledger(7)])
+        with self.assertRaisesRegex(ValueError, '自有经营'):
+            self.preview(f, mode='months', base=store.current()['revision'])
+        with self.assertRaisesRegex(ValueError, '导入方式'):
+            self.preview(f, mode='append-any')
+        start = self.save(f)['revision']
+        for args in ({}, {'base': 'invalid'}):
+            with self.assertRaisesRegex(ValueError, '版本'):
+                self.preview(f, mode='months', **args)
+        p = self.preview(file('示例.xlsx', store.template(True)), mode='months', base=start)
+        self.assertFalse(p['ok'])
+        self.assertIn('不能用演示工作簿', str(p['errors']))
+        p = self.preview(rows([ledger(8, '202612')]), mode='months', base=start)
+        self.assertTrue(p['ok'])
+        self.save(f)
+        with self.assertRaisesRegex(ValueError, '版本'):
+            store.commit(dict(token=p['token']))
+
+    def test_months_combined_size_is_bounded(self):
+        base = self.save(rows([ledger()]))['revision']
+        with patch.dict(ops_io.LIMITS, rows=1):
+            p = self.preview(rows([ledger(3, '202612')]), mode='months', base=base)
+        self.assertFalse(p['ok'])
+        self.assertIn('更新后超过', str(p['errors']))
+
     def test_replace_only_warns_about_omitted_periods_confirmed_token_is_exact_and_one_time(self):
         first = self.save(rows(dict(ledger=[ledger(), ledger(12, '202610', '华南')], projects=[project()])))
         batch = rows([ledger(8)])
