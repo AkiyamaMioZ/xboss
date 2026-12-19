@@ -4,6 +4,7 @@ import re
 import unicodedata
 
 from .analytics import _shift
+from .ops_amounts import _fields as _amount_fields
 
 
 def _compact(text):
@@ -44,6 +45,9 @@ _FUTURE = '未来经营数据尚未发生。可以查询所选月末后30天内�
 _CURRENT = r'本月|本期|当月|当期|这个月|这月|这期|当前月'
 _BASELINE = r'对比|比较|环比|比起?|较之?|相较于|相对于?|和|与|跟|同|对照'
 _RELATIVE = re.compile(rf'上上?[月期]|{_CURRENT}|(?:去年|上年|前年)(?:同期|同月)|{_MONTH}个月前|最新')
+_MONTH_REFERENCE = re.compile(rf'§|{_RELATIVE.pattern}')
+_CHANGE = re.compile(r'增长|增加|减少|下降|上升|变化|增减|涨|跌|[高低多少]了?多少|差额|差了?多少')
+_LATEST_FOLLOWUP = re.compile(r'(?:那|那么|换成|改成|换到|切到|改到|再看)?(?:本月|本期|这个月|这月|这期)(?:的?呢|吧)?[?。!]*')
 
 
 def _check_month_roles(text, explicit):
@@ -58,8 +62,15 @@ def _check_month_roles(text, explicit):
     # 双期业务条件本身就是一道题，例如从上月已达标转成本月未达标。
     if re.search(r'上月.{0,16}(?:达标.{0,10}转为|差旅.{0,12}订货|逾期.{0,10}(?:转为|收回)|毛利率测算)', text):
         return
-    if (len(re.findall(r'多少|几家|几笔|几成|总计|分别是', text)) > 1 or
-            re.search(r'分别|各自|各是|各有|各多少', text)):
+    # 同一组指标按同一个基期比较可以一起答。两个时期各有不同的指标时，不能按环比逐列计算。
+    groups = {frozenset(_amount_fields(part)) for part in _MONTH_REFERENCE.split(text)}
+    groups.discard(frozenset())
+    if len(groups) > 1:
+        raise ValueError(_SPLIT)
+    multiple_changes = (groups and len(next(iter(groups))) > 1 and _CHANGE.search(text)
+                        and re.search(r'环比|同比|[比较]上月|[比较](?:去年|上年)同期|上月相比|同期相比', text))
+    if (len(re.findall(r'多少|几家|几笔|几成|总计', text)) > 1 or
+            re.search(r'分别|各自|各是|各有|各多少', text) and not multiple_changes):
         raise ValueError(_SPLIT)
     # “十月与上月相比”“上月比去年同期”均以第一个月份为截止月。
     if re.search(r'同比|环比|对比|比较|相比|较|比(?:上月|上期|去年|上年|前年|本月|本期|起来|一下)|'
@@ -101,7 +112,8 @@ def _relative_month(text, base, latest):
     # 比较基期不应当被当成新的截止月，例如“与上月相比”仍以当前选择为准。
     current = re.search(_CURRENT, text)
     recent = re.search(r'最新|(?:回到|改回|换回|切换到|看)(?:本月|本期|这个月)', text)
-    if recent:
+    # “上月呢 → 这个月呢”恢复最新会计月。历史页里的“本月收入比上月”仍按当前选择。
+    if recent or _LATEST_FOLLOWUP.fullmatch(text):
         return latest
     past = re.search(rf'({_MONTH})个月前', text)
     if past:
@@ -157,7 +169,8 @@ def period(text, meta, base):
             if trend and re.fullmatch(r'(?:换成|改成|改为|只看|看看|再看|切换到|那)?(?:最近|近|过去)[三3]个?月(?:的?呢)?[?。]?', text):
                 continue
             amounts = (trend and re.search(r'营收|(?<!应)收款|实收|定货|新签额|毛利|预算|费用|差旅|出差|开支|支出', text)
-                       and re.search('多少|金额|合计|总计|总和|总额|总共|数额|规模|达成率|完成率|执行率', text))
+                       and re.search('多少|金额|合计|总计|总和|总额|总共|数额|规模|达成率|完成率|执行率|'
+                                     '毛利率|费用率|(?:差旅|出差)(?:费用|费|支出)?的?(?:占比|占费用|比重)', text))
             if not amounts and not re.search(r'[订定]收回|收入|回款|订货|订单|超支|超预算|均值|平均|突增|费用异常', text):
                 raise ValueError(_MULTI)
         if ('两' in phrase or '2' in phrase) and not re.search(r'前[两2]个月.*(?:缺口|订货)|订货.*前[两2]个月', text):
@@ -342,7 +355,7 @@ def office(text, names, current):
     if found:
         return next(iter(found))
     if re.search(r'切换到|改成|换成|改到|只看|换到|改回', text) and not _INDICATOR.search(text) and not re.search(
-            rf'[上本当这]个?[月期]|最新|整体|年|\d{{6}}|{_NUM}+(?:个?月|天|万|元|亿|成|%)', text):
+            rf'[上本当这]个?[月期]|单月|最新|整体|年|\d{{6}}|{_NUM}+(?:个?月|天|万|元|亿|成|%)', text):
         _unknown(names)
     if current and current not in names:
         _unknown(names)

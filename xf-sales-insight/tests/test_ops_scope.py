@@ -81,14 +81,38 @@ class CalendarTests(unittest.TestCase):
         self.assertEqual(month('2026年11月对比去年同期回款多了多少'), '202611')
         self.assertEqual(month('上月回款比去年同期增长多少'), '202607')
 
+    def test_multi_metric_comparison_uses_one_cutoff_and_one_baseline(self):
+        for text in ('本月收入回款比上月分别增长多少', '本月订货、回款比上个月各自增加多少',
+                     '本期订收回较上期分别变化多少', '本月费用和回款比去年同期分别增长多少',
+                     '当月收入和回款与去年同期相比分别增加了多少'):
+            with self.subTest(text=text):
+                self.assertEqual(month(text), '202608')
+        self.assertEqual(month('10月订货、回款比上月分别涨了多少'), '202610')
+        self.assertEqual(month('上月收入回款比去年同期分别增长多少'), '202607')
+
     def test_mixed_time_requests_are_not_silently_merged(self):
         for text in ('上个月订货多少，这个月回款多少', '这个月预算多少，上期收入有多少', '上月和本月费用分别多少',
                      '上月订货、本月回款分别是多少', '本月收入比10月份多了多少', '本月回款比9月份多吗',
                      '相较于10月的回款，今年11月怎么样', '这个月和二〇二五年回款比', '北京本月回款跟十月比差了多少',
                      '本月与9月份相比订货额下降了多少', '和2026年10月相比，回款多多少', '10月预算、上月回款分别多少',
-                     '十月份与本月比呢', '先看上个月的订货，再看本月的实际回款', '本月回款，去年同期收入'):
+                     '十月份与本月比呢', '先看上个月的订货，再看本月的实际回款', '本月回款，去年同期收入',
+                     '10月收入和9月回款', '十月份的收入和九月的回款分别是多少', '10月收入比9月回款多了多少',
+                     '本月收入比上月回款多多少', '本月收入和上月回款分别增长多少', '上月订货和本月回款比较一下',
+                     '本月收入、回款比上月分别是多少', '本月收入比去年同期回款增长多少'):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 month(text)
+
+    def test_back_to_current_after_last_month_and_history_remains_comparable(self):
+        last = month('上个月呢', base='202611')
+        self.assertEqual(last, '202610')
+        for text in ('这个月呢', '那这个月呢？', '本月呢', '这月呢', '这期呢', '那本期呢'):
+            with self.subTest(text=text):
+                self.assertEqual(month(text, last), '202611')
+        for text in ('本月回款比上月增加多少', '当月呢', '只看单月', '本月收入目标'):
+            self.assertEqual(month(text, last), last)
+        meta = dict(periods=['202512', '202601'], latest='202601')
+        previous = ops_scope.period('上月呢', meta, '202601')
+        self.assertEqual(ops_scope.period('这个月呢', meta, previous), '202601')
 
     def test_latest_means_latest_available_not_host_calendar(self):
         for text in ('看本月', '改回最新', '最新收入', '回到本月', '切换到这个月', '最近一期回款', '最近一个月的预算'):
@@ -102,7 +126,8 @@ class CalendarTests(unittest.TestCase):
                      '未来三十天到期的项目', '下月到期的应收', '验收环节有两周没推进的项目吗', '今天看什么',
                      '今天有哪些需要重点关注的代表处', '近三个月营收多少', '最近三个月差旅费用合计多少',
                      '过去三个月的毛利总额是多少', '近三个月可用预算一共多少', '过去三个月收款多少',
-                     '换成最近三个月', '那近三个月呢', '只看近三个月'):
+                     '换成最近三个月', '那近三个月呢', '只看近三个月', '近三个月毛利率', '最近3个月费用率',
+                     '过去三个月差旅占比', '过去三个月出差费的比重', '近三月差旅占费用', '近三个月收入和毛利率'):
             with self.subTest(text=text):
                 self.assertEqual(month(text), '202608')
 
@@ -161,7 +186,8 @@ class OfficeTests(unittest.TestCase):
                      '可用预算多少', '本月总体回款达成率是多少', '本月营收目标是多少', '营业收入目标完成情况',
                      '出差费占费用多少', '只看这个月', '切换到最新', '换成上个月', '对应单据呢', '只看营收',
                      '请给我报下营收', '帮我算算费用', '可支配预算', '先看订货，然后回款', '总计费用',
-                     '改成60天呢', '换成10万元', '只看近三个月', '换成90%', '那些回款低于80%的代表处'):
+                     '改成60天呢', '换成10万元', '只看近三个月', '换成90%', '那些回款低于80%的代表处',
+                     '只看单月', '换成单月呢', '这个月呢', '近三个月毛利率', '本月收入回款比上月分别增长多少'):
             with self.subTest(text=text):
                 self.assertEqual(office(text), '南京代表处')
 
