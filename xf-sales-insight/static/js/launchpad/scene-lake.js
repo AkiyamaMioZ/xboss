@@ -813,8 +813,10 @@
       const point=this.site;
       this.floatAt=this.project(this.world.left+point.u*W, this.hy+point.v*H);
       // 身体向前探时，持竿手也略向前伸。竿尖随视角小幅滞后。
-      const width=S.safe.r-S.safe.l;
-      this.butt.x=S.safe.r-Math.max(width*.135,22)-v.steer*W*.025;
+      // 点子栏开合时让手和竿一起移位，避免上一帧可点的鱼瞬间跳出鼠标下方。
+      this.rodRight=S.reduceMotion?S.safe.r:lerp(this.rodRight,S.safe.r,1-Math.exp(-4*dt));
+      const width=this.rodRight-S.safe.l;
+      this.butt.x=this.rodRight-Math.max(width*.135,22)-v.steer*W*.025;
       this.tip.x=S.safe.l+width*(W<760?.641:.547);
       this.butt.y=H+15+Math.sin(S.t*1.62)*2;
       this.rodAim += (clamp((this.floatAt.x-W*.5)*.43,-W*.22,W*.22)-this.rodAim)*Math.min(1,dt*5);
@@ -1065,6 +1067,7 @@
             { x: L + SW * 0.885, y: this.hy + 5, ph: 5.5, boat: false },
           ];
 
+      this.rodRight=LP.stage.safe.r;
       this.tip = {x:LP.stage.safe.l+SW*(mobile?.68:.57), y:H*(mobile?.37:.295)};
       this.butt = {x: LP.stage.safe.r+10, y:H+10};
       this.camera(LP.stage,0);
@@ -2158,8 +2161,7 @@
           c.fy = lerp(c.startY, hangY, k);
           c.swing = Math.sin(t * 4.2) * 0.11 * (1 - k * 0.35);
           bobX = c.fx; bobY = c.fy - (mobile ? 80 : 98);
-          c.x = clamp(c.fx, S.safe.l + 44, S.safe.r - 44);
-          c.y = clamp(c.fy, S.safe.t + 44, S.safe.b - 44);
+          c.x = c.fx; c.y = c.fy;
           c.r = mobile ? 56 : 70;
           if (!c.revealed && k > .56) {
             if (c===this.angler) {
@@ -2180,8 +2182,7 @@
             : clamp(tipCur.y + H * 0.245, this.eye.horizon + 8, this.eye.horizon + (H - this.eye.horizon) * 0.14);
           c.swing = Math.sin(t * 2.6) * 0.085;
           bobX = c.fx; bobY = c.fy - (mobile ? 80 : 98);
-          c.x = clamp(c.fx, S.safe.l + 44, S.safe.r - 44);
-          c.y = clamp(c.fy, S.safe.t + 44, S.safe.b - 44);
+          c.x = c.fx; c.y = c.fy;
           if (Math.floor(c.t * 3.2) !== Math.floor((c.t - cdt) * 3.2)) {
             this.drips.push({
               x: c.fx + (Math.random() - 0.5) * 10,
@@ -2227,6 +2228,8 @@
             c.submergeClipY = f.y;
             c.alpha = (1 - smooth(clamp((kk - 0.10) / 0.90, 0, 1))) * 0.72;
           }
+          // 放生期间仍可点鱼回看点子，命中位置随鱼入水，不留在原来的悬停处。
+          c.x = c.alpha > .02 ? c.fx : null; c.y = c.fy;
           if (k >= 1) { this.ripple(f.x, f.y, 62, "#cfe2ff"); this.cat.sulkT = 2.6; c.alive = false; }
         }
       }

@@ -551,6 +551,36 @@ def scenes(page, touch, keys=SCENES):
             page.mouse.click(*pt)
             expect(loc('.idea.open')).to_have_attribute('data-id',idea_id)
             assert page.evaluate('id=>LP.state.kept.some(k=>k.id===id)',arg=idea_id)
+            # Closing the rail must not teleport the fish between paint and hit testing.
+            # A press remains on that fish even if it moves away before pointerup.
+            loc('[data-tab=ask]').press('Enter')
+            page.wait_for_function("LP.stage.scene.carriers.some(c=>c.revealed && c.phase==='hold')")
+            page.evaluate('''() => {
+              const s=LP.stage;
+              document.querySelector('.rail-close').addEventListener('click',()=>{
+                const c=s.scene.carriers.find(c=>c.revealed), {fx,fy}=c, t=s.t;
+                window.fishContinuity=new Promise(resolve=>{
+                  requestAnimationFrame(function next(){
+                    if(s.t===t) return requestAnimationFrame(next);
+                    resolve(s.carrierAt(fx,fy)===c);
+                  });
+                });
+              },{once:true});
+            }''')
+            loc('.rail-close').press('Enter')
+            assert page.evaluate('window.fishContinuity')
+            pt=page.evaluate('''() => {
+              const c=LP.stage.scene.carriers.find(c=>c.revealed);
+              return c && [c.fx,c.fy];
+            }''')
+            page.mouse.move(*pt)
+            page.mouse.down()
+            page.wait_for_function('''([x,y])=>{
+              const c=LP.stage.scene.carriers.find(c=>c.revealed);
+              return c && Math.hypot(x-c.fx,y-c.fy)>c.r && !LP.stage.carrierAt(x,y);
+            }''',arg=pt)
+            page.mouse.up()
+            expect(loc('.idea.open')).to_have_attribute('data-id',idea_id)
             loc('.rail-close').click()
         print('PASS', key, 'mobile / reduced' if touch else 'desktop / animated')
 

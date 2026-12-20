@@ -93,10 +93,11 @@
       }
       paint(); engage();focusWorld();
     }
-    function interact(x=S.W*.58,y=S.H*.52) {
+    function interact(x=S.W*.58,y=S.H*.52,pressed=null) {
       const command=arguments.length===0;
       if (!S.scene || S.fadeDir>0 || free()) return;
-      const carrier=!command && S.carrierAt(x,y);
+      // 动画会在按下和松开之间继续。轻点时沿用按下的目标，已退场的载体不可重开。
+      const carrier=!command && (pressed?.alive && S.scene.carriers.includes(pressed) ? pressed : S.carrierAt(x,y));
       if(carrier&&!zen()) {S.emit("carrierclick",carrier); return;}
       if(S.reduceMotion) { LP.toast("场景动画已关闭，开启后可互动");return; }
       S.scene.interact?.(x,y,S,command);
@@ -129,7 +130,8 @@
     canvas.addEventListener("pointerdown",ev=>{
       if(ev.button!==0 || aiming || free()) return;
       focusWorld();engage();hoverX=hoverY=0;
-      aiming={id:ev.pointerId,x:ev.clientX,y:ev.clientY,yaw:V.yaw,pitch:V.pitch,moved:false};
+      aiming={id:ev.pointerId,x:ev.clientX,y:ev.clientY,yaw:V.yaw,pitch:V.pitch,moved:false,
+        carrier:zen()?null:S.carrierAt(ev.clientX,ev.clientY)};
       canvas.setPointerCapture(ev.pointerId);
     });
     canvas.addEventListener("pointermove",ev=>{
@@ -152,8 +154,9 @@
     canvas.addEventListener("pointerup",ev=>{
       if(!aiming||aiming.id!==ev.pointerId)return;
       const tap=!aiming.moved && Math.hypot(ev.clientX-aiming.x,ev.clientY-aiming.y)<6;
+      const pressed=aiming.carrier;
       stopAiming();engage();
-      if(tap)interact(ev.clientX,ev.clientY);
+      if(tap)interact(ev.clientX,ev.clientY,pressed);
     });
     for(const type of ["lostpointercapture","pointercancel"])canvas.addEventListener(type,ev=>{
       if(aiming?.id===ev.pointerId)stopAiming();
