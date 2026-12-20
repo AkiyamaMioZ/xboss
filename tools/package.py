@@ -10,7 +10,7 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "outputs"
-SCENES = ("road", "lantern", "space", "forest", "lake", "moon")
+SCENES = ("road", "lake", "space")
 DEMO_FILE = "xf-sales-insight/data/samples/伙伴作战地图-演示.xlsx"
 REVIEW_FILE = "xf-sales-insight/resources/review-v5.xlsx"
 
@@ -29,13 +29,18 @@ def verify_archive(path, prefix, commit):
         required = (
             "run.sh", "xf-sales-insight/run.sh", "xf-sales-insight/app/server.py", DEMO_FILE,
             static + "index.html", static + "css/view.css",
-            static + "vendor/echarts.min.js", static + "vendor/three.module.min.js",
+            static + "vendor/echarts.min.js",
             *(static + "js/launchpad/" + name + ".js"
               for name in ("main", "stage", "view", "horizon", "ideas", "soundscape")),
             *(static + "js/launchpad/scene-" + key + ".js" for key in SCENES),
             *(static + "img/scenes/" + key + ".webp" for key in SCENES),
         )
-        if int(prefix.split("-v")[1].split(".")[0]) >= 5:
+        version = tuple(map(int, re.match(r"xBoss-v(\d+)\.(\d+)", prefix).groups()))
+        if version < (5, 1):
+            required += (static + 'vendor/three.module.min.js', static + 'vendor/three-LICENSE.txt',
+                         *(static + 'js/launchpad/scene-' + key + '.js' for key in ('forest','moon','lantern')),
+                         *(static + 'img/scenes/' + key + '.webp' for key in ('forest','moon','lantern')))
+        if version >= (5, 0):
             required += (
                 *(static + f for f in ('insights.html', 'sources.html', 'css/dispatch.css', 'css/intake.css',
                                        'css/garage.css', 'css/insights.css', 'js/operations.js', 'js/insights.js',
@@ -49,6 +54,35 @@ def verify_archive(path, prefix, commit):
                 *('xf-sales-insight/docs/' + f + '.md' for f in
                   ('经营数据字典', '经营问题与口径', '会议关注点', '个人提醒', '推荐与反馈')),
             )
+        if version >= (5, 1):
+            pages = ('hr', 'hr-cockpit', 'hr-plan', 'hr-efficiency', 'hr-people', 'hr-roster',
+                     'hr-module', 'hr-review', 'hr-data', 'pt-cockpit', 'pt-watch', 'pt-people',
+                     'pt-business', 'pt-map', 'pt-relation')
+            required += (
+                *('xf-sales-insight/docs/' + name + '.md' for name in
+                  ('专题问题与接口', '伙伴经营', '人力数据与口径', '场景生成记录')),
+                *(static + page + '.html' for page in pages),
+                *(static + 'js/' + name + '.js' for name in pages if name != 'hr'),
+                *(static + 'js/' + name + '.js' for name in
+                  ('hr-common', 'hr-home', 'hr-modules', 'hr-talent', 'hr-ui', 'pt-common',
+                   'agent', 'common', 'chat', 'domain-intake', 'domain-reading')),
+                *(static + 'css/' + name + '.css' for name in ('app', 'hr', 'pt', 'scenes', 'horizon')),
+                *(static + 'img/edition/' + name + '.svg' for name in SCENES),
+                *('xf-sales-insight/app/' + name + '.py' for name in (
+                    'domain_query', 'domain_advice', 'domains', 'hr_api', 'hr_demo', 'hr_io', 'hr_model',
+                    'hr_profiles', 'hr_store', 'hr_workbook', 'partner_actions', 'partner_api', 'partner_business',
+                    'partner_io', 'partner_model', 'partner_store')),
+            )
+            for folder, pattern, wanted in (
+                ('img/scenes/', '*.webp', {f'{s}.webp' for s in SCENES}),
+                ('js/launchpad/', 'scene-*.js', {f'scene-{s}.js' for s in SCENES})
+            ):
+                found = {Path(f).name for f in names if f.startswith(prefix + static + folder)
+                         and Path(f).match(pattern)}
+                if found != wanted:
+                    raise ValueError(f"场景资产与三景清单不一致 {folder}")
+            if any(name.startswith((prefix + 'partner-ops/', prefix + static + 'vendor/three')) for name in names):
+                raise ValueError('运行包中发现无关项目或已移除的资源')
         for item in required:
             if prefix + item not in names or not archive.getinfo(prefix + item).file_size:
                 raise ValueError(f"必需文件缺失或为空 {item}")
@@ -69,7 +103,7 @@ def verify_archive(path, prefix, commit):
 
 def package(tag):
     if not re.fullmatch(r"v[0-9]+(?:\.[0-9]+){1,2}(?:-[A-Za-z0-9.-]+)?", tag):
-        raise ValueError("请指定版本标签，例如 v5.0")
+        raise ValueError("请指定版本标签，例如 v5.1")
     ref = "refs/tags/" + tag
     commit = git("rev-parse", "--verify", ref + "^{commit}")
     if any(git("rev-parse", branch) != commit for branch in ("HEAD", "refs/heads/main")):
@@ -90,6 +124,7 @@ def package(tag):
             raise ValueError("Git 备份缺失版本或主分支")
         files = [archive, bundle]
         for suffix in ("-scenes.jpg", "-tour.mp4", "-座舱实驾.mp4", "-经营驾驶舱.jpg", "-经营简报.html",
+                       "-问题分析.jpg", "-人力驾驶舱.jpg", "-伙伴经营.jpg", "-数据接入.jpg",
                        "-演示材料.zip", "-验收记录.md"):
             extra = OUT / (name + suffix)
             if extra.is_file():
@@ -107,5 +142,5 @@ def package(tag):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="从本机 main 的发布标签生成运行包、Git 备份与 SHA-256 清单")
-    parser.add_argument("tag", help="已创建的版本标签，例如 v5.0")
+    parser.add_argument("tag", help="已创建的版本标签，例如 v5.1")
     package(parser.parse_args().tag)
