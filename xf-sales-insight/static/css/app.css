@@ -717,3 +717,125 @@ table.data td a:hover { color: var(--brand-ink); text-decoration-color: currentC
 .chat-msg .chat-analysis p + p { color: var(--text-2); }
 .chat-title .chat-provider { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
 .chat-title > b { flex:none; }
+
+/* 经营、销售、人力与伙伴共用版心、用色和主题。场景的夜色与纸面分开。 */
+:root {
+  --serif:"Source Han Serif SC","Noto Serif CJK SC","Songti SC",STSong,SimSun,serif;
+  --figures:"Inter","Helvetica Neue","Arial",sans-serif;
+}
+:root[data-theme=light]:not(.pt-room) {
+  --bg:#f4f3ee;--surface:#fffefa;--surface-2:#f8f8f4;--surface-3:#eaece6;
+  --text:#192925;--text-2:#53625e;--text-3:#66736e;--border:#dfe2da;--border-strong:#b7bfb6;
+  --brand:#c4452d;--brand-ink:#ad3924;--brand-soft:#b2392410;--brand-line:#b13b275e;
+  --c1:#20665b;--c2:#d67546;--c3:#4e79a2;--c4:#ba8d36;--c5:#71639b;--c6:#75984e;--c7:#ca627a;
+  --grid:#e6e8e2;--axis:#c4cac2;--seq-0:#e7f0e9;--seq-1:#bad5cc;--seq-2:#71a89a;--seq-3:#327e6f;--seq-4:#104d46;
+}
+:root[data-theme=dark]:not(.pt-room) body:not(.lp) {
+  --bg:#131a1b;--surface:#1a2224;--surface-2:#202a2b;--surface-3:#293434;
+  --text:#f3f2e7;--text-2:#bbc6c1;--text-3:#98a6a3;--border:#303a39;--border-strong:#43534f;
+  --c1:#73b8a5;--c2:#e39367;--c3:#82add6;--c4:#e4c475;--c5:#a697d6;--c6:#98be75;--c7:#e18795;
+  --grid:#2d3937;--axis:#465a54;--seq-0:#29443f;--seq-1:#39665d;--seq-2:#60998a;--seq-3:#8dc0ae;--seq-4:#bee3cf;
+  --brand:#e26648;--brand-ink:#ff9b80;--brand-soft:#f7866414;--brand-line:#ed957960;
+}
+body:not(.lp) .nav {
+  --logo-ink:var(--text);--nav-text:var(--text-2);--nav-text-strong:var(--text);
+  background:var(--surface);border-bottom:1px solid var(--border);overflow:visible;
+}
+body:not(.lp) .nav::before {display:none}
+body:not(.lp) .nav-brand .sep {background:var(--border-strong)}
+body:not(.lp) .nav-brand .title {font:700 18px/1 var(--figures);letter-spacing:-.035em}
+body:not(.lp) .nav-item {font-size:14px;letter-spacing:0}
+body:not(.lp) .nav-item.active,body:not(.lp) .nav-group.active>.nav-item {font-weight:650}
+body:not(.lp) .nav .nav-group.active>.nav-item::after,body:not(.lp) .nav .nav-item.active::after {background:var(--brand)}
+body:not(.lp) .nav-cur {display:none}
+.nav .nav-short {display:none}
+.nav .nav-drop {max-height:calc(100dvh - var(--nav-h) - 14px);overflow:auto;overscroll-behavior:contain;text-align:left}
+body:not(.lp) .nav-drop {background:var(--surface);border-color:var(--border);box-shadow:0 17px 40px #152b261c,0 4px 10px #152b260b;border-radius:9px}
+body:not(.lp) .nav-drop a {color:var(--text);padding:9px 14px;line-height:1.5}
+body:not(.lp) .nav-drop a span {color:var(--text-2);font-size:12px}
+body:not(.lp) .nav-drop a:is(:hover,:focus-visible) {background:var(--surface-3)}
+body:not(.lp) .nav-drop a.on {background:var(--brand-soft)}
+body:not(.lp) .nav :focus-visible {outline-color:var(--brand)}
+body:not(.lp) .nav .badge {background:var(--surface-2);box-shadow:none;color:var(--text-2);font-size:12px;font-weight:450}
+body:not(.lp) .nav .badge::before {content:"";display:inline-block;width:5px;height:5px;margin:0 6px 2px 0;border-radius:50%;background:#c78638}
+body:not(.lp) .nav :is(.live-source,.external-sales .badge)::before {background:#438671}
+body:not(.lp) .nav .icon-btn,body:not(.lp) .nav #nav-agent {border:1px solid var(--border);background:none;color:var(--text);box-shadow:none;border-radius:6px}
+body:not(.lp) .nav :is(.icon-btn,#nav-agent):hover {background:var(--surface-3)}
+body:not(.lp) .nav #nav-agent .spark {width:16px;height:16px;color:inherit}
+body:not(.lp) .nav #nav-agent kbd {background:var(--surface-3);color:var(--text-2)}
+body:not(.lp) .nav-clock {color:var(--text-2);letter-spacing:0}
+body:not(.lp) .nav-right {gap:10px}
+body:not(.lp) .nav .updated {display:none}
+body:not(.lp) .page-head h1,body:not(.lp) .screen-head h1 {font-family:var(--serif);font-weight:700}
+body:not(.lp) :is(.screen-head,.page-head) h1::before {display:none}
+body:not(.lp) :is(.kpi,.card) {box-shadow:none}
+@media(max-width:1450px) {
+  body:not(.lp) .nav .nav-clock {display:none}
+  body:not(.lp) .nav {gap:18px}
+  body:not(.lp) .nav .nav-item {padding-inline:10px}
+}
+@media(max-width:1150px) {
+  body:not(.lp) .nav .nav-item {padding-inline:7px;font-size:13px}
+  body:not(.lp) .nav #nav-agent kbd {display:none}
+  body:not(.lp) .nav .nav-brand svg {height:14px}
+}
+@media(max-width:1030px) {
+  .nav .nav-drop {position:fixed;inset:calc(var(--nav-h) - 1px) 10px auto;min-width:0}
+  body:not(.lp) .nav .nav-brand svg,body:not(.lp) .nav .nav-brand .sep {display:none}
+  body:not(.lp) .nav .nav-brand .title {display:block}
+  body:not(.lp) .nav .nav-menu {gap:0}
+}
+@media(max-width:900px) {
+  body:not(.lp) .nav {gap:8px}
+  body:not(.lp) .nav .nav-menu .nav-item {padding-inline:7px;font-size:13px;gap:3px}
+  body:not(.lp) .nav .nav-menu .nav-item::after {left:7px;right:7px}
+  body:not(.lp) .nav.sales-nav .nav-brand .title {display:block}
+}
+@media(max-width:760px) {
+  body .nav .nav-item .nav-full,body .nav .nav-menu > a[href="index.html"],body .nav .nav-item .caret {display:none}
+  body .nav .nav-item .nav-short {display:block}
+  body:not(.lp) .nav.sales-nav .nav-brand .title {display:none}
+  body:not(.lp) .nav {padding-inline:12px}
+  body:not(.lp) .nav .nav-menu {flex:1;justify-content:space-evenly}
+  body:not(.lp) .nav .nav-menu .nav-item {font-size:14px;padding-inline:8px}
+  body:not(.lp) .nav :is(.nav-agent,.nav-clock) {display:none}
+  body:not(.lp) .nav #theme-btn {width:32px;height:32px}
+  body:not(.lp) .nav .nav-drop {border-radius:10px}
+}
+@media(max-width:390px) {
+  body:not(.lp) .nav {gap:3px;padding-inline:8px}
+  body:not(.lp) .nav .nav-menu .nav-item {padding-inline:4px;font-size:13px}
+  body:not(.lp) .nav .nav-brand .title {font-size:16px}
+}
+
+/* 四类业务共用同一套中性色。正文、交互与风险分别用墨色、松绿和朱红。 */
+body:is(.insights,.intake) {
+  --ink:var(--text);--body-copy:#374c46;--quiet:var(--text-2);--muted:var(--text-3);
+  --panel:var(--surface);--well:var(--surface-2);--line:#cfd4ca;--rule:var(--border);
+  --sand:#1e594f;--teal:#176959;--active:#12463d;--contrast:#fffefa;--coral:#b9402c;
+  --ochre:#8f581c;--gold-wash:#aa69200c;--gold-line:#b17a424a;
+  --neutral-wash:#243b3109;--green-wash:#1464590c;--green-line:#22655842;
+  --red-wash:#c5472710;--red-line:#c5472738;--toast:#213c36;--inverse:#f5f4ea;
+  --graph:#357c6c;--graph-strong:#165345;--graph-alt:#c8593c;--paper:#fbfaf6;
+}
+:root[data-theme=dark] body:is(.insights,.intake) {
+  --body-copy:#d6ddda;--line:#394845;--sand:#a9d5c1;--teal:#8ed2bf;--active:#c7e2d5;
+  --contrast:#122a25;--coral:#ffa187;--ochre:#efbe7a;
+  --gold-wash:#eabc7310;--gold-line:#e2b98547;--neutral-wash:#e4f2e60c;
+  --green-wash:#99ddc512;--green-line:#87cab14a;--red-wash:#f8977915;--red-line:#f490703d;
+  --toast:#b5d3c6;--inverse:#132d26;--graph:#69ac9a;--graph-strong:#98d5bc;--graph-alt:#eb8b70;--paper:#181f1f;
+}
+@media(prefers-reduced-motion:reduce) {
+  .nav,.nav *,.nav *::before,.nav *::after {transition:none!important}
+}
+
+/* 手机上把提问留在顶栏，避免悬浮按钮盖住图右侧的数值。 */
+@media(max-width:1023px) {
+  body:is(.insights,.intake,.hr-workspace,.pt) .chat-fab {display:none}
+  body:is(.insights,.intake,.hr-workspace,.pt) .nav #nav-agent {display:inline-grid;place-items:center;width:32px;height:32px;padding:0}
+  body:is(.insights,.intake,.hr-workspace,.pt) .nav-right {gap:5px}
+}
+@media(max-width:365px) {
+  body:is(.insights,.intake,.hr-workspace,.pt) .nav .nav-menu .nav-item {padding-inline:3px}
+  body:is(.insights,.intake,.hr-workspace,.pt) .nav-right {gap:2px}
+}

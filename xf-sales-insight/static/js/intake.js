@@ -30,7 +30,7 @@
   };
   const icon = key => `<svg class="in-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${marks[key]}"/></svg>`;
   document.querySelectorAll("[data-icon]").forEach(el => { el.outerHTML = icon(el.dataset.icon); });
-  XF.renderNav("sources.html", { theme: false });
+  XF.renderNav("sources.html", { meta: XF.ops.get("current") });
 
   const tables = ["ledger", "projects", "receivables"];
   const guides = {
@@ -42,7 +42,7 @@
   let overview, activeYear, draft, dataBusy = false;
   let noteFile, note, noteBusy = false, savedBusy = false;
   let gaps = new Map();
-  const tab = () => ["#meetings", "#history"].includes(location.hash) ? location.hash.slice(1) : "tables";
+  const tab = () => ["#hr", "#partner", "#meetings", "#history"].includes(location.hash) ? location.hash.slice(1) : "tables";
   const busy = message => `<span class="in-progress" role="status"><i></i>${esc(message)}</span>`;
   const opt = (value, label, match) => `<option value="${esc(value)}"${value === match ? " selected" : ""}>${esc(label)}</option>`;
   const titleOf = t => overview.schema[t].label;
@@ -82,12 +82,15 @@
   function route() {
     const here = tab();
     if (here !== "tables" && pasteDialog.open) pasteDialog.close();
-    for (const id of ["tables", "meetings", "history"]) {
+    for (const id of ["tables", "hr", "partner", "meetings", "history"]) {
       byId(id).hidden = id !== here;
       document.querySelector(`.in-tabs a[href="#${id}"]`).setAttribute("aria-current", id === here ? "page" : "false");
     }
     notice();
-    byId("data-error").hidden = here === "meetings";
+    byId("data-error").hidden = !["history", "tables"].includes(here);
+    if (["hr", "partner"].includes(here)) {
+      XF.domainIntake(byId(here), {confirmAction, readFile, fileInput, pasteKind, jsonRows, markdownRows, icon, size});
+    }
     window.scrollTo(0, 0);
   }
   function readFile(file) {
@@ -504,8 +507,8 @@
       return rows.length > 1 ? "[" + rows.join(",\n") + "]" : text;
     }
   }
-  function markdownRows(text) {
-    const limit = overview.limits.rows, columns = overview.limits.columns || 128;
+  function markdownRows(text,limits=overview.limits) {
+    const limit = limits.rows || 50000, columns = limits.columns || 128;
     const lines = text.trim().split("\n", limit + 3);
     if (lines.length > limit + 2) throw new Error(`每批最多 ${fmt.int(limit)} 行，请减少粘贴内容。`);
     const cells = line => line.trim().replace(/^\||(?<!\\)\|$/g, "").split(/(?<!\\)\|/, columns + 1)
@@ -896,6 +899,7 @@
       case "restore": return switchVersion(overview.versions[Number(version)], true);
     }
   });
+  XF.agent.register("sources.html",{getState:()=>["hr","partner"].includes(tab())?{mode:tab()}:{}});
   window.addEventListener("hashchange", route);
   route();
   syncNoteForm();

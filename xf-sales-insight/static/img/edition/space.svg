@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 190" fill="none">
+ <title>星际远航</title>
+ <defs>
+   <linearGradient id="deep" x2="0.2" y2="1"><stop stop-color="#0f2436"/><stop offset=".7" stop-color="#325863"/><stop offset="1" stop-color="#dd9566"/></linearGradient>
+   <linearGradient id="disk" x1="0.2" y1="0.1" x2=".7" y2="1"><stop stop-color="#ffcc8c"/><stop offset=".6" stop-color="#ee7650"/><stop offset="1" stop-color="#a73828"/></linearGradient>
+   <pattern id="cut" width="3.5" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><path stroke="#f5eacd" stroke-width=".55" d="M0 0V6"/></pattern>
+   <filter id="p"><feTurbulence baseFrequency=".73" numOctaves="3" stitchTiles="stitch"/></filter>
+   <clipPath id="planet"><circle r="48"/></clipPath>
+ </defs>
+ <path fill="url(#deep)" d="M0 0h360v190H0z"/>
+ <path stroke="#fff0c8" stroke-linecap="round" stroke-width="1.1" d="M22 14h.1M7 88h.1M21 63h.1M51 52h.1M75 24h.1M110 48h.1M125 11h.1M155 29h.1M300 87h.1M199 15h.1M219 3h.1M272 9h.1M334 27h.1M299 39h.1M320 59h.1M308 30h.1M77 90h.1M285 119h.1M48 109h.1M42 18h.1M168 19h.1M103 72h.1M174 55h.1M347 76h.1M272 116h.1M182 100h.1M136 103h.1M121 85h.1M327 102h.1"/>
+ <path fill="#ffedc0" d="m83 45 1-8 1 8 6 1-6 1-1 7-1-7-7-1Zm226 29 1-6 1 6 5 1-5 1-1 6-1-6-6-1Z"/>
+ <g transform="translate(230 70) rotate(-19)">
+   <ellipse rx="99" ry="12" stroke="#b8c5af" stroke-width="2"/>
+   <ellipse rx="87" ry="10" stroke="#f3d8a0" stroke-width="6"/>
+   <circle r="48" fill="url(#disk)"/>
+   <g clip-path="url(#planet)">
+     <path stroke="#c65038" stroke-width="4" opacity=".43" d="M-60-29Q0-20 64-30M-55-17Q0-11 63-20M-58 20Q0 32 56 21"/>
+     <path stroke="#ffdc99" stroke-width="1.4" opacity=".58" d="M-62-35Q0-23 63-35M-61-23Q0-16 64-25M-54 17Q0 28 61 18M-52 29Q0 37 55 28"/>
+     <path fill="#502636" opacity=".4" d="M-14 54Q49 25 26-48l27 7 1 95Z"/>
+   </g>
+   <path stroke="#f8e0af" stroke-width="6" d="M-87 0a87 10 0 0 0 174 0"/>
+   <path stroke="#b8c5af" stroke-width="2" d="M-99 0a99 12 0 0 0 198 0"/>
+ </g>
+ <circle cx="52" cy="82" r="10" fill="#96ad9b"/><path fill="#42646a" d="M50 72a10 10 0 0 1 4 20q9-9-4-20Z"/>
+ <path fill="#9b7760" d="M0 102 21 97l25 27 36 5 9-5 20 6 56-15 44 21 21-8 26 8 57-15 45-25v94H0Z"/>
+ <path fill="#334956" d="M0 80 18 97l28 11 27 33 32 4 83-10 23 9 88-14 61-43v103H0Z"/>
+ <path fill="#102937" d="M0 117 46 132l14 17 47 10 68 20 61-26 44-5 51-35 29-13v90H0Z"/>
+ <path fill="url(#cut)" d="m0 117 47 16 16 16 45 11 56 17L0 141Zm243 42 37-11 51-35 29-13v26Z"/>
+ <path stroke="#fff0d4" stroke-width="1.5" d="m64 132 80-56m-37 32 38-29"/>
+ <path fill="#f5ebce" d="m135 81 17-18 19-5-14 15-14 2-6 12 18-11-21 6Z"/>
+ <path fill="#e86a37" d="m136 80 8-12-17 18-16 8Z"/>
+ <rect width="360" height="190" opacity=".22" filter="url(#p)" style="mix-blend-mode:overlay"/>
+</svg>

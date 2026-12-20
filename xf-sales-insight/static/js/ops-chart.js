@@ -42,11 +42,6 @@
     const h=line?(narrow?200:226):pts.length*(pts.length>=4?row:row+6)+8;
     const svg=el(host,"svg",{viewBox:`0 0 ${w} ${h}`,class:"op-plot",role:"group","aria-label":chart.title});
     const defs=el(svg,"defs",{});
-    const colors=[["#308c9e","#72e3cc"],["#cf8c58","#ffda96"]];
-    colors.forEach((palette,i)=>{
-      const grad=el(defs,"linearGradient",{id:"ops-fill-"+i,x1:"0",x2:"1",y1:"0",y2:"0"});
-      palette.forEach((color,j)=>el(grad,"stop",{offset:j,"stop-color":color}));
-    });
     const values=pts.map(p=>p.value);
     const [min,max]=scale(Math.min(...values),Math.max(...values));
     const span=max-min||1;
@@ -91,11 +86,11 @@
         const end=x(p.value);
         const g=target(p,i,end,y,{x:0,y:y-spacing/2,width:w,height:spacing});
         fit(el(g,"text",{x:4,y:y+4,class:"category"},p.label),left-11,true);
-        el(g,"rect",{x:left,y:y-5.5,width:inner,height:11,rx:3,class:"plot-track"});
+        el(g,"rect",{x:left,y:y-5.5,width:inner,height:11,rx:1.25,class:"plot-track"});
         const shade=chart.type==="diverging" && p.value>0?1:0;
         const length=Math.max(1,Math.abs(end-origin));
-        if (p.value) el(g,"rect",{x:p.value<0?origin-length:origin,y:y-5.5,width:length,height:11,
-          rx:Math.min(3,length/2),fill:`url(#ops-fill-${shade})`,class:"plot-fill"});
+        if (p.value) el(g,"rect",{x:p.value<0?Math.max(left,origin-length):origin,y:y-5.5,width:length,height:11,
+          rx:1.25,fill:shade?"var(--graph-alt)":i===0&&chart.type!=="diverging"?"var(--graph-strong)":"var(--graph)",class:"plot-fill"});
         fit(el(g,"text",{x:w-4,y:y+4,"text-anchor":"end",class:"point-value"},pretty(p.value)),right-12);
       });
     } else {
@@ -108,9 +103,9 @@
       }
       const d=pts.map((p,i)=>`${i?"L":"M"}${x(i)} ${y(p.value)}`).join(" ");
       const grad=el(defs,"linearGradient",{id:"plot-area",x1:"0",x2:"0",y1:"0",y2:"1"});
-      [0,1].forEach(i=>el(grad,"stop",{offset:i,"stop-color":"#69d9d1","stop-opacity":i?.015:.24}));
+      [0,1].forEach(i=>el(grad,"stop",{offset:i,"stop-color":"var(--graph)","stop-opacity":i?.015:.24}));
       el(svg,"path",{d:d+`L${x(pts.length-1)} ${y(0)}H${left}Z`,fill:"url(#plot-area)"});
-      el(svg,"path",{d,fill:"none",stroke:"#84e5d9","stroke-width":2.4,"stroke-linejoin":"round"});
+      el(svg,"path",{d,fill:"none",stroke:"var(--graph-strong)","stroke-width":2.4,"stroke-linejoin":"round"});
       const interval=Math.max(1,Math.ceil(48/step));
       pts.forEach((p,i)=>{
         const px=x(i), py=y(p.value);

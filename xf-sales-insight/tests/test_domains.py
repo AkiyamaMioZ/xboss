@@ -51,6 +51,22 @@ class SharedIntake(unittest.TestCase):
         self.assertEqual(server.api('GET', 'meta', {}, {})['modules'], domains.MODULES)
         self.assertEqual(server.api('GET', 'health', {}, {})['modules'], domains.MODULES)
 
+    def test_sales_follow_opt_in_has_one_router_and_preserves_old_shape(self):
+        def sales(text, **extra):
+            return server.api('POST', 'analysis/follow', {}, dict(text=text, uid=self.uid, **extra))
+        original = sales('北京代表处')
+        shared = sales('北京代表处', include='domains')
+        self.assertEqual(original, shared)
+        self.assertIn('subject', shared)
+        self.assertIn('96 人', sales('网络业务部有多少人', include='domains')['summary'])
+        self.assertEqual('partner_sales', sales('按认证级别的合同金额', include='domains')['id'])
+        self.assertEqual('index.html?scene=road&mode=sales', sales('开车', include='domains')['url'])
+        self.assertEqual('clarify', sales('员工薪酬', include='domains')['type'])
+        with self.assertRaises(ValueError):
+            sales('伙伴负责人' * 100, include='domains')
+        with self.assertRaises(ValueError):
+            sales('网络业务部有多少人', include='domains', id='stale-drill')
+
     def test_specialist_routes_round_trip_through_the_original_query(self):
         for domain, n in [('hr', 5), ('partner', 8)]:
             group = self.get('domains', domain=domain)

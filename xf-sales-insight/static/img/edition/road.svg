@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 190" fill="none">
+  <title>山间公路</title>
+  <defs>
+    <linearGradient id="air" x2="0" y2="1"><stop stop-color="#b8d1c9"/><stop offset=".9" stop-color="#feedd0"/></linearGradient>
+    <pattern id="cut" width="4" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(34)">
+      <path stroke="#f5eacd" stroke-width=".55" d="M0 0V6"/>
+    </pattern>
+    <path id="pine" d="m0 0-1-12-6 2 4-7-3 1 4-9-2 1 4-19 3 17-1-1 4 10-3-1 5 8-7-2L1 1Z" fill="#163a35"/>
+    <filter id="p"><feTurbulence baseFrequency=".67" numOctaves="3" stitchTiles="stitch"/></filter>
+  </defs>
+  <path fill="url(#air)" d="M0 0h360v190H0z"/>
+  <circle cx="257" cy="52" r="30" fill="#e55430"/>
+  <path stroke="#fff5dc" stroke-width="1.2" d="M26 20h73m-19 3h38m155 24h70M73 56h45m102 2h29m-36 3h51M308 22h37"/>
+  <path fill="#98afa1" d="m0 68 60-26 23 9 14-2 28 15 21-2 30 8 43-20 11 9 21 6 46-11 35-14 28 3v98H0Z"/>
+  <path fill="#698e80" d="m0 44 45 17 17-3 19 5 18 15 44-5 22 8 18 1 41-9 19-4 23 2 30 6 64-30v63H0Z"/>
+  <path fill="#3d7064" d="M0 28 23 43l17 22 30 7 23 13 47 8 36 1 10 3 12-6 46-5 33-11 22 1 26-9 35-19v74H0Z"/>
+  <path fill="url(#cut)" opacity=".55" d="m0 28 22 15 19 23 25 6 32 14L0 79Zm295 59 65-34v23Z"/>
+  <path fill="#c8bb75" d="M0 78q120 16 180 18 115-11 180-21v115H0Z"/>
+  <path fill="#f7dfab" d="M0 90q279 9 185 16-63 8-71 13l-34-5q66-12 89-12-49-8-169-9Zm242 9 118-13v6Z"/>
+  <path fill="#988b50" d="M0 92q50 10 123 12L0 132Zm180 25q100-16 180-17v76l-43-34Zm-53 24 52 49H0v-38Z"/>
+  <path fill="#efe1b2" d="M185 95c54-1 114 9 30 19s-49 7 4 12q72 3 141 28v36H74c129-30 176-44 89-57-38-5-61-13-9-19l58-6c39-3 46-9-27-13Z"/>
+  <path fill="#334946" d="M185 95c58 0 107 8 30 17s-72 11-2 17q92 6 147 37v24H98c123-31 144-47 69-59-33-5-56-11-7-16l51-6c53-5 39-12-26-14Z"/>
+  <path stroke="#e5ba6a" stroke-width="1.8" d="M189 201q58-23 69-36m3-5c5-7-2-12-11-17m-11-4-31-7m-15-2-24-4"/>
+  <path stroke="#e5ba6a" stroke-width=".7" d="M159 124q-26-6 32-11m8-1 30-4m7-1q30-6-9-9"/>
+  <path fill="#173e36" d="M0 73 15 82l36 2 26 11-77 8Zm360-5-47 12-21 13 68-7Zm0 42-102 9 46 8 56 17ZM0 109l46 9 43 19 38 9 28 19-85 25H0Z"/>
+  <path fill="url(#cut)" d="m28 123 82 28 36 14-73 25H12Zm298-3 34-8v25Z"/>
+  <g><use href="#pine" transform="translate(18 135) scale(2.3)"/><use href="#pine" transform="translate(48 137) scale(1.7)"/><use href="#pine" transform="translate(72 146) scale(1.4)"/><use href="#pine" transform="translate(88 140) scale(.8)"/><use href="#pine" transform="translate(336 116) scale(1.84)"/><use href="#pine" transform="translate(312 118) scale(1.22)"/><use href="#pine" transform="translate(322 119) scale(.74)"/><use href="#pine" transform="translate(301 118) scale(.65)"/><use href="#pine" transform="translate(284 117) scale(.42)"/></g>
+  <path stroke="#19433b" stroke-width="1.4" stroke-linecap="round" d="M118 39q5-1 10 3 1-5 8-6m13 1q3-2 7 1 1-3 5-4m-26-8q4-1 7 2 3-3 6-3"/>
+  <g transform="translate(224 147) rotate(-8)">
+    <ellipse cx="0" cy="9" rx="24" ry="3" fill="#182b2a"/>
+    <path fill="#1c3030" d="M-16-1h7v11h-7zm25 0h7v11H9z"/>
+    <path fill="#dd4325" stroke="#8b301e" d="M-17 6V-2l4-3 5-8q8-2 16 0l5 8 4 3v8Z"/>
+    <path fill="#1c3532" d="M-11-5l4-7H7l4 7Z"/>
+    <path stroke="#f7cb8e" stroke-width="1.8" d="M-16 4h32M-15-1h6m18 0h6m-18 2h6"/>
+  </g>
+  <rect width="360" height="190" opacity=".17" filter="url(#p)" style="mix-blend-mode:multiply"/>
+</svg>

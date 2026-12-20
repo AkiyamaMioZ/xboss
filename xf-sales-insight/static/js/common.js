@@ -6,17 +6,33 @@
   // ---------------- 主题 ----------------
   const THEME_KEY = "xf-theme";
   const mql = window.matchMedia("(prefers-color-scheme: dark)");
+  // 工作区共用同一主题。场景明暗由驾驶舱控制。
+  let systemTheme = false;
+  if (!/^(?:|index\.html)$/.test(location.pathname.split("/").pop())) {
+    try {
+      const initial = new URLSearchParams(location.search).get("theme") || localStorage.getItem(THEME_KEY);
+      if (["light", "dark"].includes(initial)) document.documentElement.dataset.theme = initial;
+      else systemTheme = true;
+    } catch { systemTheme = true; }
+    if (systemTheme) document.documentElement.dataset.theme = mql.matches ? "dark" : "light";
+  }
   function effectiveTheme() {
     const t = document.documentElement.getAttribute("data-theme");
     return t || (mql.matches ? "dark" : "light");
   }
   function setTheme(t) {
+    systemTheme = false;
     document.documentElement.setAttribute("data-theme", t);
     try { localStorage.setItem(THEME_KEY, t); } catch (e) { /* 隐私模式等场景忽略 */ }
     themeChanged();
   }
   function toggleTheme() { setTheme(effectiveTheme() === "dark" ? "light" : "dark"); }
-  mql.addEventListener("change", () => { if (!document.documentElement.getAttribute("data-theme")) themeChanged(); });
+  mql.addEventListener("change", () => {
+    if (systemTheme) {
+      document.documentElement.dataset.theme = mql.matches ? "dark" : "light";
+      themeChanged();
+    }
+  });
   function themeChanged() {
     paintThemeIcon();
     Charts.rerenderAll();
@@ -39,7 +55,7 @@
     </g></svg>`;
   const ICON_SUN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>`;
   const ICON_MOON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>`;
-  // 经营汇总、销售合同使用各自的数据范围。人力与伙伴历史样例收在数据接入的版本记录中。
+  // 经营、合同、人力和伙伴使用独立的资料版本。
   const MENU = [
     {key:"home", name:"驾驶舱", href:"index.html"},
     {key:"ops", name:"经营发现", href:"insights.html"},
@@ -50,29 +66,54 @@
       ["detail.html", "明细查询", "按条件查每一笔合同"],
       ["customer.html", "客户洞察", "客户排行与客户画像"],
       ["review.html", "反馈核验", "核验销售分析反馈"]]},
+    {key:"hr", name:"人力资源", items:[
+      ["hr-cockpit.html", "人力驾驶舱", "组织、干部与员工的协同事项"],
+      ["insights.html?mode=hr", "人力问题", "从人数、配置和人效看组织"],
+      ["hr-plan.html", "战略到人", "对照业务目标、编制与实际进度"],
+      ["hr-efficiency.html", "岗位人效", "按岗位看投入与产出"],
+      ["hr-people.html", "人员画像", "目标、履历与团队"],
+      ["hr.html", "人才结构", "按部门、岗位、司龄和学历下钻"],
+      ["hr-review.html", "人才盘点", "核对绩效与潜力九宫格"],
+      ["hr-roster.html", "人员盘点表", "按团队与梯队查看名单"],
+      ["hr-data.html", "数据维护", "维护目标与产出，查看修订记录"],
+      ["sources.html#hr", "导入人员台账", "预览、确认或恢复版本"]]},
+    {key:"partner", name:"伙伴经营", items:[
+      ["pt-cockpit.html", "伙伴经营面板", "伙伴分布、近期变化与提醒"],
+      ["insights.html?mode=partner", "伙伴问题", "关系缺口、投入回报与在途商机"],
+      ["pt-relation.html", "关系与动作", "三层关系与七项拓展动作"],
+      ["pt-people.html", "关键人物", "联系记录与关注事项"],
+      ["pt-business.html", "投入与经营", "资源投入、签约和渠道归属"],
+      ["pt-watch.html", "动态与名单", "交叉核对名单、商机与最新动态"],
+      ["pt-map.html", "伙伴作战地图", "原表、业务设计与机会点"],
+      ["sources.html#partner", "导入伙伴台账", "预览、确认或恢复版本"]]},
     {key:"sources", name:"数据接入", href:"sources.html"}
   ];
   function salesSourceLabel(source) {
     return source === "mock" ? "销售合同 · 演示数据" : source === "csv" ? "销售合同 · 外部 CSV" : "销售合同";
   }
   const ICON_CARET = `<svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  const ICON_SPARK = `<svg class="spark" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 9.4 6.6 14.5 8 9.4 9.4 8 14.5 6.6 9.4 1.5 8 6.6 6.6Z" fill="currentColor"/></svg>`;
+  const ICON_CHAT = `<svg class="spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 17a3 3 0 0 1-1-2V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H9l-5 3ZM8 9h8m-8 5h5"/></svg>`;
 
   /** renderNav(active, {app, meta, overlay, theme})
    *  active：当前页面文件名；app：sales | hr | partner（专题等不在菜单里的页面用来决定高亮哪个分组）；
    *  overlay：启动台用的透明顶栏；theme=false 时不显示主题切换；meta 为返回 {updated_at, source} 的 Promise */
   function renderNav(active, opts = {}) {
-    const activeGroup = (MENU.find(m => m.href === active || m.items?.some(([h]) => h === active)) || {key:"sales"}).key;
+    const activeGroup = (MENU.find(m => m.href === active || m.items?.some(([h]) => h === active)) || {key:opts.app || "sales"}).key;
+    const label = m => {
+      const short = {ops:"发现",sales:"销售",hr:"人力",partner:"伙伴",sources:"数据"}[m.key];
+      return short ? `<span class="nav-full">${m.name}</span><span aria-hidden="true" class="nav-short">${short}</span>` : `<span>${m.name}</span>`;
+    };
     const sales = activeGroup === "sales" && (!opts.app || opts.app === "sales");
     const nav = document.createElement("header");
     nav.className = "nav" + (opts.overlay ? " nav-overlay" : "") + (sales ? " sales-nav" : "");
+    nav.dataset.section = activeGroup;
     nav.innerHTML = `
       <a class="nav-brand" href="index.html" title="返回经营驾驶舱" aria-label="返回经营驾驶舱">${LOGO}<span class="sep"></span><span class="title">xBoss</span>${sales ? '<span class="sales-back">驾驶舱</span>' : ""}</a>
       <nav class="nav-menu" aria-label="主菜单">${MENU.map(m => {
-        if (!m.items) return `<a class="nav-item${activeGroup === m.key ? " active" : ""}" href="${m.href}"${activeGroup === m.key ? ' aria-current="page"' : ""}><span>${m.name}</span></a>`;
+        if (!m.items) return `<a aria-label="${m.name}" class="nav-item${activeGroup === m.key ? " active" : ""}" href="${m.href}"${activeGroup === m.key ? ' aria-current="page"' : ""}>${label(m)}</a>`;
         const cur = m.items.find(([h]) => h === active);
         return `<div class="nav-group${activeGroup === m.key ? " active" : ""}" data-group="${m.key}">
-          <button class="nav-item" type="button" aria-haspopup="true" aria-expanded="false"><span>${m.name}</span>${cur ? `<span class="nav-cur">${cur[1]}</span>` : ""}${ICON_CARET}</button>
+          <button class="nav-item" type="button" aria-label="${m.name}" aria-haspopup="true" aria-expanded="false">${label(m)}${cur ? `<span class="nav-cur">${cur[1]}</span>` : ""}${ICON_CARET}</button>
           <div class="nav-drop" role="menu" aria-label="${m.name}">${m.items.map(([h, name, desc]) =>
             `<a role="menuitem" href="${h}" class="${h === active ? "on" : ""}"${h === active ? ' aria-current="page"' : ""}><b>${name}</b><span>${desc}</span></a>`).join("")}</div>
         </div>`;
@@ -81,7 +122,7 @@
         <span class="badge" id="nav-source">${sales ? "销售合同" : "演示数据"}</span>
         <span class="updated" id="nav-updated"></span>
         <span class="nav-clock" id="nav-clock"></span>
-        <button class="nav-agent" id="nav-agent" type="button" aria-label="打开智能助手（快捷键 /）" title="智能助手（快捷键 /）">${ICON_SPARK}<span>智能助手</span><kbd>/</kbd></button>
+        <button class="nav-agent" id="nav-agent" type="button" aria-label="打开智能助手（快捷键 /）" title="智能助手（快捷键 /）">${ICON_CHAT}<span>提问</span><kbd>/</kbd></button>
         ${opts.theme === false ? "" : `<button class="icon-btn" id="theme-btn" type="button" aria-label="切换浅色/深色模式" title="切换浅色/深色模式"></button>`}
       </div>`;
     document.body.prepend(nav);
@@ -130,6 +171,13 @@
         }
         return;
       }
+      if (activeGroup === "hr" || activeGroup === "partner") {
+        const source = m.source === "demo" || m.source === "mock" ? "演示数据" : m.source === "empty" ? "未接入" : m.source === "import" ? "已导入" : "核对来源";
+        badge.textContent = (activeGroup === "hr" ? "人力" : "伙伴") + " · " + source;
+        badge.title = (m.as_of || m.updated_at || m.snapshot || "") + " " + source;
+        badge.classList.toggle("live-source", m.source === "import");
+        return;
+      }
       if (m.source === "demo" || m.source === "mock" || m.revision?.startsWith("example-")) {
         badge.title = m.name || "当前为虚拟演示数据" + (m.updated_at ? ` · 数据更新 ${m.updated_at}` : "");
       } else if (m.source) badge.remove();
@@ -152,7 +200,11 @@
       // 鼠标设备上悬停已经展开，点击只负责“保持展开”，避免悬停展开后一点击反而收起
       btn.addEventListener("click", e => { e.stopPropagation(); const open = hoverable || !g.classList.contains("open"); closeAll(g); setOpen(g, open); });
       btn.addEventListener("keydown", e => {
-        if (e.key === "ArrowDown") { e.preventDefault(); closeAll(g); setOpen(g, true); g.querySelector(".nav-drop a")?.focus(); }
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault(); e.stopPropagation();
+          closeAll(g); setOpen(g,true);
+          g.querySelector(e.key==="ArrowDown" ? ".nav-drop a" : ".nav-drop a:last-child")?.focus();
+        }
       });
       g.addEventListener("keydown", e => {
         const links = [...g.querySelectorAll(".nav-drop a")], i = links.indexOf(document.activeElement);
@@ -244,7 +296,7 @@
 
   // ---------------- 图表主题 & 注册 ----------------
   function readTheme() {
-    const cs = getComputedStyle(document.documentElement);
+    const cs = getComputedStyle(document.body || document.documentElement);
     const v = n => cs.getPropertyValue(n).trim();
     return {
       dark: effectiveTheme() === "dark",
@@ -463,7 +515,11 @@
   }
 
   function downloadCSV(filename, header, rows) {
-    const line = arr => arr.map(v => { const s = String(v ?? ""); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(",");
+    const line = arr => arr.map(v => {
+      let s = String(v ?? "");
+      if (typeof v === "string" && /^(?:[\t\r\n]|[\s\uFEFF]*[=+@\-＝＋－＠])/.test(s)) s = "'" + s;
+      return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    }).join(",");
     const blob = new Blob(["﻿" + [line(header), ...rows.map(line)].join("\n")], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob); a.download = filename; a.click();

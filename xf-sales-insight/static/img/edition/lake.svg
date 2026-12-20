@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 190" fill="none">
+  <title>湖岸垂钓</title>
+  <defs>
+    <linearGradient id="air" x2="0" y2="1"><stop stop-color="#8faeb6"/><stop offset=".56" stop-color="#ffe6b5"/></linearGradient>
+    <pattern id="cut" width="5" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(-39)">
+      <path stroke="#f5eacd" stroke-width=".7" d="M0 0V4"/>
+    </pattern>
+    <path id="pine" d="m0 0-1-12-6 2 4-7-3 1 4-9-2 1 4-19 3 17-1-1 4 10-3-1 5 8-7-2L1 1Z" fill="#132f38"/>
+    <filter id="p"><feTurbulence baseFrequency=".71" numOctaves="3" stitchTiles="stitch"/></filter>
+  </defs>
+  <path fill="url(#air)" d="M0 0h360v190H0z"/>
+  <circle cx="218" cy="58" r="34" fill="#fff3c7"/>
+  <path fill="#ffefd1" d="m0 40 41-3 77 2-67 3Zm174-17 68-2 48 2-57 1ZM111 60l46-1 56 2Z"/>
+  <path fill="#869ca0" d="m0 49 29-10 18 9 12-4 16 10 20 3 40-23 53 35 15-4 20 8 27-10 36 9 74-33v75H0Z"/>
+  <path fill="#e1dcca" d="M108 50l27-16 23 16-18-7 3 5-10-6-12 10 5-9Z"/>
+  <path fill="#517986" d="M0 37 34 63l19 3 15 10 58 1 18 8 40 2 19-6 25 6 14-7 12-3 21-16 23 3 28-22 34 6v63H0Z"/>
+  <path fill="#335866" d="m0 42 31 18 24 19 48 6 20 9 32 6 53 5 58-17 36-4 58-30v65H0Z"/>
+  <path fill="url(#cut)" d="m0 42 31 18 24 19 48 6 20 9 32 6-155-9Zm360 22-34 18 34-6Z"/>
+  <path fill="#588593" d="M0 102h360v88H0Z"/>
+  <path fill="#315e70" d="M0 131h154l-103 6 146 4-36 6 199-20v63H0Z"/>
+  <path fill="#1e424f" d="M0 88 80 97l74 8H0Zm360 1-63 11-47 8h110Zm0 24-82 5 82 5Zm0 24-44 12-72 10 116-1Z"/>
+  <path stroke="#d7d9bb" stroke-width="1.2" opacity=".8" d="M8 104h80m-49 11h65m-43 9h114m112 3h61m-171 28h45m51-12h34m-166-10h25m35-16h56m-86-7h81m-1 55h38m-171-48h74m126 57h41"/>
+  <path fill="#ffdfa1" d="M195 105h47l-22 2Zm11 4h28l-12 2Zm-14 4h36l-6 2Zm14 7h45l-40 2Zm-4 5h37l-16 2Zm14 5h31l-48 3Zm-9 8h26l-33 2Zm-19 8 41-2-11 3Zm33 4h30l-19 2Zm-15 10h51l-26 2Zm-28 9 43-2-29 5Z"/>
+  <g fill="#132f38">
+    <path d="M0 107 19 118l14 22 27-5 47 12 36 15 17 14 49 14H0Z"/>
+    <path d="M68 148h100v5H68Zm83 2h4v16h-4zm-27 1h4v12h-4z"/>
+    <use href="#pine" transform="translate(14 142) scale(3.5)"/><use href="#pine" transform="translate(42 145) scale(2.4)"/><use href="#pine" transform="translate(64 145) scale(1.67)"/><use href="#pine" transform="translate(78 145) scale(.81)"/>
+    <use href="#pine" transform="translate(352 96) scale(2.1)"/><use href="#pine" transform="translate(333 97) scale(1.27)"/><use href="#pine" transform="translate(320 96) scale(.73)"/>
+    <path d="m131 147 3-14 7-5 7 8 9 4 9 12-3 3-9-10-11-1-1 5Z"/><circle cx="141" cy="125" r="5"/>
+    <path d="M107 148q1-11 7-8v-5l3 3 4-3v6l-3 3v5Z"/>
+  </g>
+  <path fill="#e15932" d="m130 144 4-12 7-4 5 2 4 6 9-2 1 4-12 2-5-4 1 7Zm5-20 3-5 6 1 3 4 5 2h-19Z"/>
+  <path stroke="#172f39" stroke-linecap="round" d="M151 141q38-36 66-36" stroke-width="1.4"/>
+  <path stroke="#f9e9bf" stroke-width=".7" d="m217 105 20 36m-6 1h13"/>
+  <path stroke="#193c47" stroke-width="1.4" d="M82 36q6 0 8 4 3-5 9-5m4-9q4 0 6 2 3-4 7-3M151 21q5-1 7 2 2-3 7-4"/>
+  <rect width="360" height="190" opacity=".17" filter="url(#p)" style="mix-blend-mode:multiply"/>
+</svg>

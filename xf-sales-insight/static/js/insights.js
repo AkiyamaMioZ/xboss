@@ -11,11 +11,19 @@
   const changeName={new:"本月新预警",ongoing:"同题连续预警",clear:"本月未再触发"};
   const topics={"预算费用":"budget","订收回":"flow","应收风险":"ar","投入产出":"roi","KPI达成":"kpi","固定码项目":"project"};
   const navModes=[["","今日推荐","radar"],["links","关联发现","link"],["library","问题库","library"],["alerts","个人提醒","bell"],["tasks","跟进清单","task"],["data","经营台账","table"]];
+  O.art=topic=>{
+    const scene=({"人力资源":"lake",hr:"lake",partner:"road","应收风险":"lake","固定码项目":"space","KPI达成":"space","订收回":"lake"})[topic]||"road";
+    return `<figure aria-hidden="true" class="report-print"><img src="img/edition/${scene}.svg" width="360" height="190" alt=""></figure>`;
+  };
+  if(["hr","partner"].includes(params().mode)){
+    O.readDomain(params(),navModes);
+    return;
+  }
   const route=(fields={})=>O.link({...scope(feed),...fields});
   const btn=(action,text,ic,extra="")=>`<button type="button" class="op-button ${extra}" data-do="${action}">${ic?icon(ic):""}<span>${esc(text)}</span></button>`;
   const href=(data,html,cls="",key="")=>`<a href="${esc(route(data))}" class="${cls}" data-route="${esc(key)}">${html}</a>`;
   const fromFeed=id=>byId.get(id);
-  const fmtTopic=q=>`<span class="topic tone-${q.tone}">${icon(topics[q.topic])}${esc(q.topic)}</span>`;
+  const fmtTopic=q=>`<span class="topic tone-${q.tone}">${esc(q.topic)}</span>`;
   function toast(text) {
     clearTimeout(toastTimer);
     $("op-toast").hidden=false;$("op-toast").textContent=text;
@@ -59,14 +67,17 @@
     const pending=tasks.filter(t=>t.state==="open").length;
     const hits=feed.alerts.filter(x=>x.matches).length;
     const compact={"":"今日",links:"关联",library:"问题库",alerts:"提醒",tasks:"跟进",data:"台账"};
-    $("op-tabs").innerHTML=navModes.map(([mode,name,ic])=>{
+    const tabs=navModes.map(([mode,name])=>{
       const count=mode==="tasks"?pending:mode==="library"?feed.size:mode==="alerts"?hits:"";
-      return `<a data-route="" href="${esc(route({mode}))}" ${mode===page.mode?'aria-current="page"':""}>${icon(ic)}<span class="wide-name">${name}</span><span class="narrow-name">${compact[mode]}</span>${count?`<small>${count}</small>`:""}</a>`;
-    }).join("");
+      return `<a data-route="" href="${esc(route({mode}))}" ${mode===page.mode?'aria-current="page"':""}><span class="wide-name">${name}</span><span class="narrow-name">${compact[mode]}</span>${count?`<small>${count}</small>`:""}</a>`;
+    });
+    O.routeMenus(scope(feed));
+    tabs.splice(3,0,O.domainTabs(null,scope(feed)));
+    $("op-tabs").innerHTML=tabs.join("");
     $("op-feedback").innerHTML="";
     document.body.dataset.view=page.mode||"feed";
     $("ask-anchor").innerHTML=`<b>${esc(office || "全部代表处")}</b><small>${esc(period)}</small>`;
-    $("op-text").placeholder=page.mode==="alerts"?"试试“哪些应收逾期超过30天”":page.mode?"查经营问题、项目或单据":"追问，如“上月呢”或“换成北京”";
+    $("op-text").placeholder=page.mode==="alerts"?"查逾期超过 30 天的应收":page.mode?"查经营问题、项目或单据":"问一问，或输入项目和单据编号";
   }
   function loading() {
     section.innerHTML='<div class="op-loading">正在核对经营数据…</div>';
@@ -154,8 +165,9 @@
     briefing=r;
     const el=$("op-model");
     const label=r.state==="ready"?O.modelName(r.provider)+" · 推荐已生成":O.engine(r);
-    el.innerHTML=icon("spark")+esc(label);
-    el.title=r.generated?"在本机生成于 "+r.generated+"。点击查看生成说明":"查看本机分析状态";
+    el.textContent=r.state==="ready"?"已拟题":r.state==="pending"?"整理问题中":"统计模式";
+    el.setAttribute("aria-label",label+"，查看分析来源");
+    el.title=label+(r.generated?" · "+r.generated:"")+"，查看分析来源";
     el.dataset.status=r.state;
     if(!page.mode) {
       if (page.also && question && r.state==="ready" && document.querySelector(".pair-panel")) {
@@ -185,7 +197,7 @@
     if(!pair){slot.hidden=true;return;}
     slot.hidden=false;
     slot.innerHTML=href({id:pair.first,office:pair.office,also:pair.next},
-      `<span>${icon(pair.adaptive?"spark":"link")} ${pair.adaptive?"延伸提问":"同月联看"} · ${esc(pair.office)} ${icon("up")}</span>
+      `<span>${icon("link")} ${pair.adaptive?"延伸提问":"同月联看"} · ${esc(pair.office)} ${icon("up")}</span>
        <strong>${esc(pairText(pair,"question"))}</strong><small>${esc(pairText(pair))}</small>`,"spotlight-link",pair.first);
   }
   function drawQueue() {
@@ -195,7 +207,7 @@
     if (ids.includes(page.id)&&!list.includes(page.id))list.push(page.id);
     const queue=$("op-queue"), newly=feed.questions.filter(q=>q.transition==="new").length;
     queue.innerHTML=`<div class="queue-wrap">
-      <header><h2 id="queue-title">${icon("radar")} 今日发现</h2>
+      <header><h2 id="queue-title">今日发现</h2>
       ${newly?href({mode:"library",source:"new"},"新预警 "+newly,"new-alerts"):""}
       <label class="queue-filter"><span>${esc(activeTab)}${icon("down")}</span>
         <select id="queue-filter" aria-label="筛选推荐专题">${["全部",...feed.topics].map(x=>`<option ${activeTab===x?"selected":""}>${x}</option>`).join("")}</select></label></header>
@@ -210,6 +222,7 @@
       </div><div class="spotlight" id="spotlight"></div>`;
     $("queue-filter").onchange=e=>{activeTab=e.target.value;drawQueue();};
     for(const el of queue.querySelectorAll(".queue-entry")){
+      XF.noOrphan(el.querySelector("strong"));
       el.dataset.seen=el.dataset.route;el.dataset.dim=byId.get(el.dataset.route).topic;
       if(el.classList.contains("chosen"))el.setAttribute("aria-current","true");
     }
@@ -237,7 +250,7 @@
     const both=discovered || feed.connections.find(a=>a.office===feed.office && [q.id,page.also].every(id=>[a.first,a.next].includes(id)));
     if (!both)return "";
     return `<section class="pair-panel">
-      <div class="sub-heading"><h3>${icon(both.adaptive?"spark":"link")} ${both.adaptive?"延伸提问":"同月联看"} · ${esc(both.office)}</h3>${href({id:q.id},"结束联看","text-link")}</div>
+      <div class="sub-heading"><h3>${icon("link")} ${both.adaptive?"延伸提问":"同月联看"} · ${esc(both.office)}</h3>${href({id:q.id},"结束联看","text-link")}</div>
       <b>${esc(pairText(both,"question"))}</b><div class="compare-tiles">${both.facts.map(item=>href(
         {id:item.id,also:item.id===q.id?page.also:q.id},
         `<small>${icon(topics[byId.get(item.id).topic])}${esc(byId.get(item.id).topic)}</small><strong>${O.emphasize(item.headline)}${icon("arrow")}</strong>`,
@@ -288,11 +301,14 @@
     article.innerHTML=`${original?pairPanel(q):""}<section class="op-panel article-head tone-${q.tone}">
       ${top}
       <div class="reading-context">${month(feed.period)} · ${O.demo(feed)?"演示数据":esc(feed.current.name)}</div>
-      <div id="generated-question"></div>
-      <h2>${O.emphasize(q.headline)}</h2><p class="finding">${esc(q.summary)}</p>
+      <div class="reading-lead">
+        <div><div id="generated-question"></div>
+          <h2>${O.headline(q.headline)}</h2><p class="finding">${esc(q.summary)}</p></div>
+        ${O.art(q.topic)}
+      </div>
       ${q.transition && old?href({period:old.period,id:q.id},`<strong>${changeName[q.transition]}</strong><span>上月　${esc(q.prior)}</span>${icon("right")}`,"month-compare",q.id):""}
       <div class="reason-line">
-        <span class="trigger">${icon("radar")}${esc(q.reason)}</span>${why(q)}</div>
+        <span class="trigger">${esc(q.reason)}</span>${why(q)}</div>
       ${metrics(q)}
       <button class="insight-jump" id="op-quick" type="button" data-do="view-analysis" hidden></button>
       <div class="op-chart-block"><div class="sub-heading"><h3>${esc(q.chart.title)}</h3><span>单位 · ${esc(q.chart.unit)}</span></div>
@@ -345,15 +361,15 @@
       if(quick) {
         const ready=paths.length>0;
         quick.hidden=!ready && answer.state!=="pending";
-        quick.innerHTML=`${icon("spark")}<b>${ready?"待验证":"本机解读"}</b><span>${esc(ready?paths[0].hypothesis:"正在对照关联信号…")}</span>${icon("down")}`;
+        quick.innerHTML=`<b>${ready?"待验证":"本机解读"}</b><span>${esc(ready?paths[0].hypothesis:"正在对照关联信号…")}</span>${icon("down")}`;
         quick.title=O.engine(answer)+"，查看核查思路";
       }
       const intro=answer.waiting?"本机模型正处理其他请求，稍后自动继续。可先查看图表和明细。":
         answer.state==="busy"?"本机模型暂时忙碌。可先核对原始数据，稍后再试。":
-        answer.state==="pending"?"正在根据本期数据和关联信号整理核查思路…":
+        answer.state==="pending"?"正在对照本期数据…":
         answer.state==="offline"?"本机模型未连接。金额、图表和统计口径仍可核对。":
         answer.message || "本次没有取得符合口径的模型建议，保留上方的统计结论。";
-      source.innerHTML=`<div class="sub-heading"><h3>${icon("spark")}${paths.length?"待验证的解释":"本机解读"}</h3>
+      source.innerHTML=`<div class="sub-heading"><h3>${paths.length?"待验证的解释":"核查建议"}</h3>
         <span class="provider">${esc(O.engine(answer))}</span></div>
         ${paths.length?`<div class="analysis-list">${paths.map((x,j)=>`<div class="analysis-path">
           <span class="analysis-number">0${j+1}</span><div><h4>${esc(x.hypothesis)}</h4>
@@ -557,7 +573,7 @@
   function modelStatus() {
     const page=R.open("本机分析状态","模型与数据分工","info-dialog");
     page.innerHTML=`<div class="model-about">
-      <h3>${icon("spark")} ${esc(O.engine(briefing))}</h3>
+      <h3>${icon("info")} ${esc(O.engine(briefing))}</h3>
       <p id="local-status">正在确认模型连接…</p>
       <dl><dt>直接计算</dt><dd>金额、比率、名单和图表来自所选版本的经营表，按会计月与代表处计算。</dd>
       <dt>本机模型</dt><dd>参考已算出的事实、勾选的会议问题、关注和近期阅读方向拟题。可从同月、同代表处的异常中再选两个一起查。解读提供核查假设，无法确认原因。模型离线时仍显示统计结果。</dd>
@@ -705,7 +721,7 @@ q:page.mode==="library"?libraryText:""});
         field.value="";help.hidden=true;
         await visit(r,false,!!r.preference_message);
         if(r.preference_message) toast(r.preference_message);
-        else if(!r.key && !r.direct && !r.view) toast("已按"+r.provider+"匹配 · "+r.topic);
+
       } else if(r.type==="clarify") {
         help.innerHTML=`${esc(r.message)} ${href({mode:"library"},"打开问题库","text-link")}`;
       } else {
@@ -761,7 +777,7 @@ q:page.mode==="library"?libraryText:""});
       }
     });
   }
-  XF.renderNav("insights.html",{theme:false,meta:O.get("current")});
+  XF.renderNav("insights.html",{meta:O.get("current")});
   XF.agent.register("insights.html",{getState:contextFields});
   bind();
   load().finally(()=>document.dispatchEvent(new Event("xf:ready")));

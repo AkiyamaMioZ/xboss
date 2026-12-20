@@ -20,6 +20,15 @@
     }
   }
   function card(q) {
+    if(q.domain) {
+      const tone=q.severity==="good"?"gain":q.severity;
+      const stamp=q.as_of+(q.source==="demo"?" · 演示":" · 已导入");
+      return `<a class="notice-card tone-${esc(tone)}" data-domain="${esc(q.domain)}" data-open="${esc(q.id)}"
+          data-seen="${esc(q.id)}" data-dim="${esc(q.label)}" href="${esc(q.url)}" title="${esc(q.summary)}">
+        <div class="notice-label">${icon(q.domain)}<span>${esc(q.label)}</span><i></i><small>${esc(stamp)}</small>${icon("up")}</div>
+        <div class="notice-head">${esc(q.title)}</div>
+        <span class="notice-question">${esc(q.summary)}</span></a>`;
+    }
     if(q.due) {
       const t=q.due[0], place=t.office||"全部代表处";
       const url=O.link({...O.scope(feed),mode:"tasks"});
@@ -39,7 +48,7 @@
     const model=answer.questions?.[q.id];
     const title=model || q.title;
     return `<a class="notice-card tone-${q.tone}" aria-label="${esc(q.headline+" · "+title)}" data-open="${q.id}" data-dim="${esc(q.topic)}" data-seen="${q.id}" href="${esc(O.link({...O.scope(feed),id:q.id}))}">
-      <div class="notice-label">${icon(q.id.split("_")[0])}<span>${esc(q.topic)}</span><i></i><small>${esc(reason)}</small>${model ? '<span class="model-mark" title="本机模型拟题">'+icon("spark")+'</span>' : ""}${icon("up")}</div>
+      <div class="notice-label">${icon(q.id.split("_")[0])}<span>${esc(q.topic)}</span><i></i><small>${esc(reason)}</small>${icon("up")}</div>
       <div class="notice-head">${O.emphasize(q.headline)}</div>
       <span class="notice-question" title="${esc(title)}">${q.caption?`<span class="notice-fact">${esc(q.caption)}</span><span class="notice-alt">${esc(title)}</span>`:esc(title)}</span></a>`;
   }
@@ -194,8 +203,8 @@
   function aiStatus(r) {
     const el=$("nav-updated");
     el.classList.add("imported","engine-state");
-    el.textContent=O.engine(r);
-    el.title=r.generated ? `${r.provider} · ${r.generated} 生成，金额与统计来自经营表` : el.textContent;
+    el.textContent=r.state==="ready"?O.modelName(r.provider):r.state==="offline"?"统计模式":O.engine(r);
+    el.title=r.generated ? `${r.provider} · ${r.generated} 生成，金额与统计来自经营表` : O.engine(r);
     el.dataset.status=r.state;
     if (r.state!=="ready") return;
     answer=r;
@@ -217,7 +226,7 @@
   async function load() {
     const rev=++revision;
     try {
-      const f=await O.get("feed");
+      const f=await O.get("feed",{include:"domains"});
       if (revision!==rev) return;
       if (f.current.source==="empty") {
         const dest=new URL(location.href);
@@ -226,6 +235,17 @@
       feed=f;
       const byId=new Map(f.questions.map(q=>[q.id,q]));
       questions=f.ordered.map(k=>byId.get(k));
+      // Never mix examples with an imported financial report. Specialist snapshots
+      // retain their own cut-off date and do not change the monthly indicators.
+      const extras=Object.values(f.domains||{}).filter(d=>d.items.length && (d.source!=="demo" || O.demo(f)));
+      const lanes=extras.map(d=>d.items.map(q=>({...q,domain:d.domain,label:d.label,as_of:d.as_of,source:d.source})));
+      const suggestions=[0,1,2].flatMap(i=>lanes.map(items=>items[i]).filter(Boolean));
+      let slot=2;
+      for(const item of suggestions) {
+        const index=item.focus==="watch"?0:Math.min(questions.length,slot);
+        questions.splice(index,0,item);
+        slot+=item.focus==="watch"?1:3;
+      }
       for(const [i,alert] of f.alerts.filter(a=>a.matches>0).entries()) {
         questions.splice(i*4,0,{alert});
       }
@@ -254,7 +274,7 @@
     const host=document.querySelector(".welcome");
     host.querySelector(".suggest").setAttribute("aria-label","经营提问");
     const input=$("topic"), small=matchMedia("(orientation:landscape) and (max-width:680px)");
-    const hint=()=>{input.placeholder=small.matches?"提问或查编号":"问经营数据，或输入固定码…";};
+    const hint=()=>{input.placeholder=small.matches?"提问或查编号":"问经营、人力、伙伴，或查编号…";};
     small.addEventListener("change",hint);hint();
     host.querySelectorAll("[data-dir]").forEach(el=>{
       el.innerHTML=icon(el.dataset.dir==="1"?"right":"left");
@@ -266,6 +286,10 @@
     host.addEventListener("click",e=>{
       const link=e.target.closest("[data-open]");
       if (!link) return;
+      if (link.dataset.domain) {
+        O.track({id:link.dataset.open,topic:link.dataset.dim},"click");
+        return;
+      }
       for (const key of [link.dataset.open,link.dataset.with]) {
         O.track(feed?.questions.find(q=>q.id===key),"click");
       }

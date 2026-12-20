@@ -6,16 +6,27 @@
   const STORE = "xf-chat", PREF = "xf-voice-autosend";
   const MAX_SEND = 10, MAX_KEEP = 40, MAX_ROUNDS = 3;
   const SUGGEST = {
-    "index.html": ["哪些代表处超预算？", "看看逾期应收", "项目进展怎么样？", "打开销售驾驶舱"],
+    "index.html": ["哪些代表处超预算？", "看看逾期应收", "在岗人数有多少？", "哪些伙伴的高层联系需要跟进？", "打开销售驾驶舱"],
     "insights.html": ["为什么？下一步怎么查", "上月呢？", "看看投入产出", "本月回款达标了吗？", "打开跟进清单"],
     "sources.html": ["打开经营发现", "打开问题库", "打开销售驾驶舱"],
     "overview.html": ["北京代表处 2025 年金额是多少", "只看政企BG 2025年", "产品段看占比", "看一下代表处排名"],
     "analysis.html": ["按代表处和产品段看", "换成条形图", "看合同数，前10", "只看互联网BG"],
     "detail.html": ["只看北京代表处今年的 AI服务器", "按金额从高到低", "下一页", "导出"],
-    "hr.html": ["只看移动系统部", "看一下学历结构", "展开招聘来源", "打开人才盘点", "切换到经营分析"],
-    "hr-review.html": ["只看电信系统部", "看一下人才梯队", "打开优秀梯队的人员名单", "回到人才结构"],
-    "hr-roster.html": ["只看客户经理", "导出", "打开九宫格", "切换到经营分析"],
-    "hr-module.html": ["只看联通系统部", "导出", "回到人才结构"],
+    "hr-cockpit.html": ["正式员工和合作人员各有多少？", "哪些团队还缺上级工号？", "打开岗位人效"],
+    "hr-plan.html": ["哪条业务线的收入进度最慢？","打开人员画像"],
+    "hr-efficiency.html": ["哪个岗位的人效达成率最低？","打开战略到人"],
+    "hr-people.html": ["打开人力问题","打开人员盘点表"],
+    "hr-data.html": ["打开人员台账","打开人力驾驶舱"],
+    "hr.html": ["看看学历结构", "展开招聘来源", "打开人才盘点"],
+    "hr-review.html": ["还缺多少员工盘点评价？", "打开人员盘点表", "回到人才结构"],
+    "hr-roster.html": ["打开人才盘点", "打开人员画像"],
+    "hr-module.html": ["看看司龄分布","回到人才结构"],
+    "pt-cockpit.html": ["哪些伙伴关键动作已超期？","有多少家伙伴？","打开伙伴作战地图"],
+    "pt-watch.html": ["哪些伙伴在途业务命中名单？","打开伙伴经营面板"],
+    "pt-relation.html": ["哪些伙伴还没匹配负责人？","打开关键人物"],
+    "pt-people.html": ["哪些伙伴联系人需要跟进？","打开关系与动作"],
+    "pt-business.html": ["哪些伙伴投入多但签约少？","哪些合同能核对到伙伴？"],
+    "pt-map.html": ["哪些伙伴有机会点？","打开伙伴问题"],
   };
   const DEFAULT_SUGGEST = ["打开多维分析", "北京代表处今年的合同明细，按金额从高到低", "哪些客户收入同比下滑？"];
 
@@ -46,10 +57,21 @@
     list.textContent = "";
     if (!state.messages.length) {
       const empty = el("div", "chat-empty");
+      const mode=page()==="insights.html"?new URLSearchParams(location.search).get("mode"):page()==="sources.html"?location.hash.slice(1):"";
+      const hr=mode==="hr" || /^hr[.-]/.test(page()), partner=mode==="partner" || page().startsWith("pt-");
       const operations = page() === "insights.html" || page() === "sources.html" || document.body.classList.contains("dispatch");
-      empty.appendChild(el("p", null, operations ? "可以查金额、项目或应收。接着问“为什么”，核对本期数据和可能的原因。" : "可以查询报告金额、筛选合同明细，或打开经营页面。试试下面的问题。"));
+      const welcome=hr ? "可以核对在岗人数、岗位人效和盘点进度。人员范围以当前台账为准。"
+        :partner ? "可以从伙伴关系、签约归属或到期动作着手，按当前台账核对。"
+        :operations ? "可以查预算、项目和应收，也可以核对人力与伙伴。接着问“为什么”查看核查方向。"
+        :"可以查询报告金额、筛选合同明细，或打开经营页面。";
+      empty.appendChild(el("p", null, welcome));
       const chips = el("div", "chat-suggest");
-      (SUGGEST[page()] || []).concat(DEFAULT_SUGGEST).slice(0, 6).forEach(s => {
+      const scoped=["hr","partner"].includes(mode);
+      const recommended=scoped && page()==="insights.html" ? ["下一步怎么查？","打开明细"] : scoped ? [] : SUGGEST[page()] || [];
+      const extra=hr ? [...SUGGEST["hr-cockpit.html"],"打开人力问题","哪个岗位人效达成率最低？","打开人力数据接入"]
+        :partner ? [...SUGGEST["pt-cockpit.html"],"哪些伙伴需要核对名单？","打开伙伴问题","打开伙伴数据接入"]
+        :DEFAULT_SUGGEST;
+      [...new Set(recommended.concat(extra))].slice(0, 6).forEach(s => {
         const b = el("button", "chip", s); b.type = "button";
         b.addEventListener("click", () => send(s));
         chips.appendChild(b);
@@ -88,7 +110,7 @@
       if (m.sources && m.sources.length) {  // 数据出处：服务端按查询自动生成，只接受站内页面链接
         const box = el("div", "chat-sources");
         box.appendChild(el("span", "src-title", "数据出处"));
-        m.sources.filter(x => /^[a-z-]+\.html(\?|$)/.test(x.url)).forEach(x => {
+        m.sources.filter(x => /^[a-z-]+\.html([?#]|$)/.test(x.url)).forEach(x => {
           const a = el("a", "src-link", "↗ " + x.label);
           a.href = x.url; a.title = `${x.system} · 打开该页面核对数字`;
           box.appendChild(a);
@@ -158,9 +180,11 @@
 
   function analyze(message) {
     if (!XF.ops || !message.opsContext?.id) return;
-    const {id, period, office, revision} = message.opsContext;
+    const {id, period, office, revision, mode} = message.opsContext;
+    const specialist=["hr","partner"].includes(mode);
+    const params=specialist?{id,domain:mode,revision}:{id,period,office,revision};
     analyzing.add(message);
-    XF.ops.ai("explain", {id, period, office, revision}, () => state.messages.includes(message), result => {
+    XF.ops.ai(specialist?"domain/explain":"explain", params, () => state.messages.includes(message), result => {
       if (result.state === "pending") return;
       analyzing.delete(message);
       const path = result.paths?.[0];

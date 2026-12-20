@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import __version__, analytics, domains, flow, learning, local_ai, ops_api, ops_query, ops_store
+from . import __version__, analytics, domain_query, domains, flow, learning, local_ai, ops_api, ops_query, ops_store
 
 STATIC = Path(__file__).resolve().parents[1] / 'static'
 XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -62,6 +62,14 @@ def api(method, path, query, body):
         if path == 'drill/explain':
             return flow.explain(uid, body)
         if path == 'analysis/follow':
+            # Keep a drill's parent and sales preferences intact. Only the shared
+            # top-level question box opts into lookup across the other ledgers.
+            if body.get('include') == 'domains' and not body.get('id'):
+                text = body.get('text')
+                if isinstance(text, str) and len(text) <= 300:
+                    answer = domain_query.resolve(learning._user(uid), text, {'sales': True})
+                    if answer:
+                        return answer
             return flow.follow(uid, body)
         if path == 'analysis/choose':
             return learning.choose(body)

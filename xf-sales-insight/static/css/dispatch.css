@@ -312,3 +312,42 @@ body.lp.dispatch {height:100dvh;overflow:hidden}
   .dispatch .stream-bar .stream-jog button {width:26px}
   .dispatch .stream-bar #route-title .oi {display:none}
 }
+
+/* 六个业务入口都可在首屏到达。 */
+.lp .nav .nav-menu {gap:clamp(2px,.6vw,14px)}
+.lp .nav .nav-item {letter-spacing:0;padding-inline:clamp(7px,.8vw,14px)}
+.lp .nav .nav-drop {text-shadow:none;letter-spacing:0}
+@media(max-width:1360px) {
+ .lp .nav .nav-menu {gap:0}
+ .lp .nav .nav-item {padding-inline:8px;font-size:13px}
+ .lp .nav .nav-right {gap:10px}
+ .lp .nav .engine-state {display:none}
+}
+@media(max-width:1130px) {
+ .lp .nav .nav-brand svg,.lp .nav .nav-brand .sep {display:none}
+ .lp .nav .nav-right #nav-source {display:none}
+}
+@media(max-width:1030px) {
+ .lp .nav .nav-menu {position:static;transform:none}
+ .lp header.nav {justify-content:space-between}
+ .lp .nav .nav-right {margin-left:0}
+ .lp .nav .nav-drop {top:calc(var(--nav-h) - 6px);left:12px;right:12px;max-height:calc(100dvh - var(--nav-h) - 10px)}
+ .lp .nav .nav-item {gap:3px;padding-inline:7px}
+}
+@media(max-width:760px) {
+ .lp .nav .nav-menu {flex:1;justify-content:space-evenly}
+ .lp .nav .nav-item {display:flex;font-size:13px;padding-inline:6px}
+ .lp .nav .nav-menu>a[href="index.html"] {display:none}
+ .lp .nav .nav-right {gap:0}
+ .lp .nav #nav-agent,.lp .nav #prefs-toggle {height:33px;width:33px;padding:0;justify-content:center;border:none}
+ .lp .nav #nav-agent span {display:none}
+ .lp .nav #nav-agent svg {width:19px;height:19px;color:inherit}
+ .lp .nav .nav-menu .nav-item::after {bottom:3px}
+ .lp .nav .nav-menu .nav-group.active>.nav-item::after {left:7px;right:7px}
+}
+@media(max-width:402px) {
+ .lp header.nav {padding:0 8px}
+ .lp .nav .nav-item {font-size:12.5px;padding-inline:4px}
+ .lp .nav .nav-brand .title {font-size:16px}
+ .lp .nav .nav-right #nav-agent,.lp .nav .nav-right #prefs-toggle {width:30px}
+}

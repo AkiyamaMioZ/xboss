@@ -15,6 +15,8 @@
     mute:"M3 3l18 18M6 7c-.5 3 .5 5-3 10h14m3-2c-2-2-2-5-2-7a6 6 0 0 0-9-5M10 20q2 3 4 0",
     table:"M3 4h18v16H3zM3 9h18M3 14h18M9 4v16",
     library:"M3 4h4v16H3ZM10 4h3v16h-3ZM16 5l3-1 3 15-3 1Z",
+    hr:"M15 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M16 4a3 3 0 0 1 0 6m1 4q4 0 4 5",
+    partner:"M4 13 9 8l5 1 3-2 5 4-6 7-4 2-9-6M2 10l6-6 8 3M8 15l3 3m1-5 4 4",
     task:"M9 5H5v16h14V5h-4M9 3h6v4H9zm-1 11 3 3 5-6",
     refresh:"M4 9a8.5 8.5 0 0 1 14-3l3 3m0-6v6h-6m5 6a8.5 8.5 0 0 1-14 3l-3-3m0 6v-6h6",
     info:"M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 11v5m0-9v.1",
@@ -49,6 +51,68 @@
       if (fields[key]) sp.set(key,fields[key]);
     }
     return "insights.html"+(sp.size ? "?"+sp : "");
+  }
+  // Return to a financial view without applying its filters to a different snapshot.
+  function returnScope(search=location.search) {
+    const params=new URLSearchParams(search);
+    return Object.fromEntries(["period","office","revision"].flatMap(k=>{
+      const v=params.get("from_"+k);
+      return v && v.length<=180 ? [[k,v]] : [];
+    }));
+  }
+  const isDetail=path=>/^\/(?:hr|hr-[a-z]+|pt-[a-z]+)\.html$/.test(path);
+  function carryScope(url,financial,question) {
+    const dest=new URL(url,location.href);
+    const detail=isDetail(dest.pathname);
+    const topic=dest.pathname==="/insights.html" && ["hr","partner"].includes(dest.searchParams.get("mode"));
+    if(dest.origin!==location.origin || (!detail && !topic))return url;
+    for (const k of ["period","office","revision"]) {
+      if (financial?.[k]) dest.searchParams.set("from_"+k,financial[k]);
+    }
+    if(detail && question?.id && question.revision) {
+      dest.searchParams.set("from_id",question.id);
+      dest.searchParams.set("from_snapshot",question.revision);
+    }
+    return dest.pathname.slice(1)+dest.search+dest.hash;
+  }
+  // Preserve a return path through filtered detail pages. Never propagate employee,
+  // customer, partner or search fields, or persist a global "last report" preference.
+  function detailOrigin() {
+    let params=new URLSearchParams(location.search);
+    if(!params.has("from_period")&&!params.has("from_id")&&document.referrer) {
+      const ref=new URL(document.referrer);
+      if(ref.origin===location.origin&&isDetail(ref.pathname))params=ref.searchParams;
+    }
+    const id=params.get("from_id"), revision=params.get("from_snapshot");
+    const question=/^(hr|partner)_[a-z_]{1,60}$/.test(id)&&revision&&revision.length<=180 ? {id,revision}:null;
+    return {financial:returnScope(params),question};
+  }
+  const back=isDetail(location.pathname)?detailOrigin():null;
+  function replaceDetail(url) {
+    history.replaceState(null,"",carryScope(url,back?.financial,back?.question));
+  }
+  function routeMenus(financial,question) {
+    const selectors='.nav-menu a[href^="insights.html"],.nav-menu [data-group="hr"] a,.nav-menu [data-group="partner"] a, .wr-eyebrow a[href^="insights.html"], #hr-questions';
+    for (const a of document.querySelectorAll(selectors)) {
+      a.dataset.original ||= a.getAttribute("href");
+      const name=a.dataset.original;
+      if(name==="insights.html"){
+        if(back||document.body.dataset.view==="domain")a.setAttribute("href",link(financial));
+      }else {
+        const mode=new URL(name,location.href).searchParams.get("mode");
+        const dest=mode&&question?.id?.startsWith(mode+"_")?link({mode,...question}):name;
+        a.setAttribute("href",carryScope(dest,financial,question));
+      }
+    }
+  }
+  if(back)window.addEventListener("DOMContentLoaded",()=>{
+    if(!back.question&&!Object.keys(back.financial).length)return;
+    routeMenus(back.financial,back.question);
+    replaceDetail(location.href);
+  },{once:true});
+  function headline(text) {
+    // Chinese clauses fit naturally on a line, including their punctuation.
+    return String(text).split(/(?<=[，。；])/u).map(c=>`<span>${emphasize(c)}</span>`).join("");
   }
   function track(q,kind,extra) {
     if (q?.id) XF.track({item:q.id, dim:q.topic, kind, ...extra});
@@ -123,9 +187,17 @@
     }
   }
   async function ask(text, fields) {
-    const result=await post("query",{...fields,text});
-    if (result.type==="sales") {
-      const target=await XF.post("analysis/follow",{text});
+    const sales=fields?.sales===true;
+    const result=sales?await XF.post("analysis/follow",{text,include:"domains"}):await post("query",{...fields,text});
+    if (result.type==="navigate" || result.type==="domain") {
+      const dest=new URL(result.url,location.href);
+      if(dest.origin!==location.origin || !/^\/[a-z-]+\.html$/.test(dest.pathname)) throw Error("没有找到对应的本机页面");
+      const back=["hr","partner"].includes(fields?.mode)?fields.financial:fields;
+      location.assign(carryScope(result.url,back));
+      return result;
+    }
+    if (sales || result.type==="sales") {
+      const target=sales?result:await XF.post("analysis/follow",{text});
       if (target.subject) {
         XF.track({kind:"ask",dim:target.subject.group,item:target.subject.id,text});
         XF.drill.open(target.subject,{question:target.question});
@@ -137,13 +209,16 @@
   }
   // Only send the dimension and question ID for recommendations.
   function onVisible() {
-    const seen=new Set();
+    const seen=new Set(), timers=new Map();
     const io=new IntersectionObserver(entries=>{
       for (const e of entries) {
         const el=e.target, k=el.dataset.seen;
         const seenBoth=()=>seen.has(k) && (!el.dataset.with || seen.has(el.dataset.with));
+        clearTimeout(timers.get(el));
+        timers.delete(el);
         if (!e.isIntersecting || e.intersectionRatio<.55 || seenBoth()) continue;
-        setTimeout(()=>{
+        timers.set(el,setTimeout(()=>{
+          timers.delete(el);
           if (!el.isConnected || document.hidden || seenBoth() || document.body.classList.contains("zen")) return;
           const rect=el.getBoundingClientRect();
           if (rect.width && rect.top+rect.height/2>0 && rect.top+rect.height/2<innerHeight) {
@@ -151,10 +226,14 @@
               if(key && !seen.has(key)){seen.add(key);track({id:key,topic:dim},"expose");}
             }
           }
-        },850);
+        },850));
       }
     },{threshold:.55});
-    return root=>{io.disconnect();root.querySelectorAll("[data-seen]").forEach(el=>io.observe(el));};
+    return root=>{
+      io.disconnect();
+      timers.forEach(t=>clearTimeout(t));timers.clear();
+      root.querySelectorAll("[data-seen]").forEach(el=>io.observe(el));
+    };
   }
-  XF.ops={esc,icon,month,scope,get,post,link,track,emphasize,toneName,engine,modelName,ai,ask,onVisible,demo};
+  XF.ops={esc,icon,month,scope,get,post,link,carryScope,returnScope,routeMenus,replaceDetail,track,emphasize,headline,toneName,engine,modelName,ai,ask,onVisible,demo};
 })();
