@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <title>xBoss v5.0 · 第一人称经营驾驶舱</title>
+  <title>xBoss v5.1 · 第一人称经营驾驶舱</title>
   <script>
     // 经营总览原来就在首页：带筛选参数的旧链接（/?bu_lv1=…）自动转到新地址
     (function () { var q = location.search; if (/[?&](period_from|period_to|bu_lv1|rep_office|seg)=/.test(q)) location.replace("overview.html" + q); })();
@@ -24,9 +24,7 @@
   <script src="js/launchpad/stage.js"></script>
   <script src="js/launchpad/view.js"></script>
   <script src="js/launchpad/scene-road.js"></script>
-  <script src="js/launchpad/scene-lantern.js"></script>
   <script src="js/launchpad/scene-space.js"></script>
-  <script src="js/launchpad/scene-forest.js"></script>
   <script src="js/launchpad/scene-lake.js"></script>
   <script src="js/drill.js"></script>
   <script src="js/launchpad/ideas.js"></script>
@@ -135,11 +133,11 @@
 
   <div class="lp-hud">
     <div class="scene-dial">
-      <button class="turn-scene" type="button" id="previous-scene" title="上一场景（[）" aria-label="上一场景">
+      <button class="turn-scene" type="button" id="previous-scene" title="上一场景（[）" aria-label="上一场景" aria-keyshortcuts="[">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5"/></svg>
       </button>
       <button class="hud-scene" id="hud-scene" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="hud-pop" title="场景与设置"></button>
-      <button class="turn-scene" type="button" id="next-scene" title="下一场景（]）" aria-label="下一场景">
+      <button class="turn-scene" type="button" id="next-scene" title="下一场景（]）" aria-label="下一场景" aria-keyshortcuts="]">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg>
       </button>
     </div>
@@ -149,7 +147,7 @@
     <button class="subtool" id="ambience" type="button" aria-label="环境声" aria-pressed="false" title="环境声">
       <svg viewBox="0 0 24 24"><path d="M10 6v12l-5-4H2v-4h3l5-4Z"/><path class="mute" d="m15 9 6 6m0-6-6 6"/><path class="play" d="M14 8q4 4 0 8m4-11q7 7 0 14"/></svg>
     </button>
-    <button class="subtool" id="zen" type="button" aria-label="沉浸模式" title="沉浸模式" aria-pressed="false">
+    <button class="subtool" id="zen" type="button" aria-label="沉浸模式" title="沉浸模式" aria-pressed="false" aria-keyshortcuts="F">
       <svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg>
       <span id="drive-title">沉浸模式</span>
     </button>
@@ -183,8 +181,8 @@
   </div>
   <div id="view-hud" hidden>
     <div class="drive-instruments">
-      <button type="button" id="park" class="view-button" aria-pressed="false"></button>
-      <button type="button" id="recenter" class="view-button" aria-label="视角回正（R）" title="视角回正（R）"></button>
+      <button type="button" id="park" class="view-button" aria-pressed="false" aria-keyshortcuts="P"></button>
+      <button type="button" id="recenter" class="view-button" aria-label="视角回正（R）" title="视角回正（R）" aria-keyshortcuts="R"></button>
     </div>
     <div class="move-keys">
       <button type="button" data-move="a"><kbd>A</kbd>向左</button>
@@ -193,12 +191,11 @@
       <button type="button" data-move="s"><kbd>S</kbd><span id="view-brake">减速</span></button>
     </div>
     <div id="move-stick" aria-hidden="true"><i></i></div>
-    <button id="scene-action" type="button"><kbd>空格</kbd><span id="view-action" aria-live="polite">互动</span></button>
+    <button id="scene-action" type="button" aria-keyshortcuts="Space"><kbd>空格</kbd><span id="view-action" aria-live="polite">互动</span></button>
     <span class="view-tip"><i id="steer-icon"></i><span id="driving-note"></span></span>
   </div>
   <div class="lp-toast" id="lp-toast" role="status" aria-live="polite"></div>
 
-  <script src="js/launchpad/scene-moon.js"></script>
   <script src="js/launchpad/garage.js"></script>
   <script src="js/launchpad/dispatch.js"></script>
   <script src="js/launchpad/main.js"></script>

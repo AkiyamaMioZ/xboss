@@ -4,11 +4,8 @@
   const {clamp}=LP.u, $=id=>document.getElementById(id);
   const commands={
     road:    ["驾驶","加速","减速","鸣笛"],
-    forest:  ["漫步","快走","放慢","惊起飞鸟"],
-    lantern: ["夜游","快走","放慢","放天灯"],
     space:   ["飞行","加速","减速","跃迁"],
-    lake:    ["夜钓","靠近","后退","抛竿"],
-    moon:    ["划船","加速","减速","划桨"]
+    lake:    ["夜钓","靠近","后退","抛竿"]
   };
   const path=d=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>';
   const aim=path("M8 4H5a1 1 0 0 0-1 1v3m12-4h3a1 1 0 0 1 1 1v3M8 20H5a1 1 0 0 1-1-1v-3m12 4h3a1 1 0 0 0 1-1v-3M12 9v6m-3-3h6");
@@ -63,10 +60,13 @@
       $("view-accelerate").textContent=spec[1];
       $("view-brake").textContent=spec[2];
       paintAction();
-      const act=S.scene?.actionLabel||spec[3];
       $("drive-title").textContent="沉浸"+spec[0];
       const touch=matchMedia("(pointer:coarse),(max-width:600px)").matches;
-      $("driving-note").textContent=S.reduceMotion?"动画已关闭 · 点击继续可恢复":touch?"摇杆移动 · 拖动环视 · 轻点"+act:"拖动环视 · WASD 移动 · 空格"+act;
+      const note=$("driving-note");
+      if (S.reduceMotion) note.textContent="动画已关闭 · 点右上角继续";
+      else if (S.scene?.id==="lake") note.textContent=touch?"轻点水面抛竿 · 浮漂下沉后点「提竿」":"点水面抛竿 · 浮漂下沉后按空格提竿";
+      else if (S.scene?.id==="space") note.textContent=touch?"用摇杆对准导航环 · 轻点跃迁":"用 A 和 D 对准导航环 · 空格跃迁";
+      else note.textContent=touch?"摇杆驾驶 · 拖动环视 · 轻点鸣笛":"WASD 驾驶 · 拖动环视 · 空格鸣笛";
       if(!zen()) {
         $("zen").title="沉浸"+spec[0]+"（F）";
         $("zen").setAttribute("aria-label",$("zen").title);

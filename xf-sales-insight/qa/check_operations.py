@@ -116,7 +116,7 @@ def projects(page):
     loc('#dialog-back').click()
     expect(loc('#dialog-title')).to_have_text('AI-024')
     loc('#dialog-close').click()
-    page.goto('/?scene=forest')
+    page.goto('/?scene=space')
     expect(loc('.connection-card')).to_be_visible()
     loc('#topic').fill('AI-017进度')
     loc('#topic').press('Enter')
@@ -238,7 +238,7 @@ def links_and_changes(page):
 
 def mobile(page):
     loc = page.locator
-    page.goto('/?scene=moon')
+    page.goto('/?scene=lake')
     expect(loc('#route-items .notice-card').first).to_be_visible()
     for w,h in [(320,568),(360,640),(390,844),(412,915),(540,720),(844,390),(1024,768),(1280,720)]:
         page.set_viewport_size(dict(width=w, height=h))

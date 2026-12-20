@@ -6,13 +6,14 @@ Optional XBOSS_SHOTS=/tmp/xboss-shots writes screenshots of the demo data only.
 """
 import os
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
 from harness import demo_server
 
 
-SCENES = ('moon', 'road', 'lantern', 'space', 'forest', 'lake')
+SCENES = ('road', 'lake', 'space')
 SHOTS = os.getenv('XBOSS_SHOTS')
 
 
@@ -39,12 +40,12 @@ def wait_scene(page, key):
 # Use the actual camera or world position, not the shared clock or speed alone.
 # The seated angler only approaches the water when the user presses forward.
 POSITION = {
-    'moon':'distance', 'road':'totalPos', 'lantern':'z', 'forest':'z',
+    'road':'totalPos',
     'space':'flight.distance', 'lake':'steps',
 }
 ACTION = {
-    'moon':'s.strokeCount', 'road':'s.eggs.length', 'lantern':'s.wishes.length',
-    'forest':'s.birds.length', 'space':'s.flight.pulse?.age',
+    'road':'s.eggs.length',
+    'space':'s.flight.pulse?.age',
 }
 
 
@@ -183,51 +184,6 @@ def navigation(page):
     print('PASS navigation · warp, gate boundaries, independent head movement and exit')
 
 
-def touch_paddle(page):
-    """Make sure the stroke is actually in the portrait viewport on both sides."""
-    enter_world(page, 'moon')
-    page.evaluate("""() => {
-      window.grips = [];
-      const grip=LP.u.grip;
-      LP.u.grip=(g,x,y,angle,k,side,warm)=>{
-        const phase=LP.stage.scene.phase;
-        if(phase>.24 && phase<.47 && LP.stage.scene.strokeActive)
-          grips.push([side,x/innerWidth,y/innerHeight]);
-        grip(g,x,y,angle,k,side,warm);
-      };
-    }""")
-    w, h = page.evaluate('[innerWidth,innerHeight]')
-    for side in (-1, 1):
-        page.touchscreen.tap(w*(.5+.26*side), h*.51)
-        page.wait_for_function("""side=>grips.some(([s,x,y])=>
-          s===side && (x-.5)*s>.06 && x>.04 && x<.96 && y>.53 && y<.91)""", arg=side)
-    print('PASS touch · both paddle grips enter the portrait viewport')
-
-
-def paddle(page):
-    # P cancels the previous impulse. A new stroke propels the boat once,
-    # then it coasts to a stop without resuming the automatic cruise.
-    enter_world(page,'moon')
-    page.keyboard.press('p')
-    page.wait_for_function('LP.stage.view.parked && LP.stage.scene.speed===0')
-    distance,t=page.evaluate('[LP.stage.scene.distance,LP.stage.t]')
-    page.wait_for_function('t=>LP.stage.t>t+.22',arg=t)
-    assert page.evaluate('LP.stage.scene.distance')==distance
-    x,y=page.evaluate('[LP.stage.W*.3, LP.stage.H*.66]')
-    page.mouse.click(x,y)
-    page.wait_for_function('p=>LP.stage.scene.distance>p+.04',arg=distance)
-    assert page.evaluate('''() => {
-        const s=LP.stage.scene;
-        return s.strokeCount===1 && s.paddleSide===-1 && s.rings.length>0;
-    }''')
-    page.wait_for_function('LP.stage.scene.speed<.15')
-    assert page.evaluate('LP.stage.view.parked && !LP.stage.view.speed && LP.stage.scene.strokeCount===1')
-    page.keyboard.press('Space')
-    page.wait_for_function('LP.stage.scene.strokeCount===2 && LP.stage.scene.speed>1')
-    assert page.evaluate('LP.stage.scene.paddleSide===1')
-    print('PASS canoe · stopped drift, left stroke, deceleration and alternate side')
-
-
 def fishing(page):
     """Use ordinary inputs and the actual game clock, including the strike window."""
     enter_world(page,'lake',sales=True)
@@ -282,7 +238,7 @@ def fishing(page):
     page.wait_for_function('t=>performance.now()>t+3500',arg=started)
     page.mouse.click(*free_point(page))
     phase('nibble')
-    # The automatic 6-second demo tick is deferred while the line is out.
+    # The first tick after changing cadence is deferred while the line is out.
     page.wait_for_function('t=>performance.now()>t+6700',arg=started)
     assert page.evaluate('LP.stage.scene.playing && !LP.stage.scene.carriers.length')
     phase('bite')
@@ -307,7 +263,7 @@ def fishing(page):
     assert ids[1:]==before
     loc('.rail-close').click()
     press(']')
-    wait_scene(page,'moon')
+    wait_scene(page,'space')
     assert page.evaluate('!LP.scenes.lake.angler')
     press('[')
     wait_scene(page,'lake')
@@ -352,7 +308,7 @@ def drive(page):
     page.keyboard.press('p')
     page.wait_for_function('p=>!LP.stage.view.parked && LP.stage.scene.totalPos>p',arg=old[0])
     page.keyboard.press(']')
-    wait_scene(page,'lantern')
+    wait_scene(page,'lake')
     page.keyboard.press('[')
     wait_scene(page,'road')
     page.keyboard.press('f')
@@ -399,6 +355,45 @@ def touch_controls(page):
     print('PASS touch · simultaneous steering and camera drag, release, recenter and action')
 
 
+def touch_fish_and_fly(page):
+    """A live cast survives a rotation. The next scene gets its own input and audio."""
+    enter_world(page,'lake')
+    loc=page.locator
+    loc('#ambience').tap()
+    expect(loc('#ambience')).to_have_attribute('aria-label', '关闭夜泊轻浪')
+    page.touchscreen.tap(130, 515)
+    page.wait_for_function('LP.stage.scene.angler?.phase==="nibble"')
+    loc('#park').tap()
+    page.wait_for_function('LP.stage.view.parked')
+    position=page.evaluate('LP.stage.scene.angler.t')
+    page.set_viewport_size(dict(width=844,height=390))
+    page.wait_for_function('LP.stage.W===844')
+    wait_scene(page,'lake')
+    assert page.evaluate('LP.stage.scene.angler.t')==position
+    loc('#park').tap()
+    expect(loc('#view-action')).to_have_text('提竿')
+    loc('#scene-action').tap()
+    expect(loc('#view-action')).to_have_text('收线')
+    loc('#scene-action').tap()
+    page.wait_for_function('LP.stage.scene.angler?.phase==="hold"')
+    loc('#scene-action').tap()
+    page.wait_for_function('!LP.stage.scene.playing')
+    page.set_viewport_size(dict(width=390,height=844))
+    page.wait_for_function('LP.stage.W===390')
+    loc('#hud-scene').tap()
+    loc('[data-s=space]').tap()
+    wait_scene(page, 'space')
+    expect(loc('#hud-pop')).to_be_hidden()
+    expect(loc('#ambience')).to_have_attribute('aria-label', '关闭星舰低鸣')
+    expect(loc('#view-action')).to_have_text('跃迁')
+    loc('#scene-action').tap()
+    page.wait_for_function('LP.stage.scene.flight.gateSignal?.through')
+    assert not page.evaluate('LP.scenes.lake.angler')
+    loc('#ambience').tap()
+    expect(loc('#ambience')).to_have_attribute('aria-pressed','false')
+    print('PASS touch · fishing, paused rotation, strike, release, scene audio and warp')
+
+
 def check_layout(page, w, h):
     page.set_viewport_size(dict(width=w, height=h))
     page.wait_for_function('width=>LP.stage.W===width',arg=w)
@@ -422,29 +417,31 @@ def check_layout(page, w, h):
 
 def controls(page):
     loc = page.locator
-    page.goto('/?mode=sales&scene=lantern')
+    page.goto('/?mode=sales&scene=lake')
     expect(loc('.suggestion')).to_have_count(3)
-    wait_scene(page,'lantern')
+    wait_scene(page,'lake')
     loc('#hud-scene').click()
     loc('[data-p=quiet]').click()
-    expect(loc('#hud-scenes img')).to_have_count(6)
+    expect(loc('#hud-scenes img')).to_have_count(len(SCENES))
+    assert loc('#hud-scenes button').evaluate_all("xs=>xs.map(b=>b.dataset.s)") == [*SCENES,'auto']
+    assert page.evaluate('Object.keys(LP.scenes).sort()')==sorted(SCENES)
     page.wait_for_function('''[...document.querySelectorAll('#hud-scenes img')].every(i=>i.naturalWidth>0)''')
     shot(page,'picker')
-    loc('[data-s=lantern]').focus()
+    loc('[data-s=lake]').focus()
     page.keyboard.press('End')
     expect(loc('[data-s=auto]')).to_be_focused()
     page.keyboard.press('Home')
     page.keyboard.press('Enter')
-    wait_scene(page,'moon')
+    wait_scene(page,'road')
     assert 'scene=' not in page.url
     page.keyboard.press('Escape')
     expect(loc('#hud-scene')).to_be_focused()
     page.keyboard.press(']')
-    wait_scene(page,'road')
+    wait_scene(page,'lake')
     page.reload()
-    wait_scene(page,'road')
+    wait_scene(page,'lake')
     loc('#previous-scene').click()
-    wait_scene(page,'moon')
+    wait_scene(page,'road')
     loc('#ambience').click()
     expect(loc('#ambience')).to_have_attribute('aria-pressed','true')
     # Deliver to the current tab even if the user just read the questions tab.
@@ -460,10 +457,12 @@ def controls(page):
     page.keyboard.press('/')
     assert page.evaluate('''!document.activeElement.matches('textarea,input') &&
                             !LP.stage.scene.carriers.length && document.querySelector('.welcome').inert''')
+    page.keyboard.press('[')
+    wait_scene(page,'space')
     page.keyboard.press(']')
     wait_scene(page,'road')
     # Last request wins, including a switch back to the still-visible scene.
-    page.evaluate("""() => {for(const key of ['lake','space','forest','moon','road']) {
+    page.evaluate("""() => {for(const key of ['lake','space','lake','space','road']) {
         if (LP.scenes[key]) LP.stage.setScene(LP.scenes[key]);
     }}""")
     page.wait_for_timeout(750)
@@ -478,12 +477,12 @@ def controls(page):
     expect(loc('#ambience')).to_have_attribute('aria-pressed','false')
     loc('#hud-scene').click()
     loc('#hud-motion').click()
-    loc('[data-s=forest]').click()
-    wait_scene(page,'forest')
+    loc('[data-s=space]').click()
+    wait_scene(page,'space')
     assert page.evaluate('LP.stage.reduceMotion')
     loc('#close-gallery').click()
     page.reload()
-    wait_scene(page,'forest')
+    wait_scene(page,'space')
     assert page.evaluate('LP.stage.reduceMotion')
     loc('#hud-scene').click()
     loc('#hud-motion').click()
@@ -536,7 +535,7 @@ def scenes(page, touch, keys=SCENES):
         else:
             page.wait_for_function('n=>LP.ideas.count===n+1',arg=before,timeout=13000)
         assert page.evaluate('LP.stage.fx.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y))')
-        if not touch and key=='forest':
+        if not touch and key=='lake':
             # A previously saved item must open from its carrier, even if the rail is on Ask.
             page.wait_for_function('document.querySelector("#lp-peek.show")?.dataset.id===LP.state.basket[0].id')
             idea_id=page.evaluate('LP.state.basket[0].id')
@@ -584,11 +583,123 @@ def keyboard(page):
     print('PASS keyboard · mobile focus order and five reduced viewports')
 
 
+def legacy_scenes(browser, url):
+    """Old trip links are temporary. Saved preferences migrate separately."""
+    page=browser.new_page(base_url=url,reduced_motion='reduce',viewport=dict(width=390,height=844),
+                          is_mobile=True,has_touch=True)
+    errors=[]
+    page.set_default_timeout(9000)
+    page.on('pageerror',lambda err:errors.append(str(err)))
+    page.on('response',lambda r:errors.append(f'{r.status} {r.url}') if r.status>=400 else None)
+    try:
+        page.goto('/?scene=road')
+        mapping={'forest':'road', 'moon':'lake', 'lantern':'lake'}
+        for old,replacement in mapping.items():
+            page.evaluate("""old=>localStorage.setItem('xf-launchpad',JSON.stringify({
+                scene:old,pace:'quiet',volume:35,still:true,sound:false
+            }))""",old)
+            page.goto('/?scene=space')
+            wait_scene(page,'space')
+            assert page.evaluate("""key=>{
+                const pref=JSON.parse(localStorage.getItem('xf-launchpad'));
+                return LP.state.scene===key && pref.scene===key && pref.pace==='quiet' &&
+                       pref.volume===35 && pref.still && !pref.sound;
+            }""", replacement)
+            page.goto('/')
+            wait_scene(page,replacement)
+            page.locator('#hud-scene').tap()
+            page.locator('[data-s=space]').tap()
+            wait_scene(page,'space')
+            page.goto(f'/?mode=sales&scene={old}&play=1#demo')
+            wait_scene(page,replacement)
+            current=urlsplit(page.url)
+            assert parse_qs(current.query)=={'mode':['sales'], 'scene':[replacement], 'play':['1']}
+            assert current.fragment=='demo' and page.evaluate('LP.stage.zen && LP.state.scene==="space"')
+            page.goto('/?scene=unknown')
+            wait_scene(page,'space')
+            assert 'scene=' not in page.url
+        assert not errors, errors
+        print('PASS migration · all retired URLs and stored choices, other settings and unknown scenes')
+    finally:
+        page.close()
+
+
+def scene_commands(browser, url):
+    """Scene names in the question box and chat should keep the current dashboard."""
+    page=browser.new_page(base_url=url,reduced_motion='reduce')
+    page.set_default_timeout(10000)
+    try:
+        for sales in (False,True):
+            page.goto('/?scene=road' + ('&mode=sales' if sales else ''))
+            for key,text in [('lake','我想钓鱼'),('space','切换到星际航行'),('road','带我去开车')]:
+                if key=='space':
+                    page.locator('#nav-agent').click()
+                    entry=page.locator('.chat-input textarea')
+                else:
+                    entry=page.locator('#topic')
+                entry.fill(text)
+                entry.press('Enter')
+                page.wait_for_url(lambda url: parse_qs(urlsplit(url).query).get('scene')==[key])
+                wait_scene(page,key)
+                assert ('mode=sales' in page.url)==sales
+                assert page.evaluate('document.body.classList.contains("dispatch")')!=sales
+                if page.locator('.chat-input textarea').is_visible():
+                    page.keyboard.press('Escape')
+        print('PASS scene commands · questions and chat preserve both dashboard modes')
+    finally:
+        page.close()
+
+
+def sales_return(browser, url):
+    """Keep the sales history entry, typed question and drill filters across a drive."""
+    page=browser.new_page(base_url=url,reduced_motion='reduce',viewport=dict(width=1366,height=768))
+    page.set_default_timeout(10000)
+    loc=page.locator
+    try:
+        page.goto('/overview.html?period_from=202608&period_to=202610&rep_office=北京代表处&seg=pct')
+        expect(loc('#kpis .kpi').first).to_be_visible()
+        filters=parse_qs(urlsplit(page.url).query)
+        scope=loc('#scope-text').inner_text()
+        assert '北京代表处' in scope and filters['seg']==['pct']
+        loc('#fullscreen').click()
+        page.wait_for_function('document.fullscreenElement===document.documentElement')
+        loc('#fullscreen').click()
+        page.wait_for_function('!document.fullscreenElement')
+        loc('.nav-group[data-group=sales] button').press('ArrowDown')
+        page.keyboard.press('Enter')
+        expect(loc('.suggestion')).to_have_count(3)
+        question='10-11月北京设备收入环比'
+        loc('#topic').fill(question)
+        loc('#zen').click()
+        page.wait_for_function('LP.stage.zen')
+        for key in SCENES:
+            loc('#hud-scene').click()
+            loc(f'[data-s={key}]').click()
+            loc('#close-gallery').click()
+            wait_scene(page,key)
+        page.keyboard.press('Escape')
+        expect(loc('#zen')).to_have_attribute('aria-pressed','false')
+        expect(loc('#topic')).to_have_value(question)
+        assert parse_qs(urlsplit(page.url).query)=={'mode':['sales']}
+        loc('#topic').press('Enter')
+        expect(loc('dialog.drill[open] .drill-open')).to_be_visible()
+        detail=parse_qs(urlsplit(loc('.drill-open').get_attribute('href')).query)
+        assert detail==dict(period_from=['202610'], period_to=['202611'],
+                            rep_office=['北京代表处'], report_item_l2=['设备收入']), detail
+        page.keyboard.press('Escape')
+        page.go_back()
+        expect(loc('#scope-text')).to_have_text(scope)
+        assert parse_qs(urlsplit(page.url).query)==filters
+        print('PASS sales return · fullscreen, immersion, preserved question, drill and history filters')
+    finally:
+        page.close()
+
+
 def auto_scene(browser, url):
     page=browser.new_page(base_url=url,timezone_id='Asia/Shanghai',reduced_motion='reduce')
     try:
         page.clock.set_fixed_time('2026-12-18T04:59:00+08:00')
-        page.goto('/?scene=forest')
+        page.goto('/?scene=road')
         page.locator('#hud-scene').click()
         auto=page.locator('[data-s=auto]')
         expect(auto).to_contain_text('湖边夜钓')
@@ -596,7 +707,7 @@ def auto_scene(browser, url):
         wait_scene(page,'lake')
         expect(page.locator('#hud-scene-hint')).to_contain_text('05:00')
         page.locator('#close-gallery').click()
-        for hour,name in [(5,'forest'),(10,'space'),(16,'road'),(19,'moon'),(21,'lantern'),(23,'lake')]:
+        for hour,name in [(5,'road'),(10,'space'),(16,'road'),(19,'lake'),(21,'lake'),(23,'lake')]:
             page.clock.set_fixed_time(f'2026-12-18T{hour:02d}:00:00+08:00')
             page.evaluate('document.dispatchEvent(new Event("visibilitychange"))')
             wait_scene(page,name)
@@ -605,7 +716,59 @@ def auto_scene(browser, url):
         wait_scene(page,'space')
         page.goto('/')
         wait_scene(page,'lake')
-        print('PASS schedule · six time boundaries, wake from background and temporary links')
+        # An automatic transition is deferred while the driver is immersed.
+        page.locator('#zen').click()
+        page.clock.set_fixed_time('2026-12-19T13:00:00+08:00')
+        page.evaluate('document.dispatchEvent(new Event("visibilitychange"))')
+        wait_scene(page,'lake')
+        page.keyboard.press('Escape')
+        wait_scene(page,'space')
+        # Fishing can also start from the home screen. A clock change waits
+        # until the line is retrieved, even if the player pauses the cast.
+        page.emulate_media(reduced_motion='no-preference')
+        page.clock.set_fixed_time('2026-12-19T21:00:00+08:00')
+        page.evaluate('document.dispatchEvent(new Event("visibilitychange"))')
+        wait_scene(page,'lake')
+        page.locator('#lp-stage').focus()
+        page.keyboard.press('Space')
+        page.wait_for_function('LP.stage.scene.angler?.phase==="nibble"')
+        page.keyboard.press('p')
+        page.clock.set_fixed_time('2026-12-20T05:00:00+08:00')
+        page.evaluate('document.dispatchEvent(new Event("visibilitychange"))')
+        wait_scene(page,'lake')
+        assert page.evaluate('LP.stage.view.parked && LP.stage.scene.playing')
+        page.keyboard.press('Space')
+        wait_scene(page,'road')
+        # Full-size auto badges, car controls and the tutorial must not overlap.
+        page.locator('#zen').click()
+        for w,h in ((1180,768),(1280,720),(1366,768),(390,844),(320,568)):
+            page.set_viewport_size(dict(width=w,height=h))
+            wait_scene(page,'road')
+            assert page.evaluate("""() => {
+              const rect=s=>document.querySelector(s).getBoundingClientRect();
+              const left=rect('.lp-hud'), right=rect('.drive-instruments'), tip=rect('.view-tip');
+              return left.right<=right.left && tip.left>=0 && tip.right<=innerWidth &&
+                (tip.top>=left.bottom || (left.right<=tip.left && tip.right<=right.left));
+            }"""), (w,h)
+        page.set_viewport_size(dict(width=1280,height=720))
+        page.keyboard.press('Escape')
+        wait_scene(page,'road')
+        # Automatic time changes wait until a focused garage or picker closes.
+        page.locator('#garage-open').click()
+        page.clock.set_fixed_time('2026-12-20T10:00:00+08:00')
+        page.evaluate('document.dispatchEvent(new Event("visibilitychange"))')
+        wait_scene(page,'road')
+        expect(page.locator('#road-garage [data-car][aria-checked=true]')).to_be_focused()
+        page.keyboard.press('Escape')
+        wait_scene(page,'space')
+        page.locator('#hud-scene').click()
+        page.clock.set_fixed_time('2026-12-20T16:00:00+08:00')
+        page.evaluate('document.dispatchEvent(new Event("visibilitychange"))')
+        wait_scene(page,'space')
+        expect(page.locator('#hud-scene-hint')).to_contain_text('收起设置后切换到西部公路')
+        page.keyboard.press('Escape')
+        wait_scene(page,'road')
+        print('PASS schedule · four daily changes, visibility recovery, temporary links and uninterrupted play')
     finally:
         page.close()
 
@@ -617,6 +780,9 @@ def main():
         browser=pw.chromium.launch(executable_path=os.getenv('XBOSS_BROWSER') or None,
                                   args=['--disable-dev-shm-usage'])
         try:
+            legacy_scenes(browser,url)
+            scene_commands(browser,url)
+            sales_return(browser,url)
             auto_scene(browser,url)
             for mobile in (False,True):
                 errors=[]
@@ -639,12 +805,11 @@ def main():
                 if mobile:
                     page.emulate_media(reduced_motion='no-preference')
                     touch_controls(page)
-                    touch_paddle(page)
+                    touch_fish_and_fly(page)
                 else:
                     drive(page)
                     play(page)
                     navigation(page)
-                    paddle(page)
                     fishing(page)
                 ctx.close()
                 assert not errors, errors

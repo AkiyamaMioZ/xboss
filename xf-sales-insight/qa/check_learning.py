@@ -45,7 +45,7 @@ def profile(browser, url, errors):
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.on('response', lambda r: errors.append(f'{r.status} {r.url}') if r.status >= 400 else None)
     page.set_default_timeout(9000)
-    page.add_init_script("""localStorage.setItem('xf-launchpad', JSON.stringify({pace:'quiet',scene:'forest'}))""")
+    page.add_init_script("""localStorage.setItem('xf-launchpad', JSON.stringify({pace:'quiet',scene:'road'}))""")
     return page
 
 

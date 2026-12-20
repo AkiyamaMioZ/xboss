@@ -59,8 +59,10 @@
 @media(max-width:342px) {
   .lp.zen .lp-hud {left:8px}
   .drive-instruments {right:8px}
-  .lp.zen #ambience {display:none}
   .lp.zen .lp-hud .hud-pop {max-width:calc(100vw - 16px)}
+}
+@media(max-width:315px) {
+  .lp.zen #ambience {display:none}
 }
 @media(max-height:460px) {
   .lp.zen .lp-hud,.drive-instruments {top:max(env(safe-area-inset-top),10px)}
@@ -71,7 +73,7 @@
 #view-hud #scene-action.ready {background:var(--tint);color:#0c2933;border-color:#fff9;box-shadow:0 0 26px #abffda66}
 #view-hud #scene-action.ready kbd {color:#0c2933;border-color:#1b493b66}
 
-@media (min-width:1180px) {
+@media (min-width:1360px) {
   .view-tip {top:max(env(safe-area-inset-top),24px);background:#06142b67;height:40px}
 }
 @media (prefers-reduced-motion:reduce) {

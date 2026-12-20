@@ -120,8 +120,16 @@
     if (!text || button.disabled) { $("topic").focus(); return; }
     const note = $("query-note"); note.textContent = ""; button.disabled = true;
     try {
-      if (document.body.classList.contains("dispatch")) {
+      if (document.body.classList.contains("dispatch") || /人力|员工|人才|在岗|伙伴|黑黄名单|编制|岗位|战核|作战地图|HR/i.test(text)) {
         await LP.dispatch.ask(text); $("topic").value=""; return;
+      }
+      // 销售入口只把明确的选景指令送给导航，带「公路」等字样的客户查询仍查合同。
+      const command=text.normalize("NFKC").replace(/\s/g,"")
+        .replace(/^(?:请|帮我|麻烦|我想|想|给我|带我|先|再)*(?:打开|看看|进入|切到|切换到?|回到|前往|去看?|跳到|查看|看下|看一看|看)?(?:一下)?/,"")
+        .replace(/(?:页面|模块|板块|部分)?[吗吧呢。?!]*$/,"");
+      if (/^(?:西部公路|公路|开车|湖边夜钓|夜钓|钓鱼|星际(?:航行|驾驶舱|巡航)?)$/.test(command)) {
+        const answer=await XF.ops.ask(text,{sales:true});
+        if (answer.type==="navigate") { $("topic").value=""; return; }
       }
       const r = await XF.post("analysis/follow", {text});
       if (r.subject) {

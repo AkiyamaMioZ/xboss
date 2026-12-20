@@ -783,9 +783,9 @@
 
   LP.scene({
     id: "lake",
-    art:{src:"img/scenes/lake.webp",focus:.62,hint:"点水面抛竿，鱼漂下沉时提竿。也可以摸摸栈道上的猫。"},
+    art:{src:"img/scenes/lake.webp",focus:.62,hint:"点水面抛竿，等浮漂下沉再提竿。试试摸摸猫。"},
     name: "湖边夜钓",
-    tagline: "静水深流，浮漂一动就有好消息",
+    tagline: "栈道尽头，橘猫在等你上鱼",
     icon: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 1.8 13 13.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M13 13.2c-.6-2.2-1.2-4.6-1.5-6.9" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="1.4 1.2"/><path d="M1.5 14.4c1.2-.7 2.4-.7 3.6 0s2.4.7 3.6 0" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
     carriers: [],
 

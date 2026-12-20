@@ -843,10 +843,10 @@
 
   LP.scene({
     id: "space",
-    name: "星际驾驶舱",
+    name: "星际航行",
     tagline: "穿越碎石带，追踪深空信号",
     actionLabel: "跃迁",
-    art: {src:"img/scenes/space.webp", focus:.65, hint:"转头看星环，按空格或轻点舷窗启动跃迁"},
+    art: {src:"img/scenes/space.webp", focus:.65, hint:"左右移动对准导航环，轻点舷窗或按空格跃迁"},
     icon: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5c2.6 1.6 3.6 4.4 3 7.6L9.6 11H6.4L5 9.1C4.4 5.9 5.4 3.1 8 1.5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><circle cx="8" cy="6.2" r="1.3" fill="currentColor"/><path d="M6.6 12.6 8 14.6l1.4-2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>`,
     carriers: [],
 

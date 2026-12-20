@@ -18,16 +18,7 @@ def frame(page, scene):
     page.goto('/?scene=' + scene + '&play=1')
     wait_scene(page, scene)
     page.wait_for_function('LP.stage.t>.88 && LP.stage.zen')
-    if scene == 'lantern':
-        for _ in range(2):
-            page.keyboard.press('Space')
-            page.wait_for_timeout(420)
-    elif scene == 'moon':
-        page.wait_for_function('LP.stage.scene.phase>.205 && LP.stage.scene.phase<.35')
-    elif scene == 'forest':
-        page.keyboard.press('Space')
-        page.wait_for_timeout(440)
-    elif scene == 'lake':
+    if scene == 'lake':
         page.keyboard.press('Space')
         page.wait_for_function('LP.stage.scene.angler?.phase==="bite"')
         page.keyboard.press('Space')

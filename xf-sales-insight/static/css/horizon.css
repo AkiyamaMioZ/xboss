@@ -206,11 +206,14 @@ body.lp {
 /* 演示标识跟随摘要的位置，短屏和长屏都不覆盖数值。 */
 .measures {position:relative}
 .measure-source {display:none}
-@media (max-width:930px), (max-height:620px) {
+@media (max-width:1130px), (max-height:620px) {
   .lp .nav .badge,.lp .nav .imported {display:none}
   .measure-source {display:flex;align-items:center;position:absolute;bottom:calc(100% + 6px);left:0;font-size:11px;color:#e0edff;gap:6px;text-shadow:0 1px 4px #051127}
   .measure-source::before {content:"";background:var(--gold);width:4px;height:4px;border-radius:50%}
   .sales-nav.external-sales ~ .welcome .measure-source::before {background:#85ecd5}
+}
+@media(min-width:761px) and (max-width:1130px) and (min-height:621px) {
+  .lp:not(.dispatch) .welcome h1 {margin-bottom:30px}
 }
 @media (max-width:760px) {
   .measures {margin-top:24px}
@@ -239,7 +242,6 @@ body.lp {
   content:"";position:absolute;inset:0 0 auto;height:calc(var(--nav-h)*1.8);
   background:linear-gradient(#020e20a6,#03142655 47%,transparent);
 }
-.lp[data-scene=moon] .lp-vignette::before {opacity:.45}
 .lp.zen .lp-vignette::before {display:none}
 @media (max-width:760px) and (orientation:portrait) {
   .lp .nav {background:transparent}

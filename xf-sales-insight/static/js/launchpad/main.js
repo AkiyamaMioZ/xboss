@@ -3,18 +3,35 @@
   "use strict";
   const {stage:S, state, scenes} = LP;
   const $ = id => document.getElementById(id);
-  const order = ["moon","road","lantern","space","forest","lake"].filter(id => scenes[id]);
-  const schedule = [[5,"forest"],[10,"space"],[16,"road"],[19,"moon"],[21,"lantern"],[23,"lake"]];
+  const order = ["road","lake","space"].filter(id => scenes[id]);
+  const schedule = [[5,"road"],[10,"space"],[16,"road"],[19,"lake"]];
   function dailyCycle() {
     const hour=new Date().getHours(), next=schedule.findIndex(([h])=>h>hour);
     const i=next<0?0:next, [time,key]=schedule[i];
     return {now:schedule.at(i-1)[1], next:key, time:String(time).padStart(2,"0")+":00"};
   }
   const visible = key => order.includes(key) ? key : order[0];
-  const fromQuery = new URLSearchParams(location.search).get("scene");
-  let forced = order.includes(fromQuery) ? fromQuery : null;
-  let selected = forced || (state.scene==="auto" ? "auto" : visible(state.scene));
-  const target = () => visible(selected==="auto" ? dailyCycle().now : selected);
+  // 旧书签和本机偏好分别迁移。临时演示链接不能覆盖已保存的手动选择。
+  function sceneKey(key) {
+    if (key==="forest") return "road";
+    if (key==="moon" || key==="lantern") return "lake";
+    return key==="auto" || order.includes(key) ? key : null;
+  }
+  const saved=sceneKey(state.scene) || "auto";
+  if (state.scene!==saved) {
+    state.scene=saved;
+    LP.save();
+  }
+  const initialURL=new URL(location.href), fromQuery=initialURL.searchParams.get("scene");
+  const forced=sceneKey(fromQuery);
+  if (fromQuery!==null && (fromQuery!==forced || initialURL.searchParams.getAll("scene").length>1)
+      && location.protocol!=="file:") {
+    if (forced) initialURL.searchParams.set("scene",forced);
+    else initialURL.searchParams.delete("scene");
+    history.replaceState(history.state,"",initialURL);
+  }
+  let selected=forced || saved, automatic=dailyCycle().now;
+  const target = () => visible(selected==="auto" ? automatic : selected);
   const dial=$("hud-scene"), gallery=$("hud-pop"), grid=$("hud-scenes"), caption=$("hud-scene-hint");
   const pace=$("hud-pace"), chime=$("hud-sound"), motion=$("hud-motion");
   const caret = '<svg class="caret" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg>';
@@ -59,29 +76,41 @@
   if (!order.length) return;
 
   function hint(id=selected) {
+    let text;
     if (id==="auto") {
-      const {next,time}=dailyCycle();
-      caption.textContent="下一景 · "+time+"  "+scenes[visible(next)].name;
-      return;
+      const {now,next,time}=dailyCycle();
+      text=selected==="auto" && now!==automatic
+        ? (S.zen || S.scene?.playing ? "结束本次体验" : "收起设置")+"后切换到"+scenes[visible(now)].name
+        : "下一景 · "+time+"  "+scenes[visible(next)].name;
+    } else {
+      const sc=scenes[id];
+      text=S.reduceMotion ? sc.tagline : sc.art?.hint || sc.tagline;
     }
-    const sc=scenes[id];
-    caption.textContent=S.reduceMotion ? sc.tagline : sc.art?.hint || sc.tagline;
+    if (caption.textContent!==text) caption.textContent=text;
   }
 
   // 缩略图仅在第一次打开面板时请求。随后原地更新状态，保留焦点与滚动位置。
   function buildGallery() {
     if (grid.children.length) return;
     const attr='type="button" role="radio" tabindex="-1" aria-checked="false" aria-describedby="hud-scene-hint"';
+    grid.addEventListener("error",e=>{
+      if (e.target instanceof HTMLImageElement) e.target.hidden=true;
+    },true);
     grid.innerHTML=order.map(id=>{
       const sc=scenes[id];
       return '<button '+attr+' data-s="'+id+'"><img alt="" decoding="async" src="'+XF.esc(sc.art?.src || "img/scenes/"+id+".webp")+'" style="object-position:'+
         (sc.art?.focus??.5)*100+'% 50%">'+check+'<b>'+XF.esc(sc.name)+'</b></button>';
     }).join("")+'<button '+attr+' data-s="auto">'+clock+'<b>随时间切换</b><span class="auto-name"></span>'+check+'</button>';
   }
+  function paintClock() {
+    const auto=grid.querySelector(".auto-name");
+    if (!auto) return;
+    const label="此刻 · "+scenes[visible(dailyCycle().now)].name;
+    if (auto.textContent!==label) auto.textContent=label;
+  }
   function paintScenes() {
     const sc=scenes[target()];
-    const auto=grid.querySelector(".auto-name");
-    if (auto) auto.textContent="此刻 · "+scenes[visible(dailyCycle().now)].name;
+    paintClock();
     dial.innerHTML=sc.icon+'<span class="nm">'+XF.esc(sc.name)+'</span>'+
       (selected==="auto"?'<span class="auto">自动</span>':"")+caret;
     dial.setAttribute("aria-label","场景与设置，当前为"+sc.name+(selected==="auto"?"，自动切换":""));
@@ -94,12 +123,12 @@
   }
   function select(key) {
     selected=key;
-    if(forced && location.protocol!=="file:") {
+    if (key==="auto") automatic=dailyCycle().now;
+    if(location.protocol!=="file:" && new URLSearchParams(location.search).has("scene")) {
       const url=new URL(location.href);
       url.searchParams.delete("scene");
-      history.replaceState(null,"",url);
+      history.replaceState(history.state,"",url);
     }
-    forced=null;
     state.scene=key;
     LP.save();
     S.setScene(scenes[target()]);
@@ -116,7 +145,10 @@
       buildGallery(); paintScenes();
       gallery.scrollTop=0;
       grid.querySelector('[aria-checked="true"]').focus({preventScroll:true});
-    } else if (restore) dial.focus({preventScroll:true});
+    } else {
+      if (restore) dial.focus({preventScroll:true});
+      if (selected==="auto" && automatic!==dailyCycle().now) recalc();
+    }
   }
   function radioKeys(box,cols) {
     box.addEventListener("keydown",event=>{
@@ -141,7 +173,9 @@
     select(b.dataset.s);
     if (innerWidth<=760) setOpen(false,true);
   });
-  for(const type of ["pointerover","focusin"]) grid.addEventListener(type,e=>{
+  // 切出公路时车库收起，面板会移到静止的鼠标下。仅在主动移动时改写当前选景提示。
+  for(const type of ["pointermove","focusin"]) grid.addEventListener(type,e=>{
+    if (type==="pointermove" && (e.pointerType==="touch" || !e.movementX && !e.movementY)) return;
     const b=e.target.closest("[data-s]");
     if (b) hint(b.dataset.s);
   });
@@ -156,21 +190,34 @@
   });
   document.addEventListener("keydown",e=>{
     if(e.key==="Escape" && !gallery.hidden) {e.preventDefault();setOpen(false,true); return;}
-    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.repeat || !gallery.hidden ||
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.repeat || e.isComposing || !gallery.hidden ||
         e.target.closest('input,button[role="radio"],textarea,select,[contenteditable],dialog,.chat-panel') ||
         document.querySelector("dialog[open]")) return;
     if(e.key==="[") {e.preventDefault();advance(-1);}
     if(e.key==="]") {e.preventDefault();advance(1);}
   });
 
-  // 自动模式也要覆盖电脑从休眠恢复、浏览器从后台切回的情况。
+  // 时段变化不能打断正在驾驶、穿环或等鱼上钩的人，也不能收起正在操作的车库。
   function recalc() {
     if (document.hidden) return;
-    if (selected==="auto" && S.scene?.id!==target()) S.setScene(scenes[target()]);
-    if (!gallery.hidden) paintScenes();
+    if (!gallery.hidden) {
+      paintClock();
+      if ((document.activeElement?.dataset.s || selected)==="auto") hint("auto");
+      return;
+    }
+    if (selected==="auto" && !document.body.classList.contains("zen") && !S.scene?.playing) {
+      automatic=dailyCycle().now;
+      if (S.scene?.id!==target()) S.setScene(scenes[target()]);
+    }
   }
-  setInterval(recalc,60000);
+  function scheduleNextMinute() {
+    setTimeout(()=>{recalc();scheduleNextMinute();}, 60100-Date.now()%60000);
+  }
+  scheduleNextMinute();
   document.addEventListener("visibilitychange",recalc);
+  window.addEventListener("pageshow",e=>{if (e.persisted) recalc();});
+  S.on("zen",on=>{if (!on) recalc();});
+  S.on("actionlabel",()=>{if (!S.scene?.playing && selected==="auto") queueMicrotask(recalc);});
   S.on("scene",paintScenes);
   S.on("sceneerror",()=>{
     selected=S.scene.id; state.scene=selected; LP.save(); paintScenes();

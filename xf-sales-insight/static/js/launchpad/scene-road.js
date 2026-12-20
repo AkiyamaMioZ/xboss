@@ -3732,10 +3732,10 @@
   LP.scene({
     id: "road",
     finishes,
-    art: { src: "img/scenes/road.webp", focus: .65, hint: "点击公路或按空格鸣笛，惊起走鹃与风滚草" },
+    art: { src: "img/scenes/road.webp", focus: .50, hint: "点公路或按空格鸣笛，留意路边的走鹃和风滚草" },
     name: "西部公路",
     actionLabel: "鸣笛",
-    tagline: "一路向西，点子立在路边等你",
+    tagline: "沿峡谷向西，穿过落日下的弯道",
     icon: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.4 2 3 14M9.6 2 13 14M8 3.2v1.6M8 7v2M8 11.4v2.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
     carriers: [],
 

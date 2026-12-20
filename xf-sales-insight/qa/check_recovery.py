@@ -49,10 +49,10 @@ def unavailable_thumbnails(page):
     assert page.evaluate("!document.createElement('canvas').getContext('webgl2')")
     assert not attempts, attempts  # The scene itself must never request its thumbnail.
     page.locator('#hud-scene').click()
-    page.wait_for_function("""() => {
+    page.wait_for_function("""n => {
       const images=[...document.querySelectorAll('#hud-scenes img')];
-      return images.length===6 && images.every(i=>i.complete && !i.naturalWidth);
-    }""")
+      return images.length===n && images.every(i=>i.complete && !i.naturalWidth);
+    }""",arg=len(SCENES))
     assert len(set(attempts))==len(SCENES), attempts
     for key in SCENES:
         if page.locator('#hud-pop').is_hidden():
@@ -68,15 +68,15 @@ def unavailable_thumbnails(page):
     page.set_viewport_size(dict(width=1280,height=800))
     wait_scene(page,SCENES[-1])
     expect(page.locator('#route-items .notice-card')).to_have_count(2)
-    assert len(attempts)==6, attempts
+    assert len(attempts)==len(SCENES), attempts
     page.unroute(pattern, block)
     page.reload()
     wait_scene(page,SCENES[-1])
     page.locator('#hud-scene').click()
-    page.wait_for_function("""() => {
+    page.wait_for_function("""n => {
       const images=[...document.querySelectorAll('#hud-scenes img')];
-      return images.length===6 && images.every(i=>i.naturalWidth>0);
-    }""")
+      return images.length===n && images.every(i=>i.naturalWidth>0);
+    }""",arg=len(SCENES))
     print('PASS thumbnail recovery on reload')
 
 

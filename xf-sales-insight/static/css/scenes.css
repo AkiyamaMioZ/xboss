@@ -5,10 +5,8 @@ body.lp {
   --line: rgb(226 238 255 / 22%);
 }
 body.lp[data-scene=road] {--tint:#ffdbab;--panel:39 25 38}
-body.lp[data-scene=forest] {--tint:#f7e7af;--panel:12 36 39}
 body.lp[data-scene=space] {--tint:#c0e9ff;--panel:12 23 48}
 body.lp[data-scene=lake] {--tint:#b8f6e2;--panel:7 33 48}
-body.lp[data-scene=lantern] {--tint:#ffdb9e;--panel:14 27 47}
 .lp .nav-item.active,.lp .twinkle,.lp .askbar .wave,.lp .lp-rail-tab svg,.lp .subtool[aria-pressed=true] {color:var(--tint)}
 .lp .nav-item.active::after,.lp .askbar button {background:var(--tint)}
 .lp .askbar {background:linear-gradient(105deg,#a8cdef25,#a8cdef12) rgb(var(--panel) / 55%);border-color:#cceaff60}
@@ -42,16 +40,20 @@ body.lp[data-scene=lantern] {--tint:#ffdb9e;--panel:14 27 47}
 .lp .gallery-header h3 {font-size:17px;font-weight:550;color:#fff;letter-spacing:.03em;margin:0}
 .lp .pop-scenes {position:relative;gap:11px 10px;grid-template-columns:repeat(3,minmax(0,1fr))}
 .lp .pop-scenes button:not([data-s="auto"]) {
-  isolation:isolate;overflow:hidden;position:relative;height:auto;aspect-ratio:1.45;
+  isolation:isolate;overflow:hidden;position:relative;height:auto;aspect-ratio:1.36;
   align-items:end;justify-items:start;border-radius:12px;transition:box-shadow .25s;
 }
+/* 缩略图不可用时仍能辨认每个选项。实际场景与缩略图彼此独立。 */
+.lp .pop-scenes [data-s=road] {background:linear-gradient(155deg,#b26145,#54303e)}
+.lp .pop-scenes [data-s=lake] {background:linear-gradient(155deg,#245e74,#0a2539)}
+.lp .pop-scenes [data-s=space] {background:linear-gradient(155deg,#444778,#1a213c)}
 .lp .pop-scenes button img {
   position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;transition:transform .35s;
 }
 .lp .pop-scenes button:not([data-s="auto"])::before {
   content:"";position:absolute;inset:0;background:linear-gradient(transparent 30%,#041326c9);z-index:-1;
 }
-.lp .pop-scenes button:hover img {transform:scale(1.075)}
+.lp .pop-scenes button:is(:focus-visible,:hover) img {transform:scale(1.055)}
 .lp .pop-scenes button b {color:#fff;font-size:13px;line-height:1.35;text-shadow:0 1px 4px #020b16;margin:0 0 8px 10px}
 .lp .pop-scenes button[aria-checked=true] {box-shadow:0 0 0 1.75px var(--tint)}
 .lp .pop-scenes .check {top:6px;right:6px;color:#0b2339;background:var(--tint);stroke-width:2.3}
@@ -88,11 +90,17 @@ body.lp[data-scene=lantern] {--tint:#ffdb9e;--panel:14 27 47}
   .lp .scene-dial {height:36px}
   .lp:not(.zen) .turn-scene {display:none}
   .lp .hud-pop {padding:16px;max-height:calc(100dvh - 94px)}
-  .lp .pop-scenes button b {font-size:12px;margin-left:8px}
+  .lp .pop-scenes button b {font-size:12px;margin:0 0 6px 8px}
   .lp .pop-scenes {gap:9px}
   .lp .pop-row {gap:6px}
   .lp .hud-scene {gap:6px}
   .lp .scene-dial .auto {position:absolute;overflow:hidden;height:1px;width:1px;clip-path:inset(50%);padding:0}
+}
+@media(max-height:460px) {
+  .lp .pop-scenes button:not([data-s=auto]) {aspect-ratio:1.8}
+}
+@media(prefers-reduced-motion:reduce) {
+  .lp .pop-scenes button:is(:focus-visible,:hover) img {transform:none}
 }
 @media (max-width:359px) {
   .lp .hud-scene {gap:4px;padding:0 5px;font-size:11.5px}
