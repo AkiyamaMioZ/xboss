@@ -174,12 +174,19 @@ def sales(page):
         box.fill(text)
         with page.expect_response('**/api/analysis/follow') as response:
             box.press('Enter')
-        assert response.value.ok and response.value.json()['type']=='domain'
+        # Successful answers navigate immediately. Chromium may have released
+        # the response body by the time the controlling thread resumes.
+        assert response.value.ok
+        sent = response.value.request.post_data_json
+        assert sent['include']=='domains' and sent['text']==text
         page.wait_for_url('**/'+target+'?*')
         if target=='insights.html':
             expect(page.locator('.queue-entry.chosen')).to_have_attribute('data-topic','partner_sales')
         else:
             assert fields(page).get('line')=='网络业务部'
+            heads = page.locator('#kpis [data-kpi="heads"]')
+            expect(heads.locator('.k-num')).to_have_text(re.compile(r'^96\s*人$'))
+            expect(heads.locator('.k-sub')).to_have_text('正式 84 · 合作 12')
     print('PASS 销售首页沿用原提问接口，按业务线人数和合同归属定位专题',flush=True)
 
 
@@ -189,14 +196,19 @@ def chat(page):
     expect(L('#domain-focus')).to_be_visible()
     L('#nav-agent').click()
     chatbox=L('.chat-input textarea')
+    expect(chatbox).to_be_visible()
+    next_analysis = L('.chat-analysis').nth(L('.chat-analysis').count())
     for text in ('下一步怎么查？','正式员工和合作人员各有多少？','打开明细'):
         chatbox.fill(text)
         with page.expect_response('**/api/chat') as result:
             chatbox.press('Enter')
+        assert result.value.ok
+        if text=='打开明细':
+            continue  # The destination and focused dialog are asserted below.
         response=result.value.json()
         if '怎么查' in text:
             assert response['analysis'] and response['ops_context']['id']=='partner_watch'
-            expect(L('.chat-analysis')).to_contain_text('离线')
+            expect(next_analysis).to_contain_text('离线')
         if '员工' in text:
             assert response['ops_context']['id']=='hr_headcount'
             assert '394' in response['reply'] and '49' in response['reply']
