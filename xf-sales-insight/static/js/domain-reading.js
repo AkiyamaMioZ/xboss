@@ -79,6 +79,7 @@
     function draw() {
       const {label:domainName,as_of,name,items,count,home,intake,question:q}=data;
       selected=q;
+      O.read(q?.available?{id:q.id,topic:domainName}:null);
       O.routeMenus(financial,q?{id:q.id,revision:data.revision}:null);
       $("op-source").innerHTML=`<i></i>${stamp(data)}${icon("up")}`;
       $("op-source").title=name;
@@ -182,7 +183,7 @@
         if(track&&selected)O.track({id:selected.id,topic:data.label},"open");
       }catch(e){
         if(token!==renderId)return;
-        selected=null;dispose?.();
+        selected=null;O.read();dispose?.();
         $("op-scope").hidden=true;
         $("op-source").textContent="查看资料";$("op-source").title="";
         root.innerHTML=`<section class="op-empty problem"><h2>${esc(e.message)}</h2>

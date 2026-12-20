@@ -117,6 +117,20 @@
   function track(q,kind,extra) {
     if (q?.id) XF.track({item:q.id, dim:q.topic, kind, ...extra});
   }
+  // Count only visible reading time. Never attach the question text, names or chart rows.
+  let reading=null, started=null;
+  function read(q=null) {
+    if (reading?.id!==q?.id) {
+      if (reading && started!==null) {
+        const elapsed=performance.now()-started;
+        if(elapsed>1500)track(reading,"dwell",{dwell_ms:Math.min(elapsed,120000)});
+      }
+      reading=q?{id:q.id,topic:q.topic}:null;
+      started=null;
+    }
+    if (reading && !document.hidden)started??=performance.now();
+  }
+  document.addEventListener("xf:finish-reading",()=>read());
   function emphasize(text) {
     // Recognize complete codes and amounts before escaping. A digit in an
     // invoice number or HTML entity is not a negative amount.
@@ -235,5 +249,5 @@
       root.querySelectorAll("[data-seen]").forEach(el=>io.observe(el));
     };
   }
-  XF.ops={esc,icon,month,scope,get,post,link,carryScope,returnScope,routeMenus,replaceDetail,track,emphasize,headline,toneName,engine,modelName,ai,ask,onVisible,demo};
+  XF.ops={esc,icon,month,scope,get,post,link,carryScope,returnScope,routeMenus,replaceDetail,track,read,emphasize,headline,toneName,engine,modelName,ai,ask,onVisible,demo};
 })();

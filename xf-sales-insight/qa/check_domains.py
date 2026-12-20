@@ -92,6 +92,24 @@ def questions(page):
     print('PASS 关注到首页、减少推荐、恢复、换专题与月度查询范围隔离',flush=True)
 
 
+def reading_events(page):
+    # Chromium sends the pagehide beacon as a Blob. Inspect what actually arrives
+    # at this disposable server, not the browser network inspector's empty body.
+    from app import learning
+    from unittest.mock import patch
+    page.goto('/insights.html?mode=hr&id=hr_headcount')
+    expect(page.locator('#domain-focus')).to_be_visible()
+    with patch.object(learning, 'events', wraps=learning.events) as events:
+        page.wait_for_timeout(1740)
+        page.locator('.related-item[data-topic=partner_owners]').click()
+        expect(page.locator('.queue-entry.chosen')).to_have_attribute('data-topic','partner_owners')
+        received = [event for call in events.call_args_list for event in call.args[0].get('items', [])]
+        dwell = [x for x in received if x.get('kind')=='dwell' and x.get('item')=='hr_headcount']
+        assert len(dwell)==1 and 1500 < dwell[0]['dwell_ms'] <= 120000, dwell
+        assert set(dwell[0])=={'item', 'dim', 'kind', 'dwell_ms'}
+    print('PASS 阅读时长随跨页动作合并写入，无台账明细',flush=True)
+
+
 def round_trip(page):
     L=page.locator
     page.goto('/insights.html?period=202606&office=上海代表处')
@@ -271,6 +289,7 @@ def main():
             page.set_default_timeout(9000)
             page.on('pageerror',lambda e:errors.append(str(e)))
             questions(page)
+            reading_events(page)
             round_trip(page)
             sales(page)
             chat(page)

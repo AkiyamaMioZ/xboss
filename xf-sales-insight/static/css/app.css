@@ -652,7 +652,11 @@ table.data td a:hover { color: var(--brand-ink); text-decoration-color: currentC
 .empty-state svg { width: 40px; height: 40px; color: var(--text-3); }
 .empty-state b { color: var(--text); font-size: 15px; }
 .empty-state p { margin: 0; max-width: 460px; font-size: 13px; line-height: 1.7; }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+/* A nonzero duration gives even unstyled elements a transition on every property.
+   Let narrow layouts take effect immediately when the viewport changes. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration:.01ms !important; transition:none !important; }
+}
 
 /* 不断行的小片段：段尾几个字、日期区间等（中文排版：最后一行不留一两个字） */
 .nw { white-space: nowrap; }

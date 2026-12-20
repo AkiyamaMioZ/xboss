@@ -7,7 +7,7 @@
   const params=()=>Object.fromEntries(new URLSearchParams(location.search));
   const section=$("op-section"), observe=O.onVisible();
   let feed, byId, page={}, question, related=[], briefing={}, detailAI={}, request=0;
-  let discovered, disposePlot, toastTimer, selectedAt, activeTab="全部", libraryTopic="", libraryFilter="", libraryText="";
+  let discovered, disposePlot, toastTimer, activeTab="全部", libraryTopic="", libraryFilter="", libraryText="";
   const changeName={new:"本月新预警",ongoing:"同题连续预警",clear:"本月未再触发"};
   const topics={"预算费用":"budget","订收回":"flow","应收风险":"ar","投入产出":"roi","KPI达成":"kpi","固定码项目":"project"};
   const navModes=[["","今日推荐","radar"],["links","关联发现","link"],["library","问题库","library"],["alerts","个人提醒","bell"],["tasks","跟进清单","task"],["data","经营台账","table"]];
@@ -36,13 +36,6 @@
     if (!same) history[replace?"replaceState":"pushState"](null,"",url);
     return load({reset:!same,refresh});
   }
-  const recordView=()=>{
-    if (question && selectedAt) {
-      const elapsed=performance.now()-selectedAt;
-      if(elapsed>1500) track(question,"dwell",{dwell_ms:Math.min(elapsed,120000)});
-      selectedAt=null;
-    }
-  };
   function screenProblem(e) {
     section.innerHTML=`<div class="op-empty problem">${icon("info")}<h2>${esc(e.message)}</h2>
       <p>当前页面没有替换您的筛选条件。</p>
@@ -83,7 +76,7 @@
     section.innerHTML='<div class="op-loading">正在核对经营数据…</div>';
   }
   async function load({reset=false,refresh=false}={}) {
-    recordView();disposePlot?.();disposePlot=null;
+    O.read();disposePlot?.();disposePlot=null;
     if(reset) window.scrollTo({top:0,behavior:"instant"});
     const id=++request;
     let view=params();
@@ -130,7 +123,7 @@
         if(id!==request)return;
         question=d.question;related=d.related;discovered=d.discovery;
         drawReading(d);
-        selectedAt=performance.now();
+        O.read(question);
         track(question,"open");
         if (question.available) {
           setTimeout(()=>{if (request===id && question?.available)explain();},180);
@@ -146,7 +139,7 @@
         $("op-reading")?.scrollIntoView({block:"start"});
     } catch(e) {
       if (id!==request) return;
-      disposePlot?.();recordView();question=null;feed=null;
+      disposePlot?.();O.read();question=null;feed=null;
       $("op-nav").hidden=$("op-scope").hidden=$("op-ask").hidden=true;
       $("op-source").textContent="核对接入";
       screenProblem(e);
@@ -751,12 +744,11 @@ q:page.mode==="library"?libraryText:""});
     $("op-text").addEventListener("input",()=>$("ask-help").hidden=true);
     $("op-text").addEventListener("keydown",e=>{if(e.key==="Escape"){$("ask-help").hidden=true;e.target.blur();}});
     window.addEventListener("popstate",()=>{if($("op-dialog").open)R.close();load({reset:true});});
-    window.addEventListener("pagehide",recordView);
     document.addEventListener("xf:preference-changed",()=>{if(!$("op-dialog").open)load({refresh:true});});
     window.addEventListener("pageshow",e=>{if(e.persisted) load({refresh:true});});
     document.addEventListener("visibilitychange",()=>{
-      if(document.hidden){recordView();return;}
-      if(question)selectedAt=performance.now();
+      if(document.hidden)return;
+      if(question)O.read(question);
       if(!feed)return;
       O.get("current").then(data=>{
         if(!feed)return;

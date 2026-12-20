@@ -553,7 +553,14 @@
     try { if (navigator.sendBeacon && navigator.sendBeacon("/api/events", new Blob([body], { type: "application/json" }))) return; } catch (e) { /* 退回 fetch */ }
     fetch("/api/events", { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true }).catch(() => {});
   }
-  window.addEventListener("pagehide", flushTrack);
+  function finishPage() {
+    // Page lifecycle listeners can run in registration order. Close active reads
+    // before sending the final queue, including on mobile backgrounding.
+    document.dispatchEvent(new Event("xf:finish-reading"));
+    clearTimeout(evt);flushTrack();
+  }
+  window.addEventListener("pagehide",finishPage);
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)finishPage();});
   async function post(path, body) {
     const res = await fetch("/api/" + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.assign({ uid: uid(), ctx: ctx() }, body)) });
     const data = await res.json();
