@@ -11,25 +11,34 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import __version__, analytics, flow, learning, local_ai, ops_api, ops_query, ops_store
+from . import __version__, analytics, domains, flow, learning, local_ai, ops_api, ops_query, ops_store
 
 STATIC = Path(__file__).resolve().parents[1] / 'static'
 XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-_INPUT_LIMITS = {'api/ops/preview': 18 * 1024**2, 'api/ops/meeting/preview': 9 * 1024**2,
+_INPUT_LIMITS = {**{f'api/{domain}/preview': 18 * 1024**2 for domain in ('ops', *domains.NAMES)},
+                 'api/hr/import': 8 * 1024**2,
+                 'api/ops/meeting/preview': 9 * 1024**2,
                  'api/ops/review/preview': 5 * 1024**2}
 
 
 def api(method, path, query, body):
     uid = (query.get('uid') or ['anon'])[0] if method == 'GET' else body.get('uid', 'anon')
+    domain, sep, subpath = path.partition('/')
+    if sep and domain in domains.NAMES:
+        return domains.dispatch(domain, method, subpath, query, body, uid)
     if path.startswith('ops/'):
         return ops_api.dispatch(method, path[4:], query, body, uid)
     if method == 'GET':
         if path == 'meta':
-            return dict(analytics.sales(path, query), local_sales_only=True, version=__version__, presentation='first-person')
+            return dict(analytics.sales(path, query), local_sales_only=False, modules=domains.MODULES,
+                        version=__version__, presentation='first-person')
         if path in analytics.PATHS:
             return analytics.sales(path, query)
         if path in ('questions', 'ideas'):
-            return flow.home(uid, path)
+            result = flow.home(uid, path)
+            if query.get('include') == ['domains']:
+                result['domains'] = domains.recommendations(uid)
+            return result
         if path == 'analysis/preference':
             return learning.preference(uid)
         if path == 'analysis/review':
@@ -42,7 +51,7 @@ def api(method, path, query, body):
             meta = ops_store.current()
             sales_only = meta['source'] == 'empty'
             return {'ok': True, 'version': __version__, 'presentation': 'first-person',
-                    'module': 'sales' if sales_only else 'operations', 'modules': ['operations', 'sales'],
+                    'module': 'sales' if sales_only else 'operations', 'modules': domains.MODULES,
                     'source': analytics.sales('meta', {})['source'] if sales_only else meta['source'],
                     'demo': meta['demo'], 'month': meta['latest'], 'model': local_ai.status()}
     else:
@@ -78,13 +87,22 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Referrer-Policy', 'same-origin')
         self.send_header('Content-Security-Policy', "frame-ancestors 'none'; connect-src 'self'; base-uri 'self'; object-src 'none'")
-        if mime.startswith('text/csv'):
-            filename = 'xBoss-operations' if self.path.startswith('/api/ops/') else 'sales'
-            self.send_header('Content-Disposition', f'attachment; filename="{filename}.csv"')
-        if mime == XLSX:
-            name = 'review-v5' if self.path.startswith('/api/ops/review.xlsx') else (
-                'demo' if 'demo=1' in self.path else 'template')
-            self.send_header('Content-Disposition', f'attachment; filename="xBoss-{name}.xlsx"')
+        if mime.startswith('text/csv') or mime == XLSX:
+            url = urlsplit(self.path)
+            parts = url.path.strip('/').split('/')
+            module = parts[1] if len(parts) > 1 else ''
+            if module == 'ops' and parts[-1].startswith('template.'):
+                module = parse_qs(url.query).get('domain', ['ops'])[0]
+            name = 'xBoss-operations' if module == 'ops' else 'sales'
+            if module in domains.NAMES:
+                name = 'xBoss-' + module
+            if parts[-1].startswith('template.'):
+                suffix = 'demo' if parse_qs(url.query).get('demo') == ['1'] else 'template'
+                name = (name if module in domains.NAMES else 'xBoss') + '-' + suffix
+            elif parts[-1] == 'review.xlsx':
+                name = 'xBoss-review-v5'
+            ext = 'xlsx' if mime == XLSX else 'csv'
+            self.send_header('Content-Disposition', f'attachment; filename="{name}.{ext}"')
         self.end_headers()
         if self.command != 'HEAD':
             self.wfile.write(data)
@@ -108,7 +126,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError('参数应为 JSON 对象')
             data = api('POST' if self.command == 'POST' else 'GET', path[4:],
                        parse_qs(url.query, max_num_fields=200), body)
-            if path in ('api/ops/template.xlsx', 'api/ops/review.xlsx'):
+            if isinstance(data, bytes) and (path.endswith('.xlsx') or path == 'api/partner/export'):
                 return self.reply(data, mime=XLSX)
             return self.reply(data, mime='text/csv; charset=utf-8' if isinstance(data, bytes) else 'application/json; charset=utf-8')
         if self.command == 'POST':

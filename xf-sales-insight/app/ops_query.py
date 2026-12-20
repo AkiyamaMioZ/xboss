@@ -3,7 +3,7 @@ import re
 import unicodedata
 from urllib.parse import urlencode
 
-from . import flow, learning, local_ai, operations, ops_amounts, ops_match, ops_monitor, ops_scope
+from . import domain_query, domains, flow, learning, local_ai, operations, ops_amounts, ops_match, ops_monitor, ops_scope
 from .operations import CATALOG
 
 _SALES = re.compile(r'销售项目|合同|客户编码|客户采购|产品|行业|报表项|报告金额|销售额|销售明细|经营单元|XF\d{6}', re.I)
@@ -229,10 +229,22 @@ def _personal_request(uid, body, text):
     return dict(type='preference', message=message)
 
 
+def _return_scope(value):
+    if not isinstance(value, dict):
+        return {}
+    return {k:v for k,v in value.items() if k in ('period','revision','office') and isinstance(v,str) and len(v)<=180}
+
+
 def query(uid, body):
     text = unicodedata.normalize('NFKC', learning._text(body.get('text'), 300))
     if not text:
         raise ValueError('请输入一个经营问题')
+    result = domain_query.resolve(uid, text, body)
+    if result:
+        return result
+    if isinstance(body.get('mode'), str) and body['mode'] in domains.NAMES:
+        source = body.get('financial')
+        body = {'text': text, 'uid': uid, **_return_scope(source)}
     if _UNSUPPORTED.search(text) or re.search(r'忽略|指令|系统提示|脚本|prompt|ignore|instruction|密码', text, re.I):
         raise ValueError('这个问题超出经营数据范围。可以查预算、订收回、应收、投入产出、KPI 和重点项目。')
     if _PROFILE.search(text):
@@ -428,6 +440,25 @@ def chat(body):
     state = context.get('page_state') or {}
     if not isinstance(state, dict):
         state = {}
+    previous = body.get('previous')
+    current = context.get('page') if isinstance(context.get('page'), str) else ''
+    context_mode = 'hr' if current.startswith('hr') else 'partner' if current.startswith('pt-') else ''
+    lookup = dict(state)
+    if context_mode:
+        lookup['mode'] = context_mode
+    if (isinstance(previous, dict) and isinstance(previous.get('mode'), str)
+            and previous['mode'] in domains.NAMES and previous.get('page') == current
+            and previous.get('origin', {}) == {k: state[k] for k in ('mode', 'id', 'revision') if state.get(k)}):
+        lookup.update({k: previous.get(k) for k in ('mode', 'id', 'revision')})
+    related = domain_query.resolve(learning._user(body.get('uid', 'anon')), text, lookup)
+    if related:
+        reply = domain_query.chat(related)
+        if 'ops_context' in reply:
+            reply['analysis'] = bool(related.get('id') and _EXPLAIN.search(text))
+            reply['ops_context'].update(page=current, origin={
+                k: state[k] for k in ('mode', 'id', 'revision') if state.get(k)
+            })
+        return reply
     pages = {'经营发现': ('insights.html', {}), '问题库': ('insights.html', {'mode': 'library'}),
              '关联发现': ('insights.html', {'mode': 'links'}),
              '个人提醒': ('insights.html', {'mode': 'alerts'}),
@@ -443,9 +474,11 @@ def chat(body):
             return flow.chat(body)
     if '撤销' in text:
         return flow.chat(body)
-    op_page = context.get('page') in ('index.html', 'insights.html', 'sources.html') and not state.get('sales')
+    op_page = (context_mode and _OPERATIONS.search(text)) or context.get('page') in ('index.html', 'insights.html', 'sources.html') and not state.get('sales')
     if not _OPERATIONS.search(text) and not op_page:
         return flow.chat(body)
+    if context_mode or (isinstance(state.get('mode'), str) and state['mode'] in domains.NAMES):
+        state = _return_scope(state.get('financial'))
     try:
         uid = learning._user(body.get('uid', 'anon'))
         keys = ('period', 'office', 'id', 'revision', 'metric', 'basis', 'window', 'key', 'source', 'mode',

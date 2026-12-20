@@ -1,13 +1,28 @@
 """本机经营数据、问题、纪要服务。"""
-from . import learning, local_ai, meetings, operations, ops_alerts, ops_monitor, ops_query, ops_review, ops_store
+from . import domains, learning, local_ai, meetings, operations, ops_alerts, ops_monitor, ops_query, ops_review, ops_store
 
 
 def dispatch(method, path, query, body, uid):
     uid = learning._user(uid)
+    # One import pipeline at the UI boundary, each business ledger owns its schema,
+    # validation, revision history and rollback. Unknown names must never write to ops.
+    if path in ('sources', 'preview', 'commit', 'restore', 'template.xlsx', 'template.csv'):
+        names = query.get('domain', [])
+        if len(names) > 1 or (names and 'domain' in body and body['domain'] != names[0]):
+            raise ValueError('一次只能接入一类数据')
+        name = names[0] if names else body.get('domain', 'operations')
+        if name != 'operations':
+            return domains.dispatch(name, method, path, query, body, uid)
     if method == 'GET':
         fields = {key: v[0] for key, v in query.items() if v}
+        if path == 'domains':
+            return domains.discover(fields.get('domain'), uid)
+        if path == 'domain/explain':
+            return domains.explain(uid, fields)
+        if path == 'domain/detail':
+            return domains.detail(uid, fields)
         if path == 'sources':
-            return ops_store.overview()
+            return dict(ops_store.overview(), modules=domains.MODULES)
         if path == 'review.xlsx':
             return ops_review.template()
         if path == 'review':
@@ -21,7 +36,10 @@ def dispatch(method, path, query, body, uid):
         if path == 'current':
             return ops_store.current()
         if path == 'feed':
-            return operations.feed(uid, fields)
+            result = operations.feed(uid, fields)
+            if fields.get('include') == 'domains':
+                result['domains'] = domains.recommendations(uid)
+            return result
         if path == 'linked':
             return operations.linked(fields)
         if path == 'brief':
@@ -66,6 +84,8 @@ def dispatch(method, path, query, body, uid):
             return meetings.remove(body)
         if path == 'meeting/restore':
             return meetings.remove(body, restore=True)
+        if path == 'domain/focus':
+            return domains.focus(uid, body)
         if path == 'focus':
             return operations.focus(uid, body)
         if path in ('alerts/save', 'alerts/remove'):

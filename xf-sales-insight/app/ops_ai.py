@@ -340,7 +340,11 @@ def _run(key, mode, args):
     result = {}
     start = monotonic()
     try:
-        result = (_daily if mode == 'daily' else _analysis)(*args)
+        if mode == 'domain':
+            from . import domain_advice
+            result = domain_advice.generate(*args)
+        else:
+            result = (_daily if mode == 'daily' else _analysis)(*args)
     except (TypeError, ValueError, LookupError, OSError, RuntimeError):
         # The numerical answer remains available even if the local runtime disappears mid-job.
         result = {}
