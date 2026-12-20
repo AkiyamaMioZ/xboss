@@ -7,8 +7,6 @@
   <!-- 主题：记住的选择 > 系统偏好；伙伴页面在 <html> 上写明 data-theme，pt.css 的深浅两套令牌按它切换 -->
   <script>(function(){var d=document.documentElement,t;try{t=new URLSearchParams(location.search).get("theme")||localStorage.getItem("xf-theme")}catch(e){}if(t!=="light"&&t!=="dark")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";d.setAttribute("data-theme",t);d.classList.add("pt-room")})()</script>
   <link rel="icon" href="img/favicon.svg">
-  <link rel="preload" href="vendor/fonts/BarlowCondensed-SemiBold.woff" as="font" type="font/woff" crossorigin>
-  <link rel="preload" href="vendor/fonts/WR-Display.woff" as="font" type="font/woff" crossorigin>
   <link rel="stylesheet" href="css/app.css">
   <link rel="stylesheet" href="css/hr.css">
   <link rel="stylesheet" href="css/pt.css">
@@ -16,6 +14,7 @@
   <script src="js/common.js"></script>
   <script src="js/agent.js"></script>
   <script src="js/chat.js"></script>
+  <script src="js/operations.js"></script>
   <script src="js/hr-common.js"></script>
   <script src="js/hr-ui.js"></script>
   <script src="js/pt-common.js"></script>
@@ -24,10 +23,10 @@
   <main class="screen">
     <header class="wr-head">
       <div class="wr-id">
-        <div class="wr-eyebrow"><i aria-hidden="true"></i>PARTNER OPS<span>/</span>03 KEY PEOPLE</div>
+        <div class="wr-eyebrow"><a href="insights.html?mode=partner">伙伴问题</a><span>/</span><a href="sources.html#partner">伙伴数据</a></div>
         <h1 class="wr-title">关键人物</h1>
       </div>
-      <div class="wr-meta"><div><span class="k">DIMENSION</span><span class="v">③ 关键人物画像 · 快捷录入</span></div><div class="wide"><span class="k">VIEW</span><span class="v">伙伴侧的人：职务、层级、谁见过</span></div><div><span class="k">DATA AS OF</span><span class="v" id="period">—</span></div></div>
+      <div class="wr-meta"><div><span class="k">联系记录与在任情况</span><span class="v" id="period">—</span></div></div>
       <div class="wr-tools">
         <div class="seg" id="level" role="radiogroup" aria-label="层级">
           <button type="button" data-v="" role="radio">全部</button><button type="button" data-v="高层" role="radio">高层</button><button type="button" data-v="中层" role="radio">中层</button><button type="button" data-v="接口人" role="radio">接口人</button><button type="button" data-v="未标注" role="radio">未标注</button></div>
@@ -46,7 +45,7 @@
           <div class="grow-body" id="howto"></div>
         </article>
         <article class="card grow" data-module-id="pt_recent_inputs">
-          <div class="card-head"><h3>最近录入</h3><span class="hint">只追加、可撤销；重新导入表格不会丢</span></div>
+          <div class="card-head"><h3>最近录入</h3><span class="hint">本人在此版本的最近录入，可撤销</span></div>
           <div class="grow-body" id="recent"></div>
         </article>
       </div>
