@@ -249,6 +249,18 @@ class SharedIntake(unittest.TestCase):
         self.assertNotIn('姓名',str(model.call_args.args[1]['汇总']))
         self.assertNotIn('0007',str(model.call_args))
 
+    def test_model_rejects_date_shortcuts_and_wrong_accounting_scope(self):
+        for key, title, advice in [
+            ('partner_sales', '是否所有合同都落在本次核查的会计月范围内？', '核对合同签约日期是否在本期会计月内。'),
+            ('partner_watch', '是否在途合同的入账和签约日期不一致？', '查看合同台账的签约日和入账日是否相同。'),
+            ('hr_plan', '是否存在收入未入账的情况？', '对照合同签署日期确认本期收入。'),
+            ('partner_relation', '是否高层接触记录超出有效期？', '核对高层接触日期与当前日期差距。'),
+            ('hr_efficiency', '是否有人转岗后仍归原岗位？', '查看产出记录是否按在岗天数拆分归属。'),
+        ]:
+            with self.subTest(key=key), patch.object(local_ai, 'generate', return_value={
+                    'paths': [dict(hypothesis=title, verify=advice)]}):
+                self.assertEqual({}, domain_advice.generate(key, {}))
+
     def test_legacy_ledger_survives_missing_specialist(self):
         from app import partner_api
         with patch.object(partner_api,'summary',side_effect=ValueError('内含私人字段的错误')):
