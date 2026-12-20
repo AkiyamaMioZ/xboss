@@ -31,16 +31,20 @@
   document.getElementById("back").addEventListener("click", e => { e.preventDefault(); home(); });
   document.getElementById("crumb-home").addEventListener("click", e => { e.preventDefault(); home(); });
   document.addEventListener("keydown", e => {
-    if (e.target.closest("input, textarea, select, .ms-pop")) return;
+    if (e.defaultPrevented || e.target.closest("input, textarea, select, .ms-pop, .nav, .chat-panel") ||
+        document.querySelector(".chat-panel:not(.hidden), .ms-pop, .nav [aria-expanded=true]")) return;
     if (e.key === "ArrowLeft") go(prevId);
     else if (e.key === "ArrowRight") go(nextId);
     else if (e.key === "Escape") home();
-  });
+  }, true);
 
+  document.getElementById("c-main").classList.toggle("hr-departments", id === "kpi_overview");
   const chart = Charts.mount(document.getElementById("c-main"), (T, d) => m.chart(T, d, ctx()), (p, d) => m.click && m.click(p, d, ctx()));
 
   // ---------- 表格 ----------
-  let table = null;
+  let table = null, visibleRows = [];
+  const tableTitle = document.querySelector(".m-table h3");
+  const toPeople = document.getElementById("to-review");
   const sortState = { sort: null, dir: "desc" };
   const tbl = document.getElementById("tbl");
   const cellFmt = { int: v => (v == null ? "-" : fmt.int(v)), pct: v => (v == null ? "-" : fmt.pct(v)), text: v => esc(v ?? "-") };
@@ -53,14 +57,25 @@
       const key = v => (v == null || v === "-" ? -Infinity : isNaN(+v) ? v : +v);
       rows = rows.slice().sort((a, b) => (key(a[k]) > key(b[k]) ? 1 : key(a[k]) < key(b[k]) ? -1 : 0) * s);
     }
+    visibleRows = rows;
+    const cell = (row, j) => {
+      const text = cellFmt[types[j]](row[j]), url = table.link?.(row,j);
+      if (!url) return text;
+      const type = ["正式","合作"].includes(head[j]) ? head[j] : "";
+      return `<a class="hr-roster-link" href="${esc(url)}" title="${esc(row[0])} · 查看${type}人员名单">${text}</a>`;
+    };
     tbl.innerHTML = `<thead><tr>${head.map((h, j) => `<th data-sort="${j}" class="${types[j] !== "text" ? "r" : ""}">${esc(h)}</th>`).join("")}</tr></thead>
-      <tbody>${rows.map(r => `<tr>${r.map((v, j) => `<td class="${types[j] !== "text" ? "r" : ""}">${cellFmt[types[j]](v)}</td>`).join("")}</tr>`).join("")
+      <tbody>${rows.map(r => `<tr>${r.map((v, j) => `<td class="${types[j] !== "text" ? "r" : ""}">${cell(r,j)}</td>`).join("")}</tr>`).join("")
         || `<tr><td colspan="${head.length}" class="empty">当前筛选下没有数据</td></tr>`}</tbody>`;
     XF.bindSort(tbl.tHead, sortState, renderTable);
     document.getElementById("tbl-count").textContent = `${rows.length} 行`;
   }
   document.getElementById("export").addEventListener("click", () => {
-    if (table) XF.downloadCSV(`${m.title}_${meta.snapshot || ""}.csv`, table.head, table.rows);
+    if (!table) return;
+    const prefix = table.csvPrefix || [];
+    const labels = prefix.map(([k])=>k), values = prefix.map(([,v])=>v);
+    XF.downloadCSV(`${m.title}_${meta.snapshot || ""}.csv`, [...labels,...table.head],
+      visibleRows.map(row=>[...values,...row]));
   });
   function renderStats(list) {
     document.getElementById("stats").innerHTML = (list || []).map(s =>
@@ -68,15 +83,35 @@
       || `<div class="stat"><div class="s-label">暂无</div></div>`;
   }
 
+  let requestNumber = 0;
   async function load() {
+    const current = ++requestNumber;
     document.getElementById("scope-text").textContent = HR.scopeText(meta, filters);
     document.getElementById("to-review").href = HR.reviewURL(filters);
-    history.replaceState(null, "", MOD.url(id, filters));
+    XF.ops.replaceDetail(MOD.url(id, filters));
     chart.loading(true);
     const c = ctx();
     const data = await m.load(c);
+    if (current !== requestNumber) return;
+    if (id === "dept_headcount") {
+      const count = data.department ? data.total : data.reduce((n, r) => n + r.cnt, 0);
+      HR.showScope(HR.scopeText(meta, filters), `在岗 ${count} 人`);
+    }
+    MOD.describe(document.getElementById("c-main"),id,data);
+    if (id === "dept_headcount") {
+      const focus = Boolean(data.department);
+      document.getElementById("chart-title").textContent = focus ? data.title : m.title;
+      document.getElementById("chart-hint").textContent = focus ? "点击色块查看人员" : m.hint;
+      tableTitle.textContent = focus ? data.unit + "明细" : "数据明细";
+      document.querySelector(".module-screen").classList.toggle("hr-by-position",focus);
+      document.querySelector("#c-main").classList.toggle("hr-single-group",Boolean(data.single));
+      if (focus) toPeople.href = data.roster();
+      toPeople.textContent = focus ? "人员名单 →" : "查看人员 →";
+    }
     chart.set(data); chart.loading(false);
-    table = m.table ? m.table(data, c) : null;
+    const nextTable = m.table ? m.table(data, c) : null;
+    if (table?.head.join() !== nextTable?.head.join()) sortState.sort = null;
+    table = nextTable;
     renderTable();
     renderStats(m.stats ? m.stats(data, c) : []);
   }

@@ -8,7 +8,7 @@
   const sp = new URLSearchParams(location.search);
   const st = { dept: sp.getAll("dept"), position: sp.getAll("position"), role: sp.getAll("role"), bg: sp.getAll("bg"),
     line: sp.getAll("line"), tag: sp.getAll("tag"), q: sp.get("q") || "", emp: sp.get("emp"), sort: "composite" };
-  let dir = null, view = [], shown = 0, selDim = null, tab = null;
+  let dir = null, view = [], start = 0, shown = 0, selDim = null, tab = sp.get("tab");
   const PAGE = 120;
 
   const qInput = document.getElementById("q"); qInput.value = st.q;
@@ -23,7 +23,7 @@
     });
     document.getElementById("tags").innerHTML = dir.tags.map(t => `<button type="button" class="btn${st.tag.includes(t) ? " primary" : ""}" data-tag="${esc(t)}" aria-pressed="${st.tag.includes(t)}" style="height:28px;font-size:12px">${esc(t)}</button>`).join("");
     document.getElementById("period").textContent = `${dir.period} · 正式员工 ${dir.total} 人`;
-    apply(true);
+    apply(true); document.dispatchEvent(new CustomEvent("xf:ready"));
   }
   document.getElementById("tags").addEventListener("click", e => {
     const b = e.target.closest("[data-tag]"); if (!b) return;
@@ -37,6 +37,7 @@
   // ---------- 名单 ----------
   const items = document.getElementById("items");
   function match(r) {
+    if (st.bg.length && !st.bg.includes(r.bg)) return false;
     if (st.dept.length && !st.dept.includes(r.dept)) return false;
     if (st.position.length && !st.position.includes(r.position)) return false;
     if (st.role.length && !st.role.includes(r.role)) return false;
@@ -53,21 +54,31 @@
   function apply(first) {
     view = dir.rows.filter(match).sort((a, b) => sortKey(b) - sortKey(a));
     document.getElementById("count").textContent = `${view.length} 人`;
-    document.getElementById("line-chip").innerHTML = st.line.length ? `<span class="tag2">BP 线：${esc(st.line.join("、"))}</span>` : "";
-    items.innerHTML = ""; shown = 0; more();
+    document.getElementById("line-chip").innerHTML = ["bg", "line"].filter(k => st[k].length)
+      .map(k => `<button type="button" class="tag2" data-clear="${k}">${esc(st[k].join("、"))} ×</button>`).join("");
+    // 主动定位到名单中部时，从当前人员附近开始渲染，向上或向下滚动时再补入相邻页。
+    const index = st.emp ? view.findIndex(r => r.emp_id === st.emp) : -1;
+    start = shown = Math.max(0, index - Math.floor(PAGE / 2));
+    items.innerHTML = ""; more();
+    items.querySelector(".on")?.scrollIntoView({ block: "nearest" });
     syncURL();
-    if (first && st.emp) open(st.emp);
-    else if (!st.emp || !view.some(r => r.emp_id === st.emp)) { if (view[0]) open(view[0].emp_id); else paneEmpty(); }
+    if (first && st.emp && index < 0) paneEmpty("当前台账或筛选中没有这位正式员工");
+    else if (first && st.emp) open(st.emp);
+    else if (index < 0) { if (view[0]) open(view[0].emp_id); else paneEmpty(); }
     else markSel();
   }
+  document.getElementById("line-chip").addEventListener("click", e => {
+    const key = e.target.closest("[data-clear]")?.dataset.clear;
+    if (key) { st[key] = []; apply(); }
+  });
   function itemHtml(r) {
     const v = st.sort === "composite" ? r.composite : st.sort === "attain" ? (r.attain != null ? Math.round(r.attain * 100) : null) : r.dims[st.sort];
     const lab = st.sort === "composite" ? "综合" : st.sort === "attain" ? "达成%" : U.AXIS_LABEL[st.sort].slice(0, 2);
     const tags = r.tags.filter(t => t !== "新人").map(t => `<em class="${t === "风险" ? "risk" : ""}">${esc(t)}</em>`).join("");
     return `<button type="button" class="pl-item${r.emp_id === st.emp ? " on" : ""}" role="option" aria-selected="${r.emp_id === st.emp}" data-id="${esc(r.emp_id)}">
-      <span class="ava">${U.radar(r.dims, { size: 40, mini: true }).replace("<svg", '<svg class="mini radar" style="position:absolute;inset:-3px;width:40px;height:40px"')}<span style="position:relative">${esc(r.name.slice(-1))}</span></span>
+      <span class="ava">${U.radar(r.dims, { size: 40, mini: true })}<span style="position:relative">${esc(r.name.slice(-1))}</span></span>
       <span style="min-width:0"><span class="nm">${esc(r.name)}${r.role === "干部" ? `<em>${esc(r.cadre_title || "干部")}</em>` : ""}${tags}</span>
-        <span class="ds">${esc(r.position)} · ${esc(r.team || r.dept)}</span></span>
+        <span class="ds" title="${esc(r.position)} · ${esc(r.team || r.dept)}">${esc(r.position)} · ${esc(r.team || r.dept)}</span></span>
       <span class="sc">${v ?? "—"}<small>${esc(lab)}</small></span></button>`;
   }
   function more() {
@@ -75,13 +86,27 @@
     items.insertAdjacentHTML("beforeend", next.map(itemHtml).join(""));
     shown += next.length;
   }
-  items.addEventListener("scroll", () => { if (items.scrollTop + items.clientHeight > items.scrollHeight - 200 && shown < view.length) more(); });
+  function previous() {
+    const earlier = Math.max(0, start - PAGE);
+    const height = items.scrollHeight, top = items.scrollTop;
+    items.insertAdjacentHTML("afterbegin", view.slice(earlier, start).map(itemHtml).join(""));
+    start = earlier;
+    items.scrollTop = top + items.scrollHeight - height;
+  }
+  function prepareRow(index) {
+    if (index < start) previous();
+    else if (index >= shown) more();
+  }
+  items.addEventListener("scroll", () => {
+    if (items.scrollTop < 160 && start) previous();
+    else if (items.scrollTop + items.clientHeight > items.scrollHeight - 200 && shown < view.length) more();
+  });
   items.addEventListener("click", e => { const b = e.target.closest(".pl-item"); if (b) open(b.dataset.id); });
   items.addEventListener("keydown", e => {
-    if (!["ArrowDown", "ArrowUp"].includes(e.key)) return;
+    if (!view.length || !["ArrowDown", "ArrowUp"].includes(e.key)) return;
     e.preventDefault();
     const i = view.findIndex(r => r.emp_id === st.emp), j = Math.max(0, Math.min(view.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)));
-    if (j >= shown) more();
+    prepareRow(j);
     open(view[j].emp_id); items.querySelector(`[data-id="${CSS.escape(view[j].emp_id)}"]`)?.focus();
   });
   function markSel() {
@@ -90,13 +115,14 @@
 
   // ---------- 全貌 ----------
   const pane = document.getElementById("pane");
-  const paneEmpty = () => { pane.innerHTML = `<div class="empty-pane">没有符合条件的人<br><button type="button" class="btn" id="clear" style="margin-top:10px">清除筛选</button></div>`;
-    document.getElementById("clear")?.addEventListener("click", () => { Object.assign(st, { dept: [], position: [], role: [], line: [], tag: [], q: "" }); qInput.value = "";
-      Object.values(ms).forEach(m => { m.value = []; }); document.querySelectorAll("#tags .btn").forEach(b => b.classList.remove("primary")); apply(); }); };
+  const paneEmpty = (message = dir.total ? "没有符合条件的人" : "本批没有正式员工，合作人员仅计入人员结构和岗位分析") => { seq++; st.emp = ""; syncURL(); U.disposeCharts(pane); pane.innerHTML = `<div class="empty-pane">${esc(message)}<br><button type="button" class="btn" id="clear" style="margin-top:10px">清除筛选</button></div>`;
+    document.getElementById("clear")?.addEventListener("click", () => { Object.assign(st, { dept: [], position: [], role: [], bg: [], line: [], tag: [], q: "" }); qInput.value = "";
+      Object.values(ms).forEach(m => { m.value = []; }); document.querySelectorAll("#tags .btn").forEach(b => { b.classList.remove("primary"); b.setAttribute("aria-pressed", "false"); }); apply(); }); };
   let seq = 0;
   async function open(emp) {
     st.emp = emp; markSel(); syncURL();
     const my = ++seq;
+    U.disposeCharts(pane);
     pane.innerHTML = `${U.skeleton(56)}<div style="height:12px"></div>${U.skeleton(300)}`;
     try {
       const p = await HR.api("portrait", { emp });
@@ -106,9 +132,9 @@
         actions: `<span class="muted" style="font-size:12px">${i >= 0 ? `${i + 1} / ${view.length}` : ""}</span>
           <button type="button" class="btn" data-a="prev" aria-label="上一位（↑）" ${i <= 0 ? "disabled" : ""}>↑</button>
           <button type="button" class="btn" data-a="next" aria-label="下一位（↓）" ${i < 0 || i >= view.length - 1 ? "disabled" : ""}>↓</button>
-          <a class="btn" href="hr-roster.html?q=${encodeURIComponent(p.name)}">盘点表</a>`,
-        onSelect: k => { selDim = k; }, onTab: t => { tab = t; },
-        onEdit: async () => { dir = await HR.api("directory", {}); open(emp); } });
+          <a class="btn" href="hr-roster.html?q=${encodeURIComponent(p.emp_id)}">盘点表</a>`,
+        onSelect: k => { selDim = k; }, onTab: t => { tab = t; syncURL(); },
+        onEdit: async () => { dir = await HR.api("directory", {}); apply(); open(emp); } });
     } catch (err) {
       if (my !== seq) return;
       pane.innerHTML = U.errorBox("画像暂时取不到", "retry2"); document.getElementById("retry2")?.addEventListener("click", () => open(emp));
@@ -118,7 +144,7 @@
     const a = e.target.closest("[data-a]")?.dataset.a;
     if (a === "prev" || a === "next") {
       const i = view.findIndex(r => r.emp_id === st.emp), j = i + (a === "next" ? 1 : -1);
-      if (j >= 0 && j < view.length) { if (j >= shown) more(); open(view[j].emp_id); items.querySelector(`[data-id="${CSS.escape(view[j].emp_id)}"]`)?.scrollIntoView({ block: "nearest" }); }
+      if (j >= 0 && j < view.length) { prepareRow(j); open(view[j].emp_id); items.querySelector(`[data-id="${CSS.escape(view[j].emp_id)}"]`)?.scrollIntoView({ block: "nearest" }); }
     }
   });
   U.bindWho(pane, () => view.map(r => r.emp_id));   // 团队与继任里的人名 → 画像抽屉
@@ -129,12 +155,14 @@
   });
   function syncURL() {
     const q = {}; ["dept", "position", "role", "bg", "line", "tag"].forEach(k => { if (st[k].length) q[k] = st[k]; });
-    if (st.q) q.q = st.q; if (st.emp) q.emp = st.emp;
-    history.replaceState(null, "", "hr-people.html" + (Object.keys(q).length ? "?" + XF.toQuery(q) : ""));
-    document.getElementById("scope-text").textContent = [st.dept.join("、"), st.position.join("、"), st.role.join("、"), st.tag.join("、")].filter(Boolean).join(" · ") || "每个人的六维画像：业绩、客户、成长、投入、费用、价值观";
+    if (tab && tab !== "goal") q.tab = tab;
+    if (st.emp) q.emp = st.emp;
+    XF.ops.replaceDetail("hr-people.html" + (Object.keys(q).length ? "?" + XF.toQuery(q) : ""));
+    const scope = [st.bg, st.line, st.dept, st.position, st.role, st.tag].map(v => v.join("、")).filter(Boolean).join(" · ");
+    HR.showScope(scope || "正式员工", `${view.length} 人`);
   }
   XF.agent.register("hr-people.html", {
-    getState: () => ({ dept: st.dept, position: st.position, role: st.role, emp: st.emp }),
+    getState: () => ({ dept: st.dept, position: st.position, role: st.role, tab }),
     async set_filters({ filters: f, mode }) {
       if (mode === "replace") Object.assign(st, { dept: [], position: [], role: [], bg: [], line: [], tag: [] });
       ["dept", "position", "role", "bg"].forEach(k => { if (f[k]) st[k] = f[k]; });

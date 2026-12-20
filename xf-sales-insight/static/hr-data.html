@@ -12,18 +12,20 @@
   <script src="js/common.js"></script>
   <script src="js/agent.js"></script>
   <script src="js/chat.js"></script>
+  <script src="js/operations.js"></script>
   <script src="js/hr-common.js"></script>
   <script src="js/hr-ui.js"></script>
 </head>
-<body class="screen-mode hr2">
+<body class="screen-mode hr-workspace hr2">
   <main class="screen">
     <div class="screen-head">
       <div class="title-block">
         <span class="eyebrow">Data Maintenance</span>
         <h1>数据维护</h1>
-        <div class="sub">直接改，或粘贴 Excel、爬取数据：先预览再写入，每次修改都可撤销</div>
+        <div class="sub">调整当前目标与产出，保留每次修改记录</div>
       </div>
       <div class="toolbar">
+        <a class="btn ghost" href="sources.html#hr">接入人员台账 ↗</a>
         <div class="tabs2" role="tablist" id="tabs">
           <button type="button" role="tab" data-tab="line">BP 线目标</button>
           <button type="button" role="tab" data-tab="expect">岗位预期</button>
@@ -41,10 +43,12 @@
           <div class="tools"><input class="input hidden" id="grid-q" type="search" placeholder="筛选" style="height:28px;width:180px" aria-label="筛选表格">
             <span class="hint" id="grid-hint"></span><button class="btn ghost hidden" id="discard" type="button">放弃修改</button>
             <button class="btn primary hidden" id="save" type="button">保存</button></div></div>
+        <div class="hr-grid-filter" id="grid-filter" role="group" aria-label="按台账内容筛选"></div>
         <div class="table-wrap"><table class="data grid-ed" id="grid"></table></div>
+        <footer class="hr-grid-help" id="grid-help"></footer>
       </div>
       <div class="card grow imp" id="right" data-module-id="hr_data_import">
-        <div class="card-head"><h3>批量导入</h3><span class="hint">Excel 粘贴 · CSV · 爬取数据</span></div>
+        <div class="card-head"><h3>批量修订</h3><span class="hint">粘贴 Excel 数据或上传 CSV</span></div>
         <div class="grow-body" style="overflow:auto">
           <div class="steps" id="steps"><b>① 选范围和来源</b><i>›</i><span>② 粘贴或上传</span><i>›</i><span>③ 预览差异</span><i>›</i><span>④ 确认写入</span></div>
           <div class="row">
@@ -52,19 +56,25 @@
               <option value="line">BP 线目标</option><option value="expect">岗位预期</option><option value="output">岗位产出</option><option value="person">个人目标与产出</option></select>
             <div class="seg" role="radiogroup" aria-label="数据来源" id="imp-src">
               <button type="button" role="radio" data-src="import" aria-checked="true" class="on">表格导入</button>
-              <button type="button" role="radio" data-src="crawl" aria-checked="false">爬取数据</button></div>
+              <button type="button" role="radio" data-src="crawl" aria-checked="false">系统采集</button></div>
             <button class="btn ghost" id="tpl" type="button">下载模板（含当前值）</button>
           </div>
           <textarea id="imp-text" spellcheck="false" aria-label="粘贴的数据" placeholder="从 Excel 复制整块（含表头）粘贴到这里，或选择 CSV 文件"></textarea>
           <div class="row"><label class="btn" for="imp-file" style="cursor:pointer">选择 CSV 文件</label><input type="file" id="imp-file" accept=".csv,.txt" class="sr-only"><span class="muted" id="imp-fname" style="font-size:12px"></span>
             <span class="spacer" style="flex:1"></span><button class="btn" id="preview" type="button">预览差异</button></div>
           <div id="imp-result" aria-live="polite"></div>
-          <details style="margin-top:12px"><summary class="muted" style="font-size:12px;cursor:pointer">爬虫或其他系统怎么接入</summary>
-            <p class="muted" style="font-size:12px;line-height:1.6">直接 POST 到 <code>/api/hr/import</code>，来源写 <code>crawl</code>；先带 <code>"dry_run": true</code> 看差异，再去掉它写入：</p>
+          <section class="hr-sheet-intake">
+            <h4>更新整份人员台账</h4>
+            <p>把工号、姓名、部门、岗位填入在岗人员表。其余六张附表可按需填写，留空的评价不做推算。</p>
+            <div class="row"><a class="btn" href="/api/ops/template.xlsx?domain=hr">七表工作簿 ↓</a>
+              <a class="btn ghost" href="sources.html#hr">预览并接入台账 →</a></div>
+          </section>
+          <details style="margin-top:12px"><summary class="muted" style="font-size:12px;cursor:pointer">通过本机接口更新</summary>
+            <p class="muted" style="font-size:12px;line-height:1.6">向 <code>/api/hr/import</code> 发送 JSON。先带 <code>"dry_run": true</code> 预览，核对后传入返回的 <code>base</code>，将 dry_run 改为 false 提交。</p>
             <pre style="font-size:11.5px;background:var(--surface-2);padding:8px;border-radius:8px;overflow:auto">{"scope": "person", "source": "crawl", "dry_run": true,
- "rows": [{"key": "00051234", "field": "output_ytd", "value": 1234.5}]}</pre></details>
-          <details style="margin-top:8px"><summary class="muted" style="font-size:12px;cursor:pointer">考勤、报销、拜访等原始数据的模板</summary>
-            <p class="muted" style="font-size:12px;line-height:1.6">这些按月的原始数据走离线导入：下载模板 → 补数据 → 放进同一个 xlsx 的对应 sheet → 运行 <code>scripts/import_hr_xlsx.py</code>。缺哪张，画像里对应的维度就显示“数据不足”。</p>
+ "rows": [{"key": "H0001", "field": "output_ytd", "value": 1234.5}]}</pre></details>
+          <details style="margin-top:8px"><summary class="muted" style="font-size:12px;cursor:pointer">单表 CSV 模板</summary>
+            <p class="muted" style="font-size:12px;line-height:1.6">在<a href="sources.html#hr">数据接入</a>一次选择人员表和所需附表，或放在同一 XLSX 的不同工作表。每批独立保存。未提供的指标留空。</p>
             <div class="chips2" id="sheets"></div></details>
         </div>
       </div>

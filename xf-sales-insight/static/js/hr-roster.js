@@ -16,6 +16,7 @@
   const sel = document.getElementById("box-sel");
   const boxes = Object.entries(TL.BOXES).sort((a, b) => b[1].no - a[1].no);
   sel.innerHTML = `<option value="">九宫格：全部</option>`
+    + `<option value="tier:rated">已入格</option>`
     + Object.entries(TL.TIERS).map(([k, n]) => `<option value="tier:${k}">${n}</option>`).join("")
     + boxes.map(([k, b]) => `<option value="box:${k}">#${b.no} ${b.name}</option>`).join("")
     + `<option value="tier:none">未入格</option>`;
@@ -43,18 +44,33 @@
     const q = qInput.value.trim(), [kind, val] = sel.value.split(":");
     return data.rows.filter(r => (!kind
       || (kind === "box" && r._box === val)
-      || (kind === "tier" && (val === "none" ? r.emp_type === "正式" && !r._box : r._box && TL.BOXES[r._box].tier === val)))
+      || (kind === "tier" && (val === "rated" ? !!r._box : val === "none" ? r.emp_type === "正式" && !r._box : r._box && TL.BOXES[r._box].tier === val)))
       && (!q || [r.name, r.emp_id, r.min_dept].some(v => v && v.includes(q))));
   }
-  function render() {
+  const more = document.createElement("button");
+  more.type = "button";
+  more.className = "btn";
+  more.hidden = true;
+  tbl.parentElement.after(more);
+  let limit = 500, sorted = [];
+  more.onclick = () => { limit += 500; render(true); };
+
+  function render(append) {
+    if (append !== true) limit = 500;
     const j = +sortState.sort, [, get, , , keyFn] = COLS[j], s = sortState.dir === "asc" ? 1 : -1;
     const key = r => { const v = get(r); return keyFn ? keyFn(v) : v == null ? -Infinity : v; };
     const rows = visible().sort((a, b) => { const ka = key(a), kb = key(b); return (ka > kb ? 1 : ka < kb ? -1 : 0) * s || (b._perf ?? -1) - (a._perf ?? -1); });
+    sorted = rows;
     tbl.innerHTML = `<thead><tr>${COLS.map((c, i) => `<th data-sort="${i}" class="${c[3] ? "r" : ""}">${esc(c[0])}</th>`).join("")}</tr></thead>
-      <tbody>${rows.map(r => `<tr>${COLS.map(([, g, rd, right, , cell]) => { const v = g(r); return `<td class="${right ? "r" : ""}">${cell ? cell(r) : rd ? rd(v) : esc(v ?? "-")}</td>`; }).join("")}</tr>`).join("")
+      <tbody>${rows.slice(0,limit).map(r => `<tr>${COLS.map(([, g, rd, right, , cell]) => { const v = g(r); return `<td class="${right ? "r" : ""}">${cell ? cell(r) : rd ? rd(v) : esc(v ?? "-")}</td>`; }).join("")}</tr>`).join("")
         || `<tr><td colspan="${COLS.length}" class="empty">没有符合条件的人员</td></tr>`}</tbody>`;
     XF.bindSort(tbl.tHead, sortState, render);
+    more.classList.toggle("hidden", rows.length <= limit);
+    more.hidden = rows.length <= limit;
+    more.textContent = `已展示 ${limit} 人，继续加载 ${Math.min(500,rows.length-limit)} 人`;
     document.getElementById("tbl-count").textContent = `${rows.length} 人`;
+    const group = sel.value ? sel.selectedOptions[0].textContent + " " : "";
+    HR.showScope(HR.scopeText(meta, filters), group + rows.length + " 人");
     syncURL();
     return rows;
   }
@@ -68,19 +84,23 @@
 
   function syncURL() {
     const [kind, val] = sel.value.split(":");
-    history.replaceState(null, "", "hr-roster.html?" + XF.toQuery(Object.assign({}, filters,
-      kind === "box" ? { box: val } : {}, kind === "tier" ? { tier: val } : {}, { q: qInput.value.trim() })));
+    XF.ops.replaceDetail("hr-roster.html?" + XF.toQuery(Object.assign({}, filters,
+      kind === "box" ? { box: val } : {}, kind === "tier" ? { tier: val } : {})));
   }
+  let requestNumber = 0;
   async function load() {
+    const current = ++requestNumber;
     document.getElementById("scope-text").textContent = HR.scopeText(meta, filters);
     document.getElementById("to-review").href = "hr-review.html?" + XF.toQuery(filters);
-    data = TL.assess((await HR.api("people", filters)).rows, meta);
+    const res = await HR.api("people", filters);
+    if (current !== requestNumber) return;
+    data = TL.assess(res.rows, meta);
     render();
   }
 
   // ---------- Agent 页面适配器（人力资源） ----------
   XF.agent.register("hr-roster.html", {
-    getState: () => Object.assign({}, filters, { nine_box: sel.value, q: qInput.value.trim() }),
+    getState: () => Object.assign({}, filters, { nine_box: sel.value }),
     async set_filters({ filters: f, mode }) {
       filters = mode === "replace" ? Object.assign({}, f) : Object.assign({}, filters, f);
       bar.set(filters);
@@ -91,5 +111,5 @@
   });
 
   load().then(() => document.dispatchEvent(new CustomEvent("xf:ready")));
-  HRUI.bindWho(tbl, () => visible().map(r => r.emp_id));   // 点姓名 → 人员画像
+  HRUI.bindWho(tbl, () => sorted.map(r => r.emp_id));   // 点姓名 → 人员画像
 })();

@@ -12,23 +12,25 @@
   <script src="js/common.js"></script>
   <script src="js/agent.js"></script>
   <script src="js/chat.js"></script>
+  <script src="js/operations.js"></script>
   <script src="js/hr-common.js"></script>
   <script src="js/hr-ui.js"></script>
 </head>
-<body class="screen-mode hr2">
+<body class="screen-mode hr-workspace hr2">
   <main class="screen">
     <div class="screen-head">
       <div class="title-block">
         <span class="eyebrow">HR Cockpit</span>
         <h1>人力驾驶舱</h1>
-        <div class="sub" id="scope-text">组织 · 干部 · 员工 ｜ HRBP 与业务主管共同关注</div>
+        <div class="sub" id="scope-text">编制、经营进度与人员盘点</div>
       </div>
       <div class="toolbar">
         <div id="f-bg"></div>
         <span class="spacer"></span>
         <span class="hint muted" id="period"></span>
+        <a class="btn ghost" id="hr-questions" href="insights.html?mode=hr">人力问题 →</a>
         <a class="btn ghost" id="to-plan" href="hr-plan.html">战略到人 →</a>
-        <button class="btn dark" id="fullscreen" type="button" title="全屏展示（F11 亦可）">⛶ 全屏</button>
+        <button class="btn dark" id="fullscreen" type="button" title="全屏展示（F11 亦可）">全屏</button>
       </div>
     </div>
     <section class="k2row" id="kpis" data-module-id="hr_cockpit_kpi" aria-label="核心指标"></section>

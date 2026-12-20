@@ -13,7 +13,9 @@
   const bar = HR.filterBar(document.getElementById("filters"), meta, filters, f => { filters = f; load(); });
 
   let data = { rows: [], potReady: false };
-  const focus = { box: null, tier: null, dept: null };   // 页内聚焦：决定右下名单显示谁
+  const initial = new URLSearchParams(location.search);
+  const focus = { box: Object.hasOwn(TL.BOXES, initial.get("box")) ? initial.get("box") : null,
+                  tier: Object.hasOwn(TL.TIERS, initial.get("tier")) ? initial.get("tier") : null, dept: null };   // 页内聚焦：决定右下名单显示谁
 
   // ---------------- KPI ----------------
   function renderKpis() {
@@ -22,10 +24,10 @@
     const notRated = {}; formal.filter(r => !r._box).forEach(r => { notRated[r._why] = (notRated[r._why] || 0) + 1; });
     const cards = [
       ["盘点人数", "Reviewed", `${boxed.length}<small>人</small>`, `正式员工 ${formal.length} 人，入格 ${fmt.pct(HR.ratio(boxed.length, formal.length))}`, "", true],
-      [TL.TIERS.top, "Top Talent", `${tierN("top")}<small>人</small>`, `占入格 ${fmt.pct(HR.ratio(tierN("top"), boxed.length))} · 7/8/9 格`, "top"],
-      [TL.TIERS.mid, "Core", `${tierN("mid")}<small>人</small>`, `占入格 ${fmt.pct(HR.ratio(tierN("mid"), boxed.length))} · 4/5/6 格`, "mid"],
-      [TL.TIERS.low, "Attention", `${tierN("low")}<small>人</small>`, `占入格 ${fmt.pct(HR.ratio(tierN("low"), boxed.length))} · 1/2/3 格`, "low"],
-      ["未入格", "Not Rated", `${formal.length - boxed.length}<small>人</small>`, Object.entries(notRated).map(([k, v]) => `${k} ${v}`).join(" · ") || "全部入格", ""],
+      [TL.TIERS.top, "7–9", `${tierN("top")}<small>人</small>`, `占入格 ${fmt.pct(HR.ratio(tierN("top"), boxed.length))} · 7/8/9 格`, "top"],
+      [TL.TIERS.mid, "4–6", `${tierN("mid")}<small>人</small>`, `占入格 ${fmt.pct(HR.ratio(tierN("mid"), boxed.length))} · 4/5/6 格`, "mid"],
+      [TL.TIERS.low, "1–3", `${tierN("low")}<small>人</small>`, `占入格 ${fmt.pct(HR.ratio(tierN("low"), boxed.length))} · 1/2/3 格`, "low"],
+      ["未入格", "Not Rated", `${formal.length - boxed.length}<small>人</small>`, Object.entries(notRated).map(([k, v]) => `${k} ${v}`).join(" · ") || (formal.length ? "全部入格" : "暂无正式员工"), "none"],
     ];
     document.getElementById("kpis").innerHTML = cards.map(([l, e, v, s, tier, primary]) =>
       `<div class="card kpi ${primary ? "primary" : ""} ${tier ? "mod" : ""}" ${tier ? `data-tier="${tier}" title="查看${l}名单"` : ""}>
@@ -34,6 +36,7 @@
   }
   document.getElementById("kpis").addEventListener("click", e => {
     const k = e.target.closest("[data-tier]"); if (!k) return;
+    if (k.dataset.tier === "none") { location.href = "hr-roster.html?" + XF.toQuery({...filters, tier:"none"}); return; }
     setFocus({ tier: focus.tier === k.dataset.tier && !focus.dept ? null : k.dataset.tier });
   });
 
@@ -43,20 +46,20 @@
   function renderNineBox() {
     const boxed = data.rows.filter(r => r._box);
     let cells = "";
-    if (!data.potReady) {
-      cells = `<div class="nb-empty"><div>潜力维度算法尚未实现，九宫格暂不能分格。<br>
-        请在 <code>static/js/hr-talent.js</code> 的 <code>potentialScore()</code> 中补充算法。</div></div>`;
+    if (!boxed.length) {
+      cells = `<div class="nb-empty"><div>${!data.rows.some(r => r.emp_type === "正式") ? "当前范围没有正式员工。" : data.potReady ? "还没有绩效与潜力分同时齐全的记录。" : "当前范围没有已确认的潜力分。"}<br>
+        <a href="hr-roster.html?${XF.toQuery({...filters,tier:"none"})}">查看未入格人员</a> · <a href="sources.html#hr">接入人员台账</a></div></div>`;
     } else {
       for (const pot of [2, 1, 0]) for (const perf of [0, 1, 2]) {
         const key = `${pot}${perf}`, b = TL.BOXES[key];
         const list = boxed.filter(r => r._box === key).sort((x, y) => (y._perf + y._pot) - (x._perf + x._pot));
         const dim = (focus.box && focus.box !== key) || (focus.tier && focus.tier !== b.tier);
-        cells += `<button type="button" class="nb-cell ${b.tier} ${focus.box === key ? "on" : ""} ${dim ? "dim" : ""}" data-box="${key}"
+        cells += `<button type="button" aria-pressed="${focus.box === key}" class="nb-cell ${b.tier} ${focus.box === key ? "on" : ""} ${dim ? "dim" : ""}" data-box="${key}"
             title="${esc(`#${b.no} ${b.name}：潜力${lv[pot]} · 绩效${lv[perf]}\n建议：${b.act}`)}">
           <div class="nb-top"><span class="nb-no">#${b.no}</span><span class="nb-name">${b.name}</span>
             <span class="nb-cnt">${list.length}<small>${fmt.pct(HR.ratio(list.length, boxed.length), 0)}</small></span></div>
           <div class="nb-act">${esc(b.act)}</div>
-          <div class="nb-people" data-total="${list.length}">${list.map(r => `<span title="${esc(r.dept)} · ${esc(r.position || "")}">${esc(r.name)}</span>`).join("")}</div></button>`;
+          <div class="nb-people" data-total="${list.length}">${list.slice(0, 48).map(r => `<span title="${esc(r.dept)} · ${esc(r.position || "")}">${esc(r.name)}</span>`).join("")}</div></button>`;
       }
     }
     nbBox.innerHTML = `<div class="nb">
@@ -71,9 +74,9 @@
   function fitNames() {
     nbBox.querySelectorAll(".nb-people").forEach(box => {
       const total = +box.dataset.total;
-      if (box.scrollHeight <= box.clientHeight + 1) return;
+      if (!box.clientHeight || (box.scrollHeight <= box.clientHeight + 1 && box.children.length === total)) return;
       const more = document.createElement("span"); more.className = "more"; box.appendChild(more);
-      const chips = [...box.children].filter(c => c !== more);
+      const chips = [...box.children].filter(c => c !== more); more.textContent = "+" + (total - chips.length);
       let shown = chips.length;
       while (shown > 0 && box.scrollHeight > box.clientHeight + 1) { chips[--shown].remove(); more.textContent = `+${total - shown}`; }
       more.textContent = `+${total - shown}`;
@@ -94,7 +97,7 @@
     const n = (d, t) => rows.filter(r => r.dept === d && r._box && (!t || TL.BOXES[r._box].tier === t)).length;
     const b = baseOption(T);
     return Object.assign(b, {
-      grid: { left: 4, right: 12, top: 26, bottom: 0, containLabel: true },
+      grid: { left: 4, right: 21, top: 26, bottom: 0, containLabel: true },
       legend: Object.assign(b.legend, { top: 0, left: 0, itemWidth: 8, itemHeight: 8, textStyle: { color: T.text2, fontSize: 11 } }),
       tooltip: Object.assign(b.tooltip, { trigger: "axis", axisPointer: { type: "shadow", shadowStyle: { color: "rgba(127,127,127,.08)" } },
         formatter: ps => `<b>${esc(ps[0].axisValue)}</b>　入格 ${n(ps[0].axisValue)} 人<br>` +
@@ -114,7 +117,7 @@
 
   // ---------------- 名单（右下） ----------------
   function focusRows() {
-    const f = focus.box || focus.tier || focus.dept ? focus : { tier: "top" };   // 未选择时默认看高潜储备
+    const f = focus;
     return data.rows.filter(r => r._box && (!f.box || r._box === f.box)
       && (!f.tier || TL.BOXES[r._box].tier === f.tier) && (!f.dept || r.dept === f.dept))
       .sort((a, b) => TL.BOXES[b._box].no - TL.BOXES[a._box].no || (b._perf + b._pot) - (a._perf + a._pot));
@@ -124,25 +127,26 @@
     if (focus.dept) parts.push(focus.dept);
     if (focus.box) parts.push(`#${TL.BOXES[focus.box].no} ${TL.BOXES[focus.box].name}`);
     if (focus.tier) parts.push(TL.TIERS[focus.tier]);
-    return parts.length ? parts.join(" · ") : `${TL.TIERS.top}（默认）`;
+    return parts.length ? parts.join(" · ") : "已入格";
   }
   function renderList() {
     const rows = focusRows(), active = !!(focus.box || focus.tier || focus.dept);
-    document.getElementById("list-title").textContent = `名单：${focusLabel()}`;
-    document.getElementById("list-count").textContent = `${rows.length} 人`;
+    document.getElementById("list-title").textContent = `${focusLabel()}名单`;
+    document.getElementById("list-count").textContent = `${rows.length} 人${rows.length > 200 ? " · 列出前 200" : ""}`;
     document.getElementById("list-clear").classList.toggle("hidden", !active);
     document.getElementById("list").innerHTML = `<thead><tr><th>姓名</th><th>部门</th><th>岗位</th><th class="r">职级</th><th class="r">绩效</th><th class="r">潜力</th><th>九宫格</th></tr></thead>
-      <tbody>${rows.map(r => `<tr title="${esc(TL.BOXES[r._box].act)}"><td>${HRUI.who(r.emp_id, r.name)}</td><td>${esc(r.dept)}</td><td>${esc(r.position || "-")}</td>
-        <td class="r">${r.grade ?? "-"}</td><td class="r">${r._perf.toFixed(0)}</td><td class="r">${r._pot.toFixed(0)}</td><td>${V.box(r._box)}</td></tr>`).join("")
-        || `<tr><td colspan="7" class="empty">没有人员</td></tr>`}</tbody>`;
+      <tbody>${rows.slice(0,200).map(r => `<tr title="${esc(TL.BOXES[r._box].act)}"><td>${HRUI.who(r.emp_id, r.name)}</td><td>${esc(r.dept)}</td><td>${esc(r.position || "-")}</td>
+        <td class="r">${esc(r.grade ?? "-")}</td><td class="r">${r._perf.toFixed(0)}</td><td class="r">${r._pot.toFixed(0)}</td><td>${V.box(r._box)}</td></tr>`).join("")
+        || `<tr><td colspan="7" class="empty">当前没有符合条件的入格记录</td></tr>`}</tbody>`;
     const q = Object.assign({}, filters, focus.box ? { box: focus.box } : {}, focus.tier ? { tier: focus.tier } : {},
-      focus.dept ? { dept: [focus.dept] } : {}, active ? {} : { tier: "top" });
+      focus.dept ? { dept: [focus.dept] } : {}, active ? {} : { tier: rows.length ? "rated" : "none" });
     document.getElementById("list-more").href = "hr-roster.html?" + XF.toQuery(q);
   }
   document.getElementById("list-clear").addEventListener("click", () => setFocus({}));
 
   function setFocus(f) {
     focus.box = f.box || null; focus.tier = f.tier || null; focus.dept = f.dept || null;
+    XF.ops.replaceDetail("hr-review.html?" + XF.toQuery({...filters, box: focus.box, tier: focus.tier}));
     renderNineBox(); renderList();
     if (tierChart.data) tierChart.set(tierChart.data);
   }
@@ -152,10 +156,9 @@
   function renderNote() {
     const g = Object.entries(TL.GRADE_POINTS).map(([k, v]) => `${k}=${v}`).join(" / ");
     note.innerHTML = `
-      <div><b>绩效（横轴）</b>：近 ${periods.length} 期绩效按 ${g} 计分，越新权重越高（每往前一期 ×${TL.DECAY}）；≥${TL.PERF_CUTS[1]} 高、${TL.PERF_CUTS[0]}~${TL.PERF_CUTS[1]} 中、&lt;${TL.PERF_CUTS[0]} 低。</div>
-      <div><b>潜力（纵轴）</b>：${TL.POT_PARTS ? TL.POT_PARTS.map(([, n, w]) => `${n} ${Math.round(w * 100)}%`).join(" + ") : "综合年龄、学历、司龄等"}，合成 0~100 分；≥${TL.POT_CUTS[1]} 高、${TL.POT_CUTS[0]}~${TL.POT_CUTS[1]} 中、&lt;${TL.POT_CUTS[0]} 低。
-        年龄按工龄折算，不因读博晚毕业扣分；成长速度看职级是否高于同学历同工龄水平，司龄短但成长快的人不被低估。${data.potReady ? "" : `<span class="warn">（算法待补充）</span>`}</div>
-      <div><b>范围</b>：仅正式员工；合作人员与暂无绩效结果的新员工不入格。专业能力认证全员覆盖后再迭代能力维度。</div>`;
+      <p><b>绩效（横轴）</b>　${g}。从近到远，每期权重乘 ${TL.DECAY}，跳过未填期。低于 ${TL.PERF_CUTS[0]} 为低档，达到 ${TL.PERF_CUTS[1]} 为高档。</p>
+      <p><b>潜力（纵轴）</b>　只使用台账已确认的潜力分。低于 ${TL.POT_CUTS[0]} 为低档，达到 ${TL.POT_CUTS[1]} 为高档。</p>
+      <p>盘点仅包含正式员工，缺少绩效或潜力分会列入“未入格”。建议结合工作事实和本人意愿复核。</p>`;
   }
   document.getElementById("note-btn").addEventListener("click", e => { e.stopPropagation(); note.classList.toggle("hidden"); });
   document.addEventListener("click", e => { if (!note.contains(e.target)) note.classList.add("hidden"); });
@@ -163,17 +166,23 @@
   // ---------------- 全屏 / 加载 ----------------
   const fsBtn = document.getElementById("fullscreen");
   fsBtn.addEventListener("click", () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}));
-  document.addEventListener("fullscreenchange", () => { fsBtn.textContent = document.fullscreenElement ? "退出全屏" : "⛶ 全屏"; });
+  document.addEventListener("fullscreenchange", () => { fsBtn.textContent = document.fullscreenElement ? "退出全屏" : "全屏"; });
 
+  let requestNumber = 0;
   async function load() {
+    const current = ++requestNumber;
     document.getElementById("scope-text").textContent = HR.scopeText(meta, filters);
     document.getElementById("to-structure").href = "hr.html?" + XF.toQuery(filters);
     document.getElementById("to-roster").href = "hr-roster.html?" + XF.toQuery(filters);
-    history.replaceState(null, "", "hr-review.html?" + XF.toQuery(filters));
+
     tierChart.loading(true);
     const res = await HR.api("people", filters);
+    if (current !== requestNumber) return;
     data = TL.assess(res.rows, meta);
     renderKpis(); renderNote();
+    const plot = document.getElementById("c-tier");
+    plot.classList.toggle("hr-incomplete", !data.rows.some(r => r._box));
+    plot.dataset.note = "绩效和潜力分都已填报的人员会计入梯队。";
     tierChart.set(data.rows); tierChart.loading(false);
     setFocus(focus);
   }

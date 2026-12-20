@@ -58,9 +58,9 @@
   }
 
   // ---------------------------------------------------------------- 来源标记
-  const SRC = { system: "系统", manual: "手工", import: "表格导入", crawl: "爬取数据", revert: "撤销", mixed: "含人工调整", person: "含个人调整", team: "团队口径" };
+  const SRC = { system: "系统", manual: "手工", import: "表格导入", crawl: "系统采集", revert: "撤销", mixed: "含人工调整", person: "含个人调整", team: "团队口径" };
   const srcBadge = s => (s && s !== "system" ? `<span class="src-badge ${esc(s)}">${esc(SRC[s] || s)}</span>` : "");
-  const legend = () => `<span class="src-legend"><span class="src-badge">系统值</span><span class="src-badge import">导入 / 爬取</span><span class="src-badge manual">手工调整</span></span>`;
+  const legend = () => `<span class="src-legend"><span class="src-badge">系统值</span><span class="src-badge import">表格 / 采集</span><span class="src-badge manual">手工调整</span></span>`;
 
   /** 可编辑数字。opts：{scope, key | position+lines, field, src, unit, label, text, hint} */
   function ev(text, o) {
@@ -70,8 +70,8 @@
     return `<button type="button" class="ev src-${esc(o.src || "system")}" ${data} aria-label="${esc(`${o.label || "数值"} ${text}，来源：${SRC[o.src] || "系统"}，点击修改`)}">${text}</button>`;
   }
 
-  let pop = null, popTrigger = null;
-  function closePop() { if (pop) { pop.remove(); pop = null; document.removeEventListener("keydown", popKey, true); if (popTrigger && document.contains(popTrigger)) popTrigger.focus(); } }
+  let pop = null, popTrigger = null, off = null;
+  function closePop() { if (pop) { document.removeEventListener("click", off); pop.remove(); pop = null; document.removeEventListener("keydown", popKey, true); if (popTrigger && document.contains(popTrigger)) popTrigger.focus(); } }
   function popKey(e) { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closePop(); } }
   /** 绑定一个区域里所有可编辑数字；onSaved(body) 在保存后调用（页面据此重新取数） */
   function bindEditors(root, onSaved) {
@@ -89,6 +89,7 @@
     const lines = ds.lines ? ds.lines.split("|") : null;
     pop = document.createElement("div");
     pop.className = "ev-pop"; pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", `修改${ds.label || ""}`);
+    const activeEditor = pop;
     const multi = lines && lines.length > 1;
     pop.innerHTML = `<h4>${esc(ds.label || "修改")}</h4>
       <div class="ev-now">当前 <b>${esc(b.textContent.trim())}</b> · 来源 <b>${esc(SRC[ds.src] || "系统")}</b><span class="ev-who"></span></div>
@@ -99,17 +100,17 @@
       ${ds.hint ? `<div class="ev-hint">${esc(ds.hint)}</div>` : ""}
       <div class="ev-err" role="alert"></div>
       <div class="ev-act"><button type="button" class="btn primary" data-a="save">保存</button>
-        ${ds.src && ds.src !== "system" ? `<button type="button" class="btn ghost" data-a="reset">恢复系统值</button>` : ""}
+        ${ds.src && !["system", "person"].includes(ds.src) ? `<button type="button" class="btn ghost" data-a="reset">恢复系统值</button>` : ""}
         <span class="spacer"></span><a class="btn ghost" href="hr-data.html?tab=history${ds.key ? "&key=" + encodeURIComponent(ds.key) : ""}">修订记录</a></div>`;
     document.body.appendChild(pop);
-    const r = b.getBoundingClientRect(), pw = 320, ph = pop.offsetHeight;
+    const r = b.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
     pop.style.left = Math.max(8, Math.min(window.innerWidth - pw - 8, r.left + r.width / 2 - pw / 2)) + "px";
     pop.style.top = (r.bottom + ph + 12 < window.innerHeight ? r.bottom + 8 : Math.max(8, r.top - ph - 8)) + "px";
     const input = pop.querySelector("#ev-v"); input.focus(); input.select();
     document.addEventListener("keydown", popKey, true);
     if (ds.key && ds.src && ds.src !== "system") {   // 谁、什么时候改的、原值
       HR.api("edits", { scope: ds.scope, key: ds.key, field: ds.field, limit: 1 }).then(h => {
-        const x = h.rows[0]; if (!x || !pop) return;
+        const x = h.rows[0]; if (!x || pop !== activeEditor) return;
         const t = new Date(x.ts * 1000), p = n => String(n).padStart(2, "0");
         pop.querySelector(".ev-who").textContent = ` · ${p(t.getMonth() + 1)}-${p(t.getDate())} ${p(t.getHours())}:${p(t.getMinutes())}` + (x.prev != null ? ` · 原值 ${(+x.prev).toLocaleString("zh-CN")}` : "") + (x.note ? ` · ${x.note}` : "");
       }).catch(() => {});
@@ -119,13 +120,13 @@
       if (ds.position) { body.position = ds.position; body.lines = lines || []; } else body.key = ds.key;
       pop.querySelectorAll("button").forEach(x => { x.disabled = true; });
       try {
-        await XF.post("hr/edit", body);
-        const key = ds.key || ds.position; closePop();
+        await HR.post("edit", body);
+        const key = ds.key || ds.position; if (pop === activeEditor) closePop();
         await onSaved?.(body);
         const again = document.querySelector(`.ev[data-key="${CSS.escape(key)}"][data-field="${ds.field}"], .ev[data-position="${CSS.escape(key)}"][data-field="${ds.field}"]`);
         again?.classList.add("flash");
       } catch (err) {
-        if (!pop) return;
+        if (pop !== activeEditor) return;
         pop.querySelector(".ev-err").textContent = err.message || "保存没有成功，请重试";
         pop.querySelectorAll("button").forEach(x => { x.disabled = false; });
       }
@@ -133,22 +134,22 @@
     pop.addEventListener("click", e => {
       const a = e.target.closest("[data-a]")?.dataset.a;
       if (a === "save") {
-        const v = input.value.replace(/[,，\s]/g, "");
-        if (v === "" || isNaN(+v) || +v < 0) { pop.querySelector(".ev-err").textContent = "请输入不小于 0 的数字"; input.focus(); return; }
+        const raw = input.value.trim().replace(/，/g, ",");
+        const v = /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,6})?$/.test(raw) ? raw.replace(/,/g, "") : "";
+        if (v === "" || isNaN(+v) || +v < 0) { pop.querySelector(".ev-err").textContent = "请输入非负数，最多保留六位小数"; input.focus(); return; }
         save(+v);
       }
       if (a === "reset") save(null);
     });
     input.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); pop.querySelector('[data-a="save"]').click(); } });
-    setTimeout(() => document.addEventListener("click", function off(e) {
-      if (pop && !e.composedPath().includes(pop)) { closePop(); document.removeEventListener("click", off); }
-    }), 0);
+    off = e => { if (pop === activeEditor && !e.composedPath().includes(pop)) closePop(); };
+    setTimeout(() => { if (pop === activeEditor) document.addEventListener("click", off); }, 0);
   }
 
   // ---------------------------------------------------------------- 六维雷达（SVG）
   // 相关的维度放相邻：业绩—客户，费用—投入，文化—成长
   const AXES = ["results", "customer", "efficiency", "diligence", "culture", "growth"];
-  const AXIS_LABEL = { results: "业绩达成", customer: "客户经营", growth: "成长发展", diligence: "投入度", efficiency: "费用效率", culture: "价值观与文化" };
+  const AXIS_LABEL = { results: "业绩达成", customer: "客户经营", growth: "成长发展", diligence: "出勤记录", efficiency: "费用效率", culture: "团队协作" };
   let hatchId = 0;
   function radar(scores, { size = 300, mini = false, selected = null } = {}) {
     const n = AXES.length, c = size / 2, R = mini ? size / 2 - 2 : size / 2 - 46;
@@ -164,12 +165,12 @@
     // 数据不足的维度：画一个斜纹扇区，不按 0 分画
     AXES.forEach((k, i) => {
       if (scores[k] != null) return;
-      const [x1, y1] = pt((i + n - 0.5) % n === i - 0.5 ? i - 0.5 : i - 0.5, 100), [x2, y2] = pt(i + 0.5, 100);
+      const [x1, y1] = pt(i - 0.5, 100), [x2, y2] = pt(i + 0.5, 100);
       s += `<polygon class="na" style="fill:url(#${hid})" points="${c},${c} ${x1.toFixed(1)},${y1.toFixed(1)} ${pt(i, 100).map(v => v.toFixed(1)).join(",")} ${x2.toFixed(1)},${y2.toFixed(1)}" opacity=".7"/>`;
     });
-    s += `<polygon class="peer" points="${poly(AXES.map(() => 50))}"/>`;
-    const vals = AXES.map(k => scores[k] ?? 0);
-    s += `<polygon class="me" points="${poly(vals)}"/>`;
+    const vals = AXES.map(k => scores[k]);
+    if (vals.some(v => v != null)) s += `<polygon class="peer" points="${poly(AXES.map(() => 50))}"/>`;
+    if (vals.every(v => v != null)) s += `<polygon class="me" points="${poly(vals)}"/>`;
     if (!mini) {
       AXES.forEach((k, i) => {
         if (scores[k] == null) return;
@@ -194,49 +195,56 @@
   const topPct = p => (p == null ? "" : p >= 50 ? `同岗位前 ${Math.max(1, Math.round(100 - p))}%` : `同岗位后 ${Math.max(1, Math.round(p))}%`);
 
   // ---------------------------------------------------------------- 人员全貌（页面与抽屉共用）
-  const charts = new Map();
+  const charts = new WeakMap();
   function disposeCharts(el) { (charts.get(el) || []).forEach(c => c.dispose()); charts.set(el, []); }
   const BOX_TIER = { top: "hi", mid: "", low: "warn" };
 
   function renderProfile(el, p, opts = {}) {
     disposeCharts(el);
+    const title = el.closest(".pd") ? "pd-title" : "pf-title";
     if (p.partner) {
-      el.innerHTML = `<div class="pf"><div class="pf-head">${ava(p.name, {}, true)}<div><h2>${esc(p.name)}</h2>
+      el.innerHTML = `<div class="pf"><div class="pf-head">${ava(p.name, {}, true)}<div><h2 id="${title}">${esc(p.name)}</h2>
         <div class="meta">${esc(p.dept)} · ${esc(p.position)} · 合作人员</div></div><div class="acts">${opts.actions || ""}</div></div>
         <div class="empty-pane">${esc(p.note)}</div></div>`;
       return;
     }
     const scores = Object.fromEntries(p.dims.map(d => [d.key, d.score]));
+    const valid = p.dims.filter(d => d.score != null).length;
+    const radarLegend = valid ? `${valid === AXES.length ? "实线" : "圆点"} 本人 · 虚线 同${p.peer.kind}第 50 分位` : "缺少记录或同组有效样本不足八人";
     const sel = opts.selected || null;
     const tags = [
       p.role === "干部" ? `<span class="tag2">${esc(p.cadre_title || "干部")}</span>` : "",
       p.box ? `<span class="tag2 ${BOX_TIER[p.box.tier]}">#${p.box.no} ${esc(p.box.name)}</span>` : "",
-      ...p.tags.filter(t => t !== "高潜").map(t => `<span class="tag2 ${t === "风险" ? "risk" : t === "负荷高" ? "warn" : ""}">${esc(t)}</span>`),
+      ...p.tags.map(t => `<span class="tag2">${esc(t)}</span>`),
     ].join("");
-    const meta = [p.emp_id, `${p.dept} / ${p.team || "—"}`, p.position, `${p.grade} 级`, `司龄 ${one(p.tenure)} 年`, p.edu, p.manager ? `上级 ${p.manager.name}` : null].filter(Boolean);
+    const meta = [p.emp_id, p.team && p.team !== p.dept ? `${p.dept} / ${p.team}` : p.dept,
+      p.position, p.grade != null ? `${p.grade} 级` : null, p.tenure != null ? `司龄 ${one(p.tenure)} 年` : null,
+      p.edu, p.manager ? `上级 ${p.manager.name}` : null].filter(Boolean);
+    const measure = n => (+n).toLocaleString("zh-CN", {maximumFractionDigits: Math.abs(n) < 1 ? 3 : 1});
     const dimHtml = p.dims.map(d => `<button type="button" class="dim${sel === d.key ? " on" : ""}" data-dim="${d.key}" aria-pressed="${sel === d.key}">
       <div class="h"><b>${esc(d.label)}</b><span>${esc(d.source)}</span></div>
-      <div class="s">${d.score != null ? `<strong>${d.score}</strong><em>${topPct(d.score)}</em>` : `<span class="na">数据不足</span>`}</div>
+      <div class="s">${d.score != null ? `<strong>${d.score}</strong><em>同${esc(p.peer.kind)}分位</em>` : `<span class="na">数据不足</span>`}</div>
       <ul>${d.subs.slice(0, 3).map(sb => {
-        const v = sb.display ?? (sb.value == null ? "—" : sb.unit && sb.unit.startsWith("/") ? `${(+sb.value).toFixed(1)} ${sb.unit}` : `${(+sb.value).toLocaleString("zh-CN")} ${sb.unit || ""}`.trim());
-        const peer = sb.peer != null ? `<i>中位 ${(+sb.peer).toLocaleString("zh-CN")}</i>` : "";
-        return `<li><span>${esc(sb.label)}</span><b>${esc(v)}${peer}</b></li>`;
+        const v = sb.display ?? (sb.value == null ? "—" : sb.unit && sb.unit.startsWith("/") ? `${(+sb.value).toFixed(1)} ${sb.unit}` : `${measure(sb.value)} ${sb.unit || ""}`.trim());
+        const peer = sb.peer != null ? `<i>中位 ${measure(sb.peer)}</i>` : "";
+        return `<li title="${esc(sb.label + " " + v + (sb.peer == null ? "" : " · 中位 " + sb.peer))}"><span>${esc(sb.label)}</span><b>${esc(v)}${peer}</b></li>`;
       }).join("")}</ul><div class="f">${esc(d.formula)}</div></button>`).join("");
     const g = p.goal;
     const tabs = [["goal", "目标与关键动作"], ["career", "履历与参培"], ["trend", "月度趋势"], ["culture", "考勤与文化"]];
     if (p.team_info) tabs.push(["team", "团队与继任"]);
     if (p.partner_work) tabs.push(["partner", "伙伴拓展"]);
+    tabs.push(["source", "数据口径"]);
     const cur = opts.tab && tabs.some(t => t[0] === opts.tab) ? opts.tab : "goal";
     el.innerHTML = `<div class="pf">
       <div class="pf-head">${ava(p.name, scores, true)}
-        <div style="min-width:0"><h2 id="pf-title">${esc(p.name)}</h2><div class="meta" title="${esc(meta.join(" · "))}">${esc(meta.join(" · "))}</div>
+        <div style="min-width:0"><h2 id="${title}">${esc(p.name)}</h2><div class="meta" title="${esc(meta.join(" · "))}">${esc(meta.join(" · "))}</div>
           <div class="tags">${tags}</div></div>
         <div class="acts">${opts.actions || ""}</div></div>
-      ${p.risk && p.risk.level === "高" ? `<div class="riskline">流失风险高：${XF.tailNW(p.risk.why.join("、"))}</div>` : ""}
+
       <div class="pf-top">
         <div class="radar-box">${radar(scores, { size: 300, selected: sel })}
-          <div class="peer" title="${esc(`实线是本人，虚线是同${p.peer.kind}（${p.peer.name}，${p.peer.n} 人）的中位水平`)}">实线 本人 · 虚线 同${esc(p.peer.kind)}中位（${p.peer.n} 人）</div>
-          <div class="comp">综合 <b>${p.composite ?? "—"}</b> 分 · 九宫格 ${p.box ? `#${p.box.no}` : "未入格"}（绩效 ${p.perf_score ?? "—"} · 潜力 ${p.potential ?? "—"}）</div></div>
+          <div class="peer" title="${esc(`同${p.peer.kind} · ${p.peer.name} · 共 ${p.peer.n} 人。各项按有效记录计算。`)}">${esc(radarLegend)}</div>
+          <div class="comp">综合 <b>${p.composite == null ? "待补" : p.composite + " 分"}</b> · 九宫格 ${p.box ? `#${p.box.no}` : "未入格"}（绩效 ${p.perf_score ?? "—"} · 潜力 ${p.potential ?? "—"}）</div></div>
         <div class="dims">${dimHtml}</div>
       </div>
       <div class="pf-tabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${k === cur}">${l}</button>`).join("")}</div>
@@ -246,6 +254,7 @@
       disposeCharts(el);
       el.querySelectorAll(".pf-tabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
       panel.innerHTML = PANELS[tab](p);
+      panel.scrollTop = 0;
       if (tab === "trend") drawTrends(el, panel, p);
       if (opts.onEdit) bindPanelEditors(panel, opts.onEdit);
       opts.onTab?.(tab);
@@ -272,6 +281,14 @@
     bindEditors(panel, onEdit);
   }
   const PANELS = {
+    source(p) {
+      const origin = p.origin || {};
+      const line = [p.source === "demo" ? "虚构人员" : "自有台账", origin.file, origin.sheet !== origin.file ? origin.sheet : "", origin.row ? `第 ${origin.row} 行` : ""].filter(Boolean).join(" · ");
+      return `<div class="hr-profile-note"><b>${esc(line)}</b>
+        <p>当前人员信息来自在岗主表。月度记录、履历、参培和关键动作按工号关联。个人修订可在<a href="hr-data.html?tab=history&key=${encodeURIComponent(p.emp_id)}">修订记录</a>核对。</p>
+        <p>六个维度按同岗位的有效分项计算百分位，岗位人数不足八人时改用同职位族。组内同值取平均位次，虚线为第 50 分位。任一分项有效样本不足八人、本人缺记录或入职未满三个月时，对应维度留空。全部维度完整才计算等权平均。</p>
+        <p>潜力只取台账中的已确认评分。缺项不估算，九宫格用于复核，接替人由组织指定。</p></div>`;
+    },
     goal(p) {
       const g = p.goal;
       let head;
@@ -284,20 +301,21 @@
           <div><div class="l">进度达成</div><div class="v">${attChip(g.attain)}</div></div></div>`;
       const icon = { 已完成: "✓", 进行中: "◔", 延期: "!", 未开始: "○" };
       const cls = { 已完成: "good", 进行中: "neutral", 延期: "risk", 未开始: "neutral" };
-      return head + `<div class="acts-list">${p.actions.map(a => `<div class="act"><span aria-hidden="true">${icon[a.status] || "·"}</span><span>${XF.tailNW(a.action)}${a.source ? ` <a class="tag2 hi" href="pt-relation.html?owner=${encodeURIComponent(p.emp_id)}" title="由伙伴看板按名下伙伴自动计算进度">${esc(a.source)}</a>` : ""}</span>
-        <span class="due">截止 ${esc((a.due || "").slice(5).replace("-", "/"))}</span>${chip(cls[a.status] || "neutral", esc(a.status))}</div>`).join("") || `<div class="muted">暂无关键动作</div>`}</div>`;
+      return head + `<div class="acts-list">${p.actions.map(a => `<div class="act"><span aria-hidden="true">${icon[a.status] || "·"}</span><span>${XF.tailNW(a.action)}${a.source ? ` <a class="tag2 hi" href="pt-relation.html?owner=${encodeURIComponent(p.emp_id)}" title="伙伴经营 · ${esc(p.partner_work?.as_of || "")}">${esc(a.source)}</a>` : ""}</span>
+        <span class="due">${a.due ? "截止 " + esc(a.due.slice(5).replace("-", "/")) : "联动进度"}</span>${chip(cls[a.status] || "neutral", esc(a.status))}</div>`).join("") || `<div class="muted">暂无关键动作</div>`}</div>`;
     },
     career(p) {
       const evs = p.career.map(e => `<div class="tl ${esc(e.event)}"><div class="dt">${esc(e.date.slice(0, 7))}</div><div class="ev2">${esc(e.event)}</div><div class="dd">${esc(e.detail || "")}</div></div>`).join("");
       const t = p.training;
       return `<div class="timeline">${evs || `<div class="muted">暂无履历记录</div>`}</div>
-        <div class="goal" style="margin-top:10px"><div><div class="l">${new Date().getFullYear()} 年学时</div><div class="v">${one(t.hours, 0)}</div></div>
-          <div><div class="l">参训课程</div><div class="v">${t.courses}</div></div><div><div class="l">认证</div><div class="v" style="font-size:14px">${esc(t.certs.join("、") || "暂无")}</div></div>
+        <div class="goal" style="margin-top:10px"><div><div class="l">${p.period.slice(0,4)} 年学时</div><div class="v">${one(t.hours, 0)}</div></div>
+          <div><div class="l">参训课程</div><div class="v">${t.courses ?? "—"}</div></div><div><div class="l">认证</div><div class="v" style="font-size:14px">${esc(t.certs.join("、") || "暂无")}</div></div>
           <div><div class="l">司龄 / 工龄</div><div class="v">${one(p.tenure)} / ${one(p.work_years)} 年</div></div></div>
         <div class="acts-list">${t.recent.map(r => `<div class="act"><span aria-hidden="true">${r.passed ? "✓" : "○"}</span><span>${esc(r.course)}</span><span class="due">${esc(r.category)} · ${one(r.hours, 0)} 学时</span><span class="due">${esc(r.date)}</span></div>`).join("")}</div>`;
     },
     trend(p) {
       const blocks = [["output", `月度产出（万元）`], ["visits", "客户拜访（次）"], ["overtime", "加班（小时）"], ["expense", "报销（万元）"]];
+      if (!blocks.some(([key]) => p.series[key]?.some(v => v != null))) return '<p class="muted">暂无月度记录。导入人员快照时可一并提供月度记录表。</p>';
       return `<div class="trend-grid">${blocks.map(([k, l]) => `<div><div class="muted" style="font-size:12px;margin-bottom:2px">${l}</div><div class="chart" data-series="${k}"></div></div>`).join("")}</div>`;
     },
     culture(p) {
@@ -306,17 +324,16 @@
           <div><div class="l">请假（天）</div><div class="v">${one(a.leave, 1)}</div></div><div><div class="l">月均加班（小时）</div><div class="v">${one(a.overtime, 0)}</div></div>
           <div><div class="l">月均出差（天）</div><div class="v">${one(a.trip, 1)}</div></div></div>
         <table class="data" style="margin-top:4px"><thead><tr><th>期间</th><th class="r">价值观评价</th><th class="r">敬业度</th><th class="r">360 协作</th></tr></thead>
-        <tbody>${rows.map(r => `<tr><td>${esc(r.period)}</td><td class="r">${one(r.values_score)}</td><td class="r">${one(r.engagement, 0)}</td><td class="r">${one(r.collab_360)}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">暂无调研数据</td></tr>`}</tbody></table>
-        ${p.risk ? `<p class="muted" style="font-size:12px;margin:8px 0 0">流失风险：${esc(p.risk.level)}${p.risk.why.length ? `（${esc(p.risk.why.join("、"))}）` : ""}</p>` : ""}`;
+        <tbody>${rows.map(r => `<tr><td>${esc(r.period)}</td><td class="r">${one(r.values_score)}</td><td class="r">${one(r.engagement, 0)}</td><td class="r">${one(r.collab_360)}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">暂无调研数据</td></tr>`}</tbody></table>`;
     },
     team(p) {
       const t = p.team_info;
-      const succ = (list, title) => `<div><h5>${title}</h5>${list.length ? list.map(m => `<button type="button" data-emp="${esc(m.emp_id)}">${esc(m.name)}<span>${esc(m.position)} · ${m.grade} 级${m.box ? ` · #${({ 22: 9, 21: 8, 12: 7, 20: 6, 11: 5, "02": 4, 10: 3, "01": 2, "00": 1 })[m.box]}` : ""}</span></button>`).join("") : `<div class="muted" style="font-size:12px">暂无</div>`}</div>`;
+      const succ = (list, title) => `<div><h5>${title}</h5>${list.length ? list.map(m => `<button type="button" data-emp="${esc(m.emp_id)}">${esc(m.name)}<span>${esc(m.position)} · ${m.grade == null ? "" : m.grade + " 级"}${m.box ? ` · #${({ 22: 9, 21: 8, 12: 7, 20: 6, 11: 5, "02": 4, 10: 3, "01": 2, "00": 1 })[m.box]}` : ""}</span></button>`).join("") : `<div class="muted" style="font-size:12px">暂无</div>`}</div>`;
       return `<div class="team-grid"><div class="goal" style="display:contents">
           <div><div class="l">直接下属</div><div class="v">${t.direct}</div></div><div><div class="l">${esc(t.scope_label)}目标达成</div><div class="v">${attChip(t.attain)}</div></div>
-          <div><div class="l">${esc(t.scope_label)}敬业度</div><div class="v">${one(t.engagement, 0)}</div></div><div><div class="l">流失风险高</div><div class="v">${t.risk} 人</div></div></div></div>
-        <div class="muted" style="font-size:12px;margin:-2px 0 8px">梯队：高潜 ${t.tiers.top} · 中坚 ${t.tiers.mid} · 待提升 ${t.tiers.low}</div>
-        <div class="succ">${succ(t.successors.ready, "随时可接")}${succ(t.successors.soon, "1–2 年可接")}</div>`;
+          <div><div class="l">${esc(t.scope_label)}敬业度</div><div class="v">${one(t.engagement, 0)}</div></div><div><div class="l">待补盘点</div><div class="v">${t.pending} 人</div></div></div></div>
+        <div class="muted" style="font-size:12px;margin:-2px 0 8px">已入格　7–9 格 ${t.tiers.top} 人 · 4–6 格 ${t.tiers.mid} 人 · 1–3 格 ${t.tiers.low} 人</div>
+        <div class="succ">${succ(t.successors.ready, "已登记接替人")}${succ(t.successors.soon, "已登记储备人")}</div>`;
     },
   };
   // 伙伴拓展（伙伴看板联动）：名下伙伴、对等关系、七项动作、名单命中
@@ -336,13 +353,18 @@
       ${hits ? `<div class="acts-list" style="margin-bottom:10px">${hits}</div>` : ""}
       ${rows ? `<table class="data dense"><thead><tr><th>名下伙伴</th><th>认证</th><th class="r">关系指数</th><th>高层关系</th><th>超期动作</th></tr></thead><tbody>${rows}</tbody></table>` : ""}
       <div class="acts-list" style="margin-top:10px">${recent || `<div class="muted">今年还没有伙伴拓展动作</div>`}</div>
-      <p class="muted" style="font-size:12px;margin:8px 0 0">伙伴关键动作已计入“客户经营”维度（高层拜访、组织对接按 1.5 次计）。<a href="pt-relation.html?owner=${encodeURIComponent(p.emp_id)}">在伙伴看板里查看 ↗</a></p>`;
+      <p class="muted" style="font-size:12px;margin:8px 0 0">伙伴动作统计至 ${esc(w.as_of)}，单独展示。<a href="pt-relation.html?owner=${encodeURIComponent(p.emp_id)}">在伙伴看板里查看 ↗</a></p>`;
   };
 
   function drawTrends(el, panel, p) {
     const T = XF.readTheme(), list = [];
     panel.querySelectorAll("[data-series]").forEach(box => {
       const k = box.dataset.series, data = p.series[k] || [];
+      if (!data.some(v => v != null)) {
+        box.classList.add("hr-incomplete");
+        box.textContent = "本期未提供月度记录";
+        return;
+      }
       const inst = echarts.init(box, null, { renderer: "canvas" });
       const base = XF.baseOption(T);
       inst.setOption(Object.assign(base, {
@@ -351,7 +373,7 @@
         xAxis: XF.catAxis(T, { data: p.months.map(m => +m.slice(4) + "月"), axisLabel: { color: T.text3, fontSize: 10, interval: 2 } }),
         yAxis: XF.valAxis(T, { splitNumber: 2, axisLabel: { color: T.text3, fontSize: 10, formatter: v => (+v).toLocaleString("zh-CN"), hideOverlap: true } }),
         series: [{ type: k === "output" || k === "expense" ? "bar" : "line", data, barMaxWidth: 10, smooth: true, symbol: "none",
-          itemStyle: { color: T.dark ? "#cfd3da" : "#3b3f47", borderRadius: [2, 2, 0, 0] }, lineStyle: { width: 2, color: T.dark ? "#6ea8ff" : "#2563eb" } }],
+          itemStyle: { color: T.dark ? "#cedcd1" : "#456255", borderRadius: [2, 2, 0, 0] }, lineStyle: { width: 2, color: T.dark ? "#a9d5c1" : "#1e594f" } }],
       }));
       list.push(inst);
     });
@@ -359,12 +381,12 @@
   }
 
   // ---------------------------------------------------------------- 人员画像抽屉
-  let drawer = null, dTrigger = null, dList = [], dIdx = -1, dOpts = {};
+  let drawerSequence = 0, drawer = null, dTrigger = null, dList = [], dIdx = -1, dOpts = {};
   function mountDrawer() {
     if (drawer) return;
     drawer = document.createElement("div");
     drawer.className = "pd hidden";
-    drawer.innerHTML = `<div class="pd-mask" data-a="close"></div><section class="pd-panel" role="dialog" aria-modal="true" aria-labelledby="pf-title" tabindex="-1"><div class="pd-body" style="flex:1;min-height:0"></div></section>`;
+    drawer.innerHTML = `<div class="pd-mask" data-a="close"></div><section class="pd-panel" role="dialog" aria-modal="true" aria-labelledby="pd-title" tabindex="-1"><div class="pd-body" style="flex:1;min-height:0"></div></section>`;
     document.body.appendChild(drawer);
     drawer.addEventListener("click", e => {
       const a = e.target.closest("[data-a]")?.dataset.a;
@@ -375,7 +397,7 @@
     });
     document.addEventListener("keydown", e => {
       if (drawer.classList.contains("hidden") || pop) return;
-      if (e.key === "Escape") { e.preventDefault(); closeDrawer(); }
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeDrawer(); }
       if (e.key === "Tab") {
         const f = [...drawer.querySelectorAll('a[href], button:not([disabled]), input, textarea, [tabindex="0"]')].filter(x => x.offsetParent !== null);
         if (!f.length) return;
@@ -386,15 +408,19 @@
   }
   async function load(emp) {
     const body = drawer.querySelector(".pd-body");
+    const ticket = ++drawerSequence;
+    disposeCharts(body);
     body.innerHTML = `<div class="skel" style="height:56px;margin-bottom:12px"></div><div class="skel" style="height:300px"></div>`;
     try {
       const p = await HR.api("portrait", { emp });
+      if (ticket !== drawerSequence) return;
       const nav = dList.length > 1 ? `<button type="button" class="btn" data-a="prev" aria-label="上一位" ${dIdx <= 0 ? "disabled" : ""}>←</button>
         <span class="muted" style="font-size:12px">${dIdx + 1} / ${dList.length}</span><button type="button" class="btn" data-a="next" aria-label="下一位" ${dIdx >= dList.length - 1 ? "disabled" : ""}>→</button>` : "";
       renderProfile(body, p, { actions: `${nav}<a class="btn" href="hr-people.html?emp=${encodeURIComponent(emp)}">完整画像</a><button type="button" class="pd-x" data-a="close" aria-label="关闭（Esc）" title="关闭（Esc）">×</button>`,
         onEdit: async () => { await load(emp); dOpts.onChange?.(); } });
       drawer.querySelector(".pd-panel").focus();
     } catch (err) {
+      if (ticket !== drawerSequence) return;
       body.innerHTML = `<div class="err-box">画像暂时取不到<button type="button" class="btn" data-a="retry">重试</button><button type="button" class="pd-x" data-a="close" aria-label="关闭">×</button></div>`;
       body.querySelector('[data-a="retry"]').addEventListener("click", () => load(emp));
     }
@@ -410,6 +436,7 @@
   }
   function closeDrawer() {
     if (!drawer) return;
+    drawerSequence++;
     disposeCharts(drawer.querySelector(".pd-body"));
     drawer.classList.add("hidden");
     document.documentElement.classList.remove("pd-lock");
@@ -431,5 +458,5 @@
   const errorBox = (msg, id) => `<div class="err-box">${esc(msg || "数据暂时取不到")}<button type="button" class="btn" ${id ? `id="${id}"` : 'data-a="retry"'}>重试</button></div>`;
 
   window.HRUI = { wan, wanNum, pct, int, one, dev, statusOf, chip, attChip, spark, bullet, kpiCard, SRC, srcBadge, legend, ev, bindEditors,
-    radar, ava, renderProfile, openDrawer, closeDrawer, bindWho, who, skeleton, errorBox, topPct, AXES, AXIS_LABEL, STATUS_TEXT };
+    radar, ava, renderProfile, disposeCharts, openDrawer, closeDrawer, bindWho, who, skeleton, errorBox, topPct, AXES, AXIS_LABEL, STATUS_TEXT };
 })();

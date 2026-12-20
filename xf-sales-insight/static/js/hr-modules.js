@@ -15,8 +15,24 @@
   const people = v => fmt.int(v) + " 人";
 
   /** 某维度在当前数据里出现的取值，按 meta 里的业务顺序排列 */
-  const cats = (ctx, dim, rows, dropUnknown) =>
-    ctx.O[dim].filter(v => rows.some(r => r[dim] === v) && !(dropUnknown && v === UNK));
+  function cats(ctx, dim, rows, dropUnknown) {
+    const values = new Set(rows.map(r => r[dim]));
+    return ctx.O[dim].filter(v => values.has(v) && !(dropUnknown && v === UNK));
+  }
+  function countMap(rows, x, y) {
+    const lines = new Map();
+    for (const row of rows) {
+      if (!lines.has(row[x])) lines.set(row[x], new Map());
+      const line = lines.get(row[x]);
+      line.set(row[y], (line.get(row[y]) || 0) + row.cnt);
+    }
+    return (a, b) => lines.get(a)?.get(b) || 0;
+  }
+  function narrowAxes(labels, ctx, direction) {
+    const visible = ctx.compact ? 10 : 18;
+    if (labels.length <= visible) return [];
+    return [{ type: "inside", [direction + "AxisIndex"]: 0, startValue:0, endValue:visible-1, zoomOnMouseWheel:"ctrl", moveOnMouseMove:true }];
+  }
   const unknownCnt = (rows, dim) => sum(rows.filter(r => r[dim] === UNK));
   const cmap = (ctx, dim, T) => Object.assign(colorMap(ctx.O[dim], T), { [UNK]: T.other });
 
@@ -24,56 +40,64 @@
   function stack(T, rows, ctx, { x, s, horizontal = false, dropUnknown = true, xLabel = v => v, extra = {} }) {
     let xs = cats(ctx, x, rows, dropUnknown);
     if (horizontal) xs = xs.slice().reverse();
-    const ss = cats(ctx, s, rows, false), cm = cmap(ctx, s, T), b = baseOption(T);
-    const val = (xv, sv) => rows.find(r => r[x] === xv && r[s] === sv)?.cnt || 0;
+    const seriesNames = cats(ctx, s, rows, false), cm = cmap(ctx, s, T), b = baseOption(T);
+    const merged = seriesNames.length > 12;
+    const ss = merged ? ["在岗人数"] : seriesNames;
+    const val = countMap(merged ? rows.map(r => ({...r, [s]:ss[0]})) : rows, x, s);
     const tot = xv => ss.reduce((a, sv) => a + val(xv, sv), 0);
-    const cat = catAxis(T, { data: xs, axisLabel: { color: T.text2, fontSize: fs(ctx), formatter: xLabel, interval: 0 } });
+    const cat = catAxis(T, { data: xs, axisLabel: { color: T.text2, fontSize: fs(ctx), formatter: xLabel, interval: 0, hideOverlap: true, width: horizontal ? 102 : 84, overflow:"truncate" } });
     const vax = valAxis(T, { minInterval: 1, splitNumber: 3, axisLabel: { color: T.text3, fontSize: fs(ctx), formatter: v => fmt.int(v) } });
     const showLegend = ss.length > 1;
     return Object.assign(b, {
-      grid: { left: 4, right: horizontal ? 30 : 8, top: showLegend ? (ctx.compact ? 22 : 34) : 14, bottom: 0, containLabel: true },
-      legend: Object.assign(b.legend, { show: showLegend, top: 0, left: 0, itemWidth: 8, itemHeight: 8, itemGap: ctx.compact ? 8 : 14, textStyle: { color: T.text2, fontSize: fs(ctx) } }),
+      grid: { left: 4, right: horizontal ? 30 : 8, top: showLegend ? (ctx.compact ? 32 : 44) : 18, bottom: 0, containLabel: true },
+      legend: Object.assign(b.legend, { type:"scroll", show: showLegend, top: 0, left: 0, right:0, pageTextStyle:{color:T.text2,fontSize:10}, pageIconSize:10, itemWidth: 8, itemHeight: 8, itemGap: ctx.compact ? 8 : 14, textStyle: { color: T.text2, fontSize: fs(ctx) } }),
       tooltip: tip(T, { trigger: "axis", axisPointer: shadow,
         formatter: ps => `<b>${esc(ps[0].axisValueLabel)}</b>　合计 ${people(tot(ps[0].axisValue))}<br>` +
           ps.filter(p => p.value).map(p => `${p.marker}${esc(p.seriesName)}：${fmt.int(p.value)}（${pct(p.value, tot(ps[0].axisValue))}）`).join("<br>") }),
+      dataZoom: narrowAxes(xs, ctx, horizontal ? "y" : "x"),
       xAxis: horizontal ? vax : cat,
       yAxis: horizontal ? cat : vax,
       series: ss.map((sv, i) => Object.assign({
         name: sv, type: "bar", stack: "s", data: xs.map(xv => val(xv, sv)),
-        barMaxWidth: ctx.compact ? 16 : 30, itemStyle: { color: cm[sv], borderColor: T.surface, borderWidth: 1 },
+        barMaxWidth: ctx.compact ? 16 : 30, itemStyle: { color: merged ? T.palette[0] : cm[sv], borderColor: T.surface, borderWidth: 1 },
         emphasis: { focus: "series" },
         label: i === ss.length - 1 ? { show: true, position: horizontal ? "right" : "top", color: T.text2, fontSize: fs(ctx), formatter: p => fmt.int(tot(p.name)) } : undefined,
       }, i === 0 ? extra : {})),
     });
   }
-  const stackClick = (x, s) => (p, d, ctx) => ctx.drill({ [x]: [p.name], [s]: [p.seriesName] });
+  const stackClick = (x, s) => (p, d, ctx) => ctx.drill(cats(ctx, s, d, false).length > 12 ? { [x]:[p.name] } : { [x]: [p.name], [s]: [p.seriesName] });
   /** 二维交叉表：行 = x 维度，列 = s 维度 */
   function crossTable(rows, ctx, x, s, xHead) {
     const xs = cats(ctx, x, rows, false), ss = cats(ctx, s, rows, false);
-    const v = (a, b) => rows.find(r => r[x] === a && r[s] === b)?.cnt || 0;
-    const t = sum(rows);
+    const v = countMap(rows, x, s), t = sum(rows);
+    if (ss.length > 24 || xs.length * ss.length > 30000) {
+      return {head:[xHead, HR.label(ctx.meta,s), "人数", "占比"], types:["text","text","int","pct"],
+        rows:rows.map(r => [r[x],r[s],r.cnt,HR.ratio(r.cnt,t)])};
+    }
     return { head: [xHead, ...ss, "合计", "占比"], types: ["text", ...ss.map(() => "int"), "int", "pct"],
       rows: xs.map(a => { const tot = ss.reduce((acc, b) => acc + v(a, b), 0); return [a, ...ss.map(b => v(a, b)), tot, t ? tot / t : 0]; }) };
   }
   /** 按 x 汇总的人数分布 stats：最多的一档 + 未填 */
   function distStats(rows, ctx, x, unit) {
-    const by = {}; rows.forEach(r => { by[r[x]] = (by[r[x]] || 0) + r.cnt; });
+    const by = Object.create(null); rows.forEach(r => { by[r[x]] = (by[r[x]] || 0) + r.cnt; });
     const t = sum(rows), known = Object.entries(by).filter(([k]) => k !== UNK).sort((a, b) => b[1] - a[1]);
     const out = known.slice(0, 3).map(([k, v]) => ({ label: `${k}${unit || ""}`, value: people(v), sub: `占 ${pct(v, t)}` }));
-    if (by[UNK]) out.push({ label: "未填（多为合作人员）", value: people(by[UNK]), sub: "未计入图表" });
+    if (by[UNK]) out.push({ label: "未填", value: people(by[UNK]), sub: "未计入图表" });
     return out;
   }
 
   /** 二维热力：x 为列，y 为行 */
   function heat(T, rows, ctx, { x, y, dropUnknown = true }) {
     const xs = cats(ctx, x, rows, dropUnknown), ys = cats(ctx, y, rows, dropUnknown);
-    const cells = rows.filter(r => xs.includes(r[x]) && ys.includes(r[y])).map(r => [xs.indexOf(r[x]), ys.indexOf(r[y]), r.cnt]);
+    const xIndex = new Map(xs.map((v,i) => [v,i])), yIndex = new Map(ys.map((v,i) => [v,i]));
+    const cells = rows.filter(r => xIndex.has(r[x]) && yIndex.has(r[y])).map(r => [xIndex.get(r[x]), yIndex.get(r[y]), r.cnt]);
     const max = Math.max(1, ...cells.map(d => d[2]));
-    // 高值格子：浅色主题下是深红 → 白字；深色主题下色阶反转成浅粉 → 深字
+    // 热力色阶随主题反转，深色格子使用浅色文字。
     const data = cells.map(v => ({ value: v, label: { color: v[2] / max > 0.55 ? (T.dark ? "#1a0a0a" : "#fff") : T.text } }));
     return Object.assign(baseOption(T), {
       grid: { left: 4, right: 8, top: ctx.compact ? 18 : 28, bottom: ctx.compact ? 0 : 52, containLabel: true },
       tooltip: tip(T, { formatter: p => `${esc(ys[p.value[1]])} · ${esc(xs[p.value[0]])}<br><b>${people(p.value[2])}</b>` }),
+      dataZoom: [...narrowAxes(xs, ctx, "x"), ...narrowAxes(ys, ctx, "y")],
       xAxis: catAxis(T, { data: xs, position: "top", axisLine: { show: false }, axisLabel: { color: T.text2, fontSize: fs(ctx), interval: 0 } }),
       yAxis: catAxis(T, { data: ys, inverse: true, axisLine: { show: false }, axisLabel: { color: T.text2, fontSize: fs(ctx), interval: 0 } }),
       visualMap: { show: !ctx.compact, min: 0, max, calculable: false, orient: "horizontal", left: "center", bottom: 4, itemWidth: 12, itemHeight: 200,
@@ -90,21 +114,21 @@
 
   /** 环形图 */
   function donut(T, rows, ctx, dim) {
-    const list = cats(ctx, dim, rows, true).map(k => ({ name: k, value: rows.find(r => r[dim] === k).cnt }));
+    const counts = new Map(rows.map(r => [r[dim],r.cnt]));
+    const list = cats(ctx, dim, rows, true).map(k => ({ name: k, value: counts.get(k) }));
     const total = sum(list, "value"), cm = cmap(ctx, dim, T), b = baseOption(T);
     return Object.assign(b, {
-      legend: Object.assign(b.legend, { orient: "vertical", right: 0, top: "middle", itemWidth: 8, itemHeight: 8, itemGap: ctx.compact ? 6 : 12,
-        textStyle: { color: T.text2, fontSize: fs(ctx) }, formatter: n => `${n}  ${pct(list.find(x => x.name === n)?.value || 0, total)}` }),
+      legend: Object.assign(b.legend, { type:"scroll", orient: "vertical", right: 0, top: "middle", itemWidth: 8, itemHeight: 8, itemGap: ctx.compact ? 6 : 12,
+        textStyle: { color: T.text2, fontSize: fs(ctx) }, formatter: n => `${n.length > 8 ? n.slice(0,8) + "…" : n}  ${pct(counts.get(n) || 0, total)}` }),
       tooltip: tip(T, { formatter: p => `${esc(p.name)}<br><b>${people(p.value)}</b>（${pct(p.value, total)}）` }),
-      series: [{ type: "pie", radius: ctx.compact ? ["48%", "70%"] : ["54%", "80%"], center: [ctx.compact ? "28%" : "32%", "50%"], padAngle: 1.5, itemStyle: { borderRadius: 2 }, label: { show: false },
+      series: [{ type: "pie", radius: ctx.compact ? ["40%", "57%"] : ["43%", "59%"], center: ["30%", "50%"], padAngle: 1.5, itemStyle: { borderRadius: 2 }, label: { show: true, position: "center", formatter: () => `${total} 人`, color:T.text, fontSize:ctx.compact?12:18, fontWeight:600 },
         data: list.map(d => Object.assign(d, { itemStyle: { color: cm[d.name] } })) }],
-      graphic: [{ type: "text", left: ctx.compact ? "28%" : "32%", top: "middle", style: { text: `${total}\n人`, fill: T.text, fontSize: ctx.compact ? 13 : 20, fontWeight: 700, textAlign: "center", textVerticalAlign: "middle" } }],
     });
   }
   const shareTable = (dim, head) => (rows, ctx) => {
-    const t = sum(rows);
+    const t = sum(rows), all = new Map(rows.map(r=>[r[dim],r]));
     return { head: [head, "人数", "占比", "平均年龄", "平均司龄", "平均职级"], types: ["text", "int", "pct", "text", "text", "text"],
-      rows: cats(ctx, dim, rows, false).map(k => { const r = rows.find(x => x[dim] === k); return [k, r.cnt, t ? r.cnt / t : 0, HR.num1(r.avg_age), HR.num1(r.avg_tenure), HR.num1(r.avg_grade)]; }) };
+      rows: cats(ctx, dim, rows, false).map(k => { const r = all.get(k); return [k, r.cnt, t ? r.cnt / t : 0, HR.num1(r.avg_age), HR.num1(r.avg_tenure), HR.num1(r.avg_grade)]; }) };
   };
 
   const M = {};
@@ -113,24 +137,41 @@
   const PROFILE = [["avg_age", "平均年龄（岁）", v => HR.num1(v)], ["avg_tenure", "平均司龄（年）", v => HR.num1(v)],
     ["avg_grade", "平均职级", v => HR.num1(v)], ["master_share", "硕士及以上占比", v => fmt.pct(v, 0)]];
   M.kpi_overview = {
-    title: "部门画像", eng: "Team Profile", hint: "各部门年龄 / 司龄 / 职级 / 学历对比（仅正式员工有这些字段）", homeless: true,
+    title: "部门画像", eng: "Team Profile", hint: "仅统计正式员工中已填写的年龄、司龄、职级和学历", homeless: true,
     async load(ctx) {
       const [k, d] = await Promise.all([ctx.api("kpi", ctx.F()), ctx.agg("dept")]);
       d.rows.forEach(r => { r.master_share = HR.ratio(r.master_plus, r.n_edu); });
-      return { k, rows: cats(ctx, "dept", d.rows).map(x => d.rows.find(r => r.dept === x)) };
+      const byDept = new Map(d.rows.map(r => [r.dept,r]));
+      return { k, rows: cats(ctx, "dept", d.rows).map(x => byDept.get(x)) };
     },
     chart(T, d, ctx) {
       const depts = d.rows.map(r => r.dept), cm = cmap(ctx, "dept", T), b = baseOption(T);
-      const pos = [["2%", "8%"], ["52%", "8%"], ["2%", "58%"], ["52%", "58%"]], titleTop = ["1%", "1%", "51%", "51%"];
+      const narrow = matchMedia("(max-width: 700px)").matches;
+      const pos = narrow ? [["0%", "3.5%"], ["0%", "28.5%"], ["0%", "53.5%"], ["0%", "78.5%"]]
+        : [["2%", "14%"], ["52%", "14%"], ["2%", "64%"], ["52%", "64%"]];
+      const titleTop = narrow ? ["0%", "25%", "50%", "75%"] : ["0%", "0%", "50%", "50%"];
+      const shortName = s => s.replace(/(业务部|系统部|合作部)$/, "") || s;
+      const caption = !narrow && new Set(depts.map(shortName)).size === depts.length ? shortName : s => s;
+      const categories = PROFILE.map((_, i) => catAxis(T, {
+        gridIndex: i, inverse: narrow, data: depts,
+        axisLabel: {color: T.text2, fontSize: 11, interval: 0, hideOverlap: true, width: narrow ? 84 : 56, formatter: caption, overflow: "truncate"}
+      }));
+      const numbers = PROFILE.map(([k], i) => valAxis(T, {
+        gridIndex: i, splitNumber: 3,
+        axisLabel: {show: !narrow, hideOverlap: true, color: T.text3, fontSize: 11, formatter: v => k === "master_share" ? fmt.pct(v, 0) : v}
+      }));
       return Object.assign(b, {
         tooltip: tip(T, { trigger: "item", formatter: p => `${esc(p.name)}<br>${PROFILE[p.seriesIndex][1]}：<b>${PROFILE[p.seriesIndex][2](p.value)}</b>` }),
         title: PROFILE.map(([, t], i) => ({ text: t, left: pos[i][0], top: titleTop[i], textStyle: { fontSize: 12, color: T.text2, fontWeight: 600 } })),
-        grid: pos.map(([l, t]) => ({ left: l, top: t, width: "44%", height: "34%", containLabel: true })),
-        xAxis: PROFILE.map((_, i) => catAxis(T, { gridIndex: i, data: depts, axisLabel: { color: T.text2, fontSize: 11, interval: 0 } })),
-        yAxis: PROFILE.map(([k], i) => valAxis(T, { gridIndex: i, splitNumber: 3, axisLabel: { color: T.text3, fontSize: 11, formatter: v => (k === "master_share" ? fmt.pct(v, 0) : v) } })),
+        grid: pos.map(([l, t]) => narrow
+          ? {left:l, top:t, right:40, height:"20%", containLabel:true}
+          : {left:l, top:t, width:"44%", height:"33%", containLabel:true}),
+        xAxis: narrow ? numbers : categories,
+        yAxis: narrow ? categories : numbers,
         series: PROFILE.map(([k, , f], i) => ({ type: "bar", xAxisIndex: i, yAxisIndex: i, barMaxWidth: 28,
           data: d.rows.map(r => ({ value: r[k], itemStyle: { color: cm[r.dept], borderRadius: [2, 2, 0, 0] } })),
-          label: { show: true, position: "top", color: T.text2, fontSize: 11, formatter: p => f(p.value) } })),
+          labelLayout: {hideOverlap:true},
+          label: { show: true, position: narrow ? "right" : "top", color: T.text2, fontSize: 11, formatter: p => p.value == null ? "" : f(p.value) } })),
       });
     },
     click: (p, d, ctx) => ctx.drill({ dept: [p.name] }),
@@ -150,16 +191,112 @@
     },
   };
 
+  // 选定一个部门后，在同一份分组人数上生成岗位图、明细、名单链接和导出。
+  function department(rows, ctx) {
+    const filter = ctx.F();
+    const dept = filter.dept?.[0] || ctx.O.dept[0];
+    const positions = new Set(rows.map(r => r.position));
+    const teams = new Set(rows.map(r => r.min_dept));
+    const byTeam = positions.size === 1 && teams.size > 1;
+    const key = byTeam ? "min_dept" : "position", unit = byTeam ? "团队" : "岗位";
+    const role = positions.size === 1 ? rows[0].position : "";
+    const groups = new Map();
+    for (const row of rows) {
+      const name = row[key];
+      if (!groups.has(name)) groups.set(name, {name, 正式:0, 合作:0, total:0});
+      const group = groups.get(name);
+      group[row.emp_type] += row.cnt;
+      group.total += row.cnt;
+    }
+    const ordered = Array.from(groups.values()).sort((a,b) => b.total-a.total || a.name.localeCompare(b.name, "zh-CN"));
+    const total = sum(rows), counts = {正式:sum(rows,"formal"), 合作:sum(rows,"partners")};
+    const kinds = ["正式","合作"].filter(t => !filter.emp_type?.length || filter.emp_type.includes(t));
+    const single = ordered.length === 1;
+    const roster = (name,kind) => {
+      const query = Object.assign({}, filter, {dept:[dept]});
+      if (name) query[key] = [name];
+      if (kind) query.emp_type = [kind];
+      return "hr-roster.html?" + XF.toQuery(query);
+    };
+    const head = [unit, ...kinds], types = ["text", ...kinds.map(() => "int")];
+    if (kinds.length > 1) { head.push("合计"); types.push("int"); }
+    if (!single) { head.push("占比"); types.push("pct"); }
+    const table = {
+      head, types, csvPrefix:byTeam ? [["部门",dept],["岗位",role]] : [["部门",dept]],
+      rows: ordered.map(g => [g.name, ...kinds.map(k=>g[k]), ...(kinds.length>1?[g.total]:[]), ...(single?[]:[g.total/total])]),
+      link: (row,j) => types[j] === "pct" || (j && !row[j]) ? null : roster(row[0],kinds[j-1]),
+    };
+    const countLabel = kinds.length === 1 ? (kinds[0] === "正式" ? "正式员工" : "合作人员") : "在岗人数";
+    const stats = [{label:countLabel,value:people(total),sub: single ? role : `${ordered.length} 个${unit}`}];
+    if (kinds.length > 1) {
+      for (const type of kinds) stats.push({label:type === "正式" ? "正式员工" : "合作人员",value:people(counts[type]),
+        sub: total ? "占 " + pct(counts[type],total) : "暂无记录"});
+    } else if (ordered.length > 1) {
+      const top = ordered[0], ties = ordered.filter(g=>g.total===top.total).length;
+      stats.push({label:`人数最多的${unit}`,value:top.name,
+        sub:ties>1 ? `${ties} 个${unit}并列，各 ${top.total} 人` : `${top.total} 人，占 ${pct(top.total,total)}`});
+    }
+    const title = single ? `${role} · 人员构成` : byTeam ? `${role} · 各团队人数` : "各岗位在岗人数";
+    return {department:true,rows,ordered,kinds,counts,table,total,stats,title,single,unit,role,dept,roster};
+  }
+
+  function departmentChart(T,d,ctx) {
+    const {ordered,kinds,counts,total} = d;
+    const colors = {正式:T.palette[0], 合作:T.palette[1]};
+    const labels = kinds.filter(k=>counts[k]);
+    const b = baseOption(T);
+    if (!ordered.length) return Object.assign(b, {series:[]});
+    if (d.single) {
+      return Object.assign(b, {
+        legend: Object.assign(b.legend, {bottom:4,left:"center",selectedMode:false,
+          formatter:name=>`${name}　${people(counts[name])}`}),
+        title: {text:people(total),subtext:"在岗人数",left:"center",top:"33%",
+          textStyle:{fontSize:24,color:T.text,fontWeight:650},subtextStyle:{fontSize:12,color:T.text2}},
+        tooltip: tip(T, {confine:true,formatter:p=>`${esc(p.name)} · ${people(p.value)}（${pct(p.value,total)}）`}),
+        series:[{type:"pie",radius:["47%","68%"],center:["50%","43%"],label:{show:false},
+          data:labels.map(type=>({name:type,value:counts[type],itemStyle:{color:colors[type],borderColor:T.surface,borderWidth:2}}))}],
+      });
+    }
+    const groups = ordered.map(g=>g.name);
+    return Object.assign(b, {
+      grid:{left:3,right:48,top:34,bottom:1,containLabel:true},
+      legend:Object.assign(b.legend,{top:0,left:0,selectedMode:false,itemWidth:10,itemHeight:10,itemGap:18}),
+      tooltip:tip(T,{trigger:"axis",confine:true,axisPointer:shadow,formatter:ps=>{
+        const group = ordered[ps[0].dataIndex];
+        return `<b>${esc(group.name)}</b>　${people(group.total)}<br>` +
+          ps.map(p=>`${p.marker}${esc(p.seriesName)}　${people(p.value)}`).join("<br>");
+      }}),
+      yAxis:catAxis(T,{inverse:true,data:groups,axisLabel:{interval:0,hideOverlap:true,width:102,
+        color:T.text2,fontSize:12,overflow:"truncate"}}),
+      xAxis:valAxis(T,{minInterval:1,splitNumber:4,axisLabel:{color:T.text3,fontSize:11,formatter:v=>fmt.int(v)}}),
+      dataZoom:narrowAxes(groups,ctx,"y"),
+      series:labels.map((name,i)=>({type:"bar",name,stack:"headcount",barMaxWidth:20,
+        data:ordered.map(g=>g[name]),
+        itemStyle:{color:colors[name],borderColor:T.surface,borderWidth:1},
+        label:i===labels.length-1 ? {show:true,position:"right",color:T.text,fontSize:12,fontWeight:600,
+          formatter:p=>people(ordered[p.dataIndex].total)} : undefined})),
+    });
+  }
+
   // ---------------- 部门人数 ----------------
   M.dept_headcount = {
     title: "部门人数", eng: "Headcount", hint: "正式 / 合作",
-    load: async ctx => (await ctx.agg("dept,emp_type")).rows,
-    chart: (T, rows, ctx) => stack(T, rows, ctx, { x: "dept", s: "emp_type", xLabel: v => (ctx.compact ? v.replace(/系统部|业务部$/, "") : v) }),
-    click: stackClick("dept", "emp_type"),
-    table: (rows, ctx) => crossTable(rows, ctx, "dept", "emp_type", "部门"),
+    async load(ctx) {
+      const one = !ctx.compact && (ctx.F().dept?.length || ctx.O.dept.length) === 1;
+      const result = await ctx.agg(one ? "position,min_dept,emp_type" : "dept,emp_type");
+      return one ? department(result.rows,ctx) : result.rows;
+    },
+    chart: (T, rows, ctx) => rows.department ? departmentChart(T,rows,ctx) :
+      stack(T, rows, ctx, { x: "dept", s: "emp_type", xLabel: v => (ctx.compact ? v.replace(/(?:系统部|业务部|合作部)$/, "") || v : v) }),
+    click(p,rows,ctx) {
+      if (!rows.department) return stackClick("dept", "emp_type")(p,rows,ctx);
+      location.href = rows.single ? rows.roster(rows.role,p.name) : rows.roster(p.name,p.seriesName);
+    },
+    table: (rows, ctx) => rows.department ? rows.table : crossTable(rows, ctx, "dept", "emp_type", "部门"),
     stats(rows) {
+      if (rows.department) return rows.stats;
       const t = sum(rows), p = sum(rows.filter(r => r.emp_type === "合作"));
-      const by = {}; rows.forEach(r => { by[r.dept] = (by[r.dept] || 0) + r.cnt; });
+      const by = Object.create(null); rows.forEach(r => { by[r.dept] = (by[r.dept] || 0) + r.cnt; });
       const top = Object.entries(by).sort((a, b) => b[1] - a[1])[0] || ["-", 0];
       return [{ label: "总人数", value: people(t), sub: `${Object.keys(by).length} 个部门` },
         { label: `最大部门：${top[0]}`, value: people(top[1]), sub: `占 ${pct(top[1], t)}` },
@@ -245,7 +382,7 @@
     click: heatClick("grade", "position"),
     table: (rows, ctx) => crossTable(rows, ctx, "position", "grade", "岗位"),
     stats(rows, ctx) {
-      const sg = ctx.meta.senior_grade, by = {};
+      const sg = ctx.meta.senior_grade, by = Object.create(null);
       rows.filter(r => r.grade !== UNK).forEach(r => { const b = (by[r.position] ||= { t: 0, hi: 0 }); b.t += r.cnt; if (+r.grade >= sg) b.hi += r.cnt; });
       return Object.entries(by).filter(([, v]) => v.t >= 5).sort((a, b) => b[1].hi / b[1].t - a[1].hi / a[1].t).slice(0, 3)
         .map(([k, v]) => ({ label: `高职级占比高：${k}`, value: pct(v.hi, v.t), sub: `${v.hi} / ${v.t} 人 ≥${sg}级` }));
@@ -257,8 +394,8 @@
     title: "最小部门", eng: "Teams", hint: "面积 = 人数",
     load: async ctx => (await ctx.agg("dept,min_dept")).rows,
     chart(T, rows, ctx) {
-      const cm = cmap(ctx, "dept", T), tree = {};
-      rows.forEach(r => { (tree[r.dept] ||= []).push({ name: r.min_dept, value: r.cnt, lv: "min_dept" }); });
+      const cm = cmap(ctx, "dept", T), tree = Object.create(null);
+      rows.forEach(r => { (tree[r.dept] ||= []).push({ dept:r.dept, name: r.min_dept, value: r.cnt, lv: "min_dept" }); });
       const data = cats(ctx, "dept", rows).map(k => ({ name: k, lv: "dept", itemStyle: { color: cm[k] }, children: tree[k] }));
       return Object.assign(baseOption(T), {
         tooltip: tip(T, { formatter: p => `${esc(p.treePathInfo.slice(1).map(x => x.name).join(" / "))}<br><b>${people(p.value)}</b>` }),
@@ -270,7 +407,7 @@
             { itemStyle: { borderColor: T.surface, borderWidth: 0, gapWidth: 1 }, colorAlpha: [0.6, 0.95] }] }],
       });
     },
-    click: (p, d, ctx) => p.data && p.data.lv && ctx.drill({ [p.data.lv]: [p.name] }),
+    click: (p, d, ctx) => p.data && p.data.lv && ctx.drill({ [p.data.lv]: [p.name], ...(p.data.dept ? {dept:[p.data.dept]} : {}) }),
     table(rows) {
       const t = sum(rows);
       return { head: ["部门", "最小部门", "人数", "正式", "合作", "平均职级", "占比"], types: ["text", "text", "int", "int", "int", "text", "pct"],
@@ -288,7 +425,7 @@
     title: "招聘来源", eng: "Sourcing", hint: "内环类型 · 外环场景",
     load: async ctx => (await ctx.agg("recruit_type,recruit_scene")).rows,
     chart(T, rows, ctx) {
-      const cm = cmap(ctx, "recruit_type", T), tree = {};
+      const cm = cmap(ctx, "recruit_type", T), tree = Object.create(null);
       rows.filter(r => r.recruit_type !== UNK).forEach(r => { (tree[r.recruit_type] ||= []).push({ name: r.recruit_scene, value: r.cnt, lv: "recruit_scene" }); });
       // 内环各招聘类型用不同色系；外环场景继承所属类型的色系，按人数由深到浅
       const data = XF.nestedRing(cats(ctx, "recruit_type", rows, true).filter(k => tree[k]).map(k => ({ name: k, lv: "recruit_type", children: tree[k] })), cm);
@@ -327,10 +464,27 @@
   ];
   Object.entries(M).forEach(([id, m]) => { m.id = id; });
 
+  const needs = {age_dist:"age_band",tenure_dist:"tenure_band",grade_dist:"grade",edu_share:"edu",
+    dept_grade_heatmap:"grade",position_grade_heatmap:"grade",recruit_mix:"recruit_type",job_family:"job_family"};
+  function describe(el,id,data) {
+    const records = Array.isArray(data) ? data : data.rows;
+    const field = needs[id];
+    const absent = !records.length || (field && !records.some(r => r[field] !== UNK)) ||
+      (id === "kpi_overview" && !records.some(r => PROFILE.some(([k]) => r[k] != null)));
+    el.classList.toggle("hr-incomplete", Boolean(absent));
+    el.dataset.note = records.length ? "本批未填写对应资料，暂无法比较。" : "当前筛选下没有在岗记录。";
+    const hint = el.parentElement.querySelector(".hint");
+    if (hint) {
+      const many = rowsByDepartment(id) && new Set(records.map(r=>r.dept)).size > 12;
+      hint.textContent = many ? "部门多于 12 个，图示合计" : M[id].hint;
+    }
+  }
+  const rowsByDepartment = id => ["age_dist","tenure_dist","grade_dist","position_rank"].includes(id);
   HR.modules = {
+    describe,
     defs: M, layout: LAYOUT,
     order: ["kpi_overview", ...LAYOUT.map(x => x[0])],
-    get: id => M[id],
+    get: id => Object.hasOwn(M, id) ? M[id] : undefined,
     context({ filters, meta, compact }) {
       const F = extra => Object.assign({}, filters, extra);
       return {

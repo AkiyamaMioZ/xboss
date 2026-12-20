@@ -12,16 +12,17 @@
   <script src="js/common.js"></script>
   <script src="js/agent.js"></script>
   <script src="js/chat.js"></script>
+  <script src="js/operations.js"></script>
   <script src="js/hr-common.js"></script>
   <script src="js/hr-ui.js"></script>
 </head>
-<body class="screen-mode hr2">
+<body class="screen-mode hr-workspace hr2">
   <main class="screen">
     <div class="screen-head">
       <div class="title-block">
         <span class="eyebrow">Strategy to People</span>
         <h1>战略到人</h1>
-        <div class="sub" id="scope-text">SP 洞察 · 预测 · 定位 · 目标 → BP 按行业 → 组织配置 → 个人目标与关键动作</div>
+        <div class="sub" id="scope-text">年度目标、在岗配置和关键动作</div>
       </div>
       <div class="toolbar">
         <div id="f-bg"></div>
@@ -34,12 +35,13 @@
     <section class="cascade" id="cascade" data-module-id="hr_plan_cascade" aria-label="从战略到人的级联"></section>
     <section class="plan-main fill">
       <div class="card grow" data-module-id="hr_plan_lines">
-        <div class="card-head"><h3>BP 线：目标、配置与进度</h3><span class="hint">点数字可调整目标、实际收入和 HC 预算 · 点行看详情</span></div>
+        <div class="card-head"><h3>各业务线的目标与编制</h3><span class="hint">点击行查看详情，点击数字调整</span></div>
         <div class="table-wrap"><table class="data bp" id="tbl"></table></div>
+        <section id="follow" class="bp-follow"></section>
       </div>
       <div class="plan-side">
         <div class="card grow" data-module-id="hr_plan_quadrant">
-          <div class="card-head"><h3>投入与达成</h3><span class="hint">横轴 进度达成 · 纵轴 编制满足 · 面积 年度目标</span></div>
+          <div class="card-head"><h3>投入与达成</h3><span class="hint">虚线为 100% · 气泡表示年度目标</span></div>
           <div class="chart" id="c-quad"></div>
         </div>
         <div class="card grow line-detail" id="detail" data-module-id="hr_plan_detail"></div>
