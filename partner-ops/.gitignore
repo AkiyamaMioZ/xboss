@@ -1,0 +1,7 @@
+/build/
+.venv/
+wheels/
+node_modules/
+__pycache__/
+*.sqlite*
+*.pyc

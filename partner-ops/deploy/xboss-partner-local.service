@@ -1,0 +1,19 @@
+[Unit]
+Description=xBoss Partner Operations · private local ledger
+
+[Service]
+Type=simple
+WorkingDirectory=%h/.local/opt/xboss-partner
+ExecStart=%h/.local/opt/xboss-partner/.venv/bin/python -B %h/.local/opt/xboss-partner/server.py --port 8766
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+UMask=0077
+LimitNOFILE=2048
+TasksMax=48
+MemoryMax=768M
+RestrictAddressFamilies=AF_INET AF_UNIX
+LockPersonality=yes
+
+[Install]
+WantedBy=default.target
