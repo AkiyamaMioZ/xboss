@@ -6,7 +6,7 @@
   const { esc } = XF;
   const U = HRUI;
   const metaP = HR.getMeta();
-  XF.renderNav("hr-data.html", { app: "hr", meta: metaP });
+  XF.renderNav("hr-data.html", { app: "sources", meta: metaP });
   const sp = new URLSearchParams(location.search);
   let tab = ["line", "expect", "output", "person", "history"].includes(sp.get("tab")) ? sp.get("tab") : "line";
   const keyFilter = sp.get("key") || "";
@@ -34,7 +34,7 @@
   tabs.addEventListener("click", e => {
     const b = e.target.closest("[data-tab]"); if (!b || b.dataset.tab === tab) return;
     if (dirty.size && !confirm(`还有 ${dirty.size} 处修改没有保存，确定离开吗？`)) return;
-    tab = b.dataset.tab; gq.value = ""; invalidate(); dirty.clear(); paintTabs(); loadLeft();
+    tab = b.dataset.tab; aggregate=false; gq.value = ""; invalidate(); dirty.clear(); paintTabs(); loadLeft();
     if (tab !== "history") document.getElementById("imp-scope").value = tab;
     XF.ops.replaceDetail("hr-data.html?tab=" + tab);
   });
@@ -45,12 +45,47 @@
   const dirty = new Map();   // "key|field" → 新值
   let rows = [], loadSeq = 0, viewMode = "all";
   const filter = document.getElementById("grid-filter"), help = document.getElementById("grid-help");
+  const aggregateButton = document.getElementById("aggregate-mode");
+  const linePicker = document.getElementById("aggregate-lines");
+  let aggregate=false, selectedLines=[], lineControl;
+  aggregateButton.onclick=()=>{
+    if (dirty.size) { alert("请先保存或放弃当前修改。"); return; }
+    aggregate=!aggregate;
+    loadLeft();
+  };
+  U.bindEditors(grid,()=>{invalidate();return loadLeft();});
+  async function loadAggregate(request) {
+    const output=tab==="output";
+    document.getElementById("grid-title").textContent=output?"岗位产出分摊":"岗位预期分摊";
+    document.getElementById("grid-hint").textContent="选择业务线，点击数值修改";
+    gq.classList.add("hidden");
+    grid.innerHTML=`<tbody><tr><td>${U.skeleton(230)}</td></tr></tbody>`;
+    try {
+      const data=await HR.api("efficiency",{line:selectedLines});
+      if(request!==loadSeq)return;
+      if(!lineControl)lineControl=XF.multiSelect(linePicker,{label:"BP 线",options:data.lines.map(s=>s.line),
+        onChange:values=>{selectedLines=values;loadLeft();}});
+      const jobs=data.rows.filter(r=>!r.mixed && !r.cadre && !r.support && r.lines.every(l=>l.accountable));
+      grid.innerHTML=`<thead><tr><th>岗位</th><th>产出口径</th><th class="r">业务线数</th>
+        <th class="r">${output?"累计产出（万元）":"预期人均（万元/年）"}</th></tr></thead>
+        <tbody>${jobs.map(r=>{
+          const value=output?r.output:r.expected;
+          const editor=U.ev(value==null?"待补":String(value),{scope:tab,position:r.position,lines:r.lines.map(l=>l.line),
+            field:output?"output_ytd":"expected_per_head",src:output?r.output_src:r.expected_src,
+            unit:output?"万元":"万元/人·年",label:r.position+" · "+(output?"累计产出":"预期人均产出"),value});
+          return `<tr><td>${esc(r.position)}</td><td>${esc(r.metric)}</td><td class="r">${r.lines.length}</td><td class="r">${editor}</td></tr>`;
+        }).join("")||'<tr><td colspan="4">当前范围没有可按相同口径分摊的岗位。</td></tr>'}</tbody>`;
+    }catch(e){
+      if(request===loadSeq)grid.innerHTML=`<tbody><tr><td>${esc(e.message)}</td></tr></tbody>`;
+    }
+  }
   const GUIDES = {
-    line: ["收入与编制", "年度目标和累计收入以万元为单位。编制预算按正式员工人数核对，人数填整数。", "hr-plan.html", "查看各线进度"],
-    expect: ["岗位预期", "填写岗位在对应业务线的年化人均产出目标，单位为万元。", "hr-efficiency.html", "查看岗位人效"],
-    output: ["累计产出", "系统值来自员工个人产出的合计。岗位修订优先于个人合计，清空修订即可重新汇总。", "hr-efficiency.html", "查看各线产出"],
-    person: ["个人目标与产出", "按工号核对全年目标和截至基准日的累计产出。干部、支撑岗位按团队口径计。", "hr-people.html", "查看人员画像"],
-    history: ["修订范围", "仅列出当前台账最近 800 条修订。整批撤销时保留后续已修改的值。", "sources.html#hr", "管理台账版本"],
+    line: ["收入与编制", "年度目标和累计收入以万元为单位。编制预算按正式员工人数核对，人数填整数。"],
+    expect: ["岗位预期", "填写岗位在对应业务线的年化人均产出目标，单位为万元。"],
+    output: ["累计产出", "岗位修订优先于个人合计，清空修订即可重新汇总。"],
+    person: ["个人目标与产出", "按工号核对全年目标和截至基准日的累计产出。干部、支撑岗位按团队口径计。"],
+    history: ["修订范围", "仅列出当前台账最近 800 条修订。整批撤销时保留后续已修改的值。"],
+    aggregate: ["跨线分摊", "仅列出口径一致的岗位。对多条业务线按现有值比例调整，缺值时先按线补齐。可在修订记录整批撤销。"],
   };
   filter.addEventListener("click", e => {
     const button = e.target.closest("[data-view]"); if (!button || tab === "history") return;
@@ -60,11 +95,16 @@
     const request = ++loadSeq;
     viewMode = "all";
     filter.replaceChildren();
-    const [title,note,url,action] = GUIDES[tab];
-    help.innerHTML = `<div><b>${title}</b><p>${note}</p>${tab === "history" ? "" : "<p>清空单元格并保存，可恢复本批台账的原值。</p>"}</div><a href="${url}">${action} →</a>`;
+    aggregateButton.classList.toggle("hidden",!["expect","output"].includes(tab));
+    aggregateButton.textContent=aggregate?"按线录入":"跨线分摊";
+    linePicker.classList.toggle("hidden",!aggregate);
+    filter.classList.toggle("hidden",aggregate);
+    const [title,note] = GUIDES[aggregate?"aggregate":tab];
+    help.innerHTML = `<div><b>${title}</b><p>${note}</p>${tab === "history" || aggregate ? "" : "<p>清空单元格并保存，可恢复本批台账的原值。</p>"}</div>`;
     saveBtn.classList.add("hidden"); discardBtn.classList.add("hidden");
     gq.oninput = null;
     if (tab === "history") return loadHistory();
+    if (aggregate) return loadAggregate(request);
     const S = SCOPES[tab];
     document.getElementById("grid-title").textContent = S.title;
     gq.classList.toggle("hidden", !S.search);
@@ -137,15 +177,22 @@
     const bad = [...dirty.entries()].filter(([, v]) => v !== "" && !/^\d+(?:\.\d+)?$/.test(v));
     if (bad.length) { alert(`有 ${bad.length} 处不是有效数字，请检查数值和千位分隔符`); return; }
     saveBtn.disabled = true;
+    grid.inert = tabs.inert = discardBtn.disabled = true;
     try {
       const body = { scope: tab, source: "manual", note: "数据维护页批量修改",
         rows: [...dirty.entries()].map(([k, v]) => { const [key, field] = k.split("|"); return { key, field, value: v === "" ? null : v }; }) };
-      const r = await HR.post("import", body);
+      const check = await HR.post("import", {...body, dry_run:true});
+      if (check.counts.error) throw Error(check.rows.find(x=>x.error).error+"，本批未写入");
+      const edited = check.rows.filter(x=>x.status==="changed");
+      const details = edited.slice(0,6).map(x=>`${x.key} · ${SCOPES[body.scope].fields.find(([k])=>k===x.field)?.[1]}　${x.old??"空"} → ${x.new??"空"}`);
+      if (edited.length && !confirm([`确认修改 ${edited.length} 处人效数据？`, ...details,
+        ...(edited.length>6 ? ["其余修改请在录入表中核对。"] : [])].join("\n"))) return;
+      const r = await HR.post("import", {...body, base:check.base, confirmation:check.confirmation});
       const errs = r.rows.filter(x => x.status === "error");
       dirty.clear(); await loadLeft();
       toast(`已保存 ${r.counts.changed} 处${errs.length ? `，${errs.length} 处未通过：${errs[0].error}` : ""}`, r.batch);
     } catch (err) { alert(err.message || "保存没有成功，请重试"); }
-    finally { saveBtn.disabled = false; }
+    finally { grid.inert = tabs.inert = discardBtn.disabled = saveBtn.disabled = false; paintDirty(); }
   });
   window.addEventListener("beforeunload", e => { if (dirty.size) { e.preventDefault(); e.returnValue = ""; } });
 
@@ -255,7 +302,7 @@
     const fmtV = v => (v == null ? "—" : (+v).toLocaleString("zh-CN", {maximumFractionDigits:6}));
     const list = r.rows.slice().sort((a, b) => ({ error: 0, changed: 1, unchanged: 2 }[a.status] - { error: 0, changed: 1, unchanged: 2 }[b.status]));
     result.innerHTML = `<div class="chips2" style="margin:8px 0">${["changed", "unchanged", "error"].map(k => `<span class="st st-${k === "changed" ? "good" : k === "error" ? "risk" : "neutral"}">${lab[k]} ${r.counts[k]}</span>`).join("")}</div>
-      <div class="table-wrap" style="max-height:260px"><table class="data"><thead><tr><th>对象</th><th>字段</th><th class="r">原值 → 新值</th><th>结果</th></tr></thead><tbody>${list.slice(0, 300).map(x =>
+      <div class="table-wrap" style="max-height:260px"><table class="data"><thead><tr><th>对象</th><th>字段</th><th class="r">原值 → 新值</th><th>结果</th></tr></thead><tbody>${list.map(x =>
         `<tr class="${x.status === "error" ? "st-err" : ""}"><td>${esc((x.key || "").replace("@", " · "))}</td><td>${esc(f[x.field] || x.field)}</td>
          <td class="r tnum">${x.status === "error" ? esc(x.raw ?? "") : `<span class="diff-old">${fmtV(x.old)}</span><span class="diff-new">${fmtV(x.new)}</span>`}</td>
          <td>${x.status === "error" ? `<span style="color:var(--risk)">${esc(x.error)}</span>` : lab[x.status]}</td></tr>`).join("")}</tbody></table></div>
@@ -264,7 +311,7 @@
       if (dirty.size) { alert("请先保存或放弃左侧未提交的修改"); return; }
       e.target.disabled = true;
       try {
-        const res = await HR.post("import", { base:r.base, scope: impScope.value, source: impSrc, rows: parsed, note: impSrc === "crawl" ? "系统采集导入" : "表格导入" });
+        const res = await HR.post("import", { base:r.base, confirmation:r.confirmation, scope: impScope.value, source: impSrc, rows: parsed, note: impSrc === "crawl" ? "系统采集导入" : "表格导入" });
         step(4); result.innerHTML = `<p style="font-size:13px">已写入 ${res.counts.changed} 处。<button type="button" class="btn ghost" data-batch="${esc(res.batch)}" id="undo-batch">撤销这一批</button></p>`;
         document.getElementById("undo-batch").addEventListener("click", async e => {
           e.target.disabled = true;

@@ -40,14 +40,14 @@
 
   const dispatch=document.body.classList.contains("dispatch");
   const boot=dispatch ? XF.ops.get("current") : null;
-  const navbar=XF.renderNav(dispatch ? "index.html" : "index.html?mode=sales",{overlay:true,theme:false,meta:boot});
+  const navbar=XF.renderNav("index.html",{overlay:true,salesHome:!dispatch,theme:false,meta:boot});
   if (dispatch) {
     pace.setAttribute("aria-label","推送节奏");
     pace.parentElement.querySelector("h3").textContent="推送节奏";
     chime.setAttribute("aria-label","推送提示音");
     document.querySelector('[for="hud-sound"]').textContent="推送提示音";
   } else {
-    document.title="销售结果驾驶舱 · 经营发现 · xBoss";
+    document.title="销售结果驾驶舱 · xBoss";
     $("topic").placeholder="问销售合同、产品或客户…";
     $("topic").setAttribute("aria-label","向销售结果驾驶舱提问");
     // 仅接入合同 CSV 时，默认首页就是销售驾驶舱。避免返回链接又跳到这里。

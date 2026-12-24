@@ -1,6 +1,4 @@
-/* 岗位人效：投入（人数、人力成本）→ 产出 → 费用 → 结果是否符合预期。
- * 预期人均产出、产出都可以直接点数字修改：只选了一条 BP 线时直接改这条线；
- * 视图里有多条 BP 线时，按各条线现有值的比例分摊（一次修改记为一个批次，可整批撤销）。 */
+/* 岗位人效仅展示已确认的值，所有修订都在数据接入中进行。 */
 (async function () {
   const { esc } = XF;
   const U = HRUI;
@@ -8,7 +6,7 @@
   XF.renderNav("hr-efficiency.html", { app: "hr", meta: metaP });
   const sp = new URLSearchParams(location.search);
   const view=["dept","person"].includes(sp.get("view"))?sp.get("view"):"job";
-  const tabs=document.querySelectorAll(".eff-tabs a");
+  const tabs=document.querySelectorAll(".eff-tabs [data-scope]");
   const updateTabs=(bg,line,dept="")=>{
     for(const tab of tabs){
       const target=tab.dataset.scope, query=XF.toQuery({view:target==="job"?"":target,bg,line,dept:target==="job"?"":dept});
@@ -41,14 +39,11 @@
     const one = d.single_line;
     tbl.innerHTML = `<thead><tr><th>岗位</th><th class="r">人数</th><th class="r">人力成本</th><th class="r">费用</th><th class="r">累计产出</th>
       <th class="r">人均产出</th><th class="r">预期人均</th><th class="r">达成</th><th class="r">投入产出比</th></tr></thead><tbody>${d.rows.map(r => {
-      const lines = r.lines.map(l => l.line);
       const outCell = r.mixed ? "分线核对" : r.cadre ? `<span class="muted" title="团队业绩，不计入合计">团队口径</span>`
         : r.support ? `<span class="muted">支撑岗位</span>`
-        : U.ev(U.wan(r.output), { scope: "output", position: r.position, lines, field: "output_ytd", src: r.output_src, unit: "万元",
-            label: `${r.position} · 产出（年初至今）${one ? " · " + one : ""}`, value: r.output });
+        : U.measure(U.wan(r.output), r.output_src);
       const expCell = r.mixed || r.cadre || r.support ? `<span class="muted">—</span>`
-        : U.ev(U.wanNum(r.expected), { scope: "expect", position: r.position, lines, field: "expected_per_head", src: r.expected_src, unit: "万元/人·年",
-            label: `${r.position} · 预期人均产出${one ? " · " + one : ""}`, value: r.expected });
+        : U.measure(U.wanNum(r.expected), r.expected_src);
       return `<tr data-pos="${esc(r.position)}" class="${r.position === pos ? "on" : ""}">
         <td class="pos"><b>${esc(r.position)}</b><span>${esc(r.metric || (r.support ? "支撑岗位，计入团队人效" : ""))}</span></td>
         <td class="r tnum">${r.heads}${r.partners ? `<span class="muted"> +${r.partners}</span>` : ""}</td>
@@ -63,17 +58,14 @@
     <tfoot><tr><td>合计</td><td class="r">${d.kpis.heads}${d.kpis.partners ? ` +${d.kpis.partners}` : ""}</td><td class="r">${U.wanNum(d.kpis.labor)}</td><td class="r">${U.wanNum(d.kpis.expense)}</td>
       <td class="r"><span class="muted" title="签单、中标、验收、回款口径不同，不直接相加">口径不同，不加总</span></td><td class="r" colspan="2"><span class="muted">金额单位：万元</span></td><td class="r">${U.attChip(d.kpis.attain)}</td><td class="r">${d.kpis.roi != null ? `1 : ${Math.round(d.kpis.roi)}` : "—"}</td></tr></tfoot>`;
     const range = one ? one : `${scope.length} 条业务线`;
-    const action = one ? "点产出和预期可调整" : "汇总修改按比例分摊，点行查看";
-    document.getElementById("tbl-hint").textContent = `${range} · FTE ${U.one(d.kpis.fte)} · ${action}`;
+    document.getElementById("tbl-hint").textContent = `${range} · FTE ${U.one(d.kpis.fte)} · 选择岗位查看业务线`;
   }
   tbl.addEventListener("click", e => {
-    if (e.target.closest(".ev")) return;
     const tr = e.target.closest("tr[data-pos]"); if (!tr) return;
     pos = tr.dataset.pos === pos ? null : tr.dataset.pos;
     tbl.querySelectorAll("tr[data-pos]").forEach(x => x.classList.toggle("on", x.dataset.pos === pos));
     renderBreakdown(); syncURL(); scatter.set(data);
   });
-  U.bindEditors(tbl, () => load(true));
 
   // ---------- 散点 ----------
   const scatter = XF.Charts.mount(document.getElementById("c-scatter"), (T, d) => {
@@ -113,13 +105,12 @@
     HR.showScope(r.position, `在岗 ${r.heads + r.partners} 人${rate}`, tbl.querySelector("tr.on"));
     const rows = r.lines.map(l => `<tr><td>${esc(l.line)}</td><td class="r">${l.heads}${l.partners ? `<span class="muted"> +${l.partners}</span>` : ""}</td>
       <td class="r tnum">${l.per_head != null ? U.wanNum(l.per_head) : "—"}</td>
-      <td class="r">${!l.accountable || l.mixed ? '<span class="muted">—</span>' : U.ev(U.wanNum(l.expected), { scope: "expect", key: `${r.position}@${l.line}`, field: "expected_per_head", src: l.expected_src, unit: "万元/人·年", label: `${r.position} · ${l.line} · 预期人均产出`, value: l.expected })}</td>
+      <td class="r">${!l.accountable || l.mixed ? '<span class="muted">—</span>' : U.measure(U.wanNum(l.expected), l.expected_src)}</td>
       <td class="r">${l.attain != null ? U.attChip(l.attain) : '<span class="muted">—</span>'}</td>
       <td class="r"><a href="hr-efficiency.html?${XF.toQuery({ pos:r.position, line: [l.line] })}">看该线 →</a></td></tr>`).join("");
     bd.innerHTML = `<div class="card-head"><h3>${esc(r.position)} · 各 BP 线</h3><span class="hint">${esc(r.metric || "支撑岗位")} · 人均为年化</span></div>
       <div class="table-wrap"><table class="data eff"><thead><tr><th>BP 线</th><th class="r">人数</th><th class="r">人均产出</th><th class="r">预期人均</th><th class="r">达成</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }
-  U.bindEditors(bd, () => load(true));
 
   document.getElementById("export").addEventListener("click", () => {
     if (!data) return;
@@ -132,7 +123,7 @@
     XF.ops.replaceDetail("hr-efficiency.html" + (Object.keys(q).length ? "?" + XF.toQuery(q) : ""));
   }
   let requestNumber = 0;
-  async function load(keep) {
+  async function load() {
     const current = ++requestNumber;
     syncURL();
     try {

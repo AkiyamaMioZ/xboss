@@ -343,7 +343,13 @@ class HR(unittest.TestCase):
             self.assertFalse(self.get('edits')['rows'])
         with self.assertRaisesRegex(ValueError,'变更'):
             self.post('import',scope='person',rows=rows)
-        result = self.post('import',scope='person',rows=rows,base=preview['base'])
+        with self.assertRaisesRegex(ValueError,'确认'):
+            self.post('import',scope='person',rows=rows,base=preview['base'])
+        valid = self.post('import',scope='person',rows=rows,dry_run=True)
+        with self.assertRaisesRegex(ValueError,'确认'):
+            self.post('import',scope='person',rows=rows[:1],base=valid['base'],confirmation=valid['confirmation'])
+        self.assertFalse(self.get('edits')['rows'])
+        result = self.post('import',scope='person',rows=rows,base=valid['base'],confirmation=valid['confirmation'])
         with self.assertRaisesRegex(ValueError,'变更'):
             self.post('import',scope='person',rows=rows,base=preview['base'])
         self.assertEqual(result['counts']['changed'], 2)

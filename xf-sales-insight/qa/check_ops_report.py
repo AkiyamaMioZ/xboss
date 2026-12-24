@@ -143,7 +143,8 @@ def sparse(page, reader, directory):
     file = {"name": "单月.csv", "base64": b64encode(raw).decode()}
     preview = page.request.post("/api/ops/preview", data={"files": [file]}).json()
     assert preview["ok"], preview["errors"]
-    assert page.request.post("/api/ops/commit", data={"token": preview["token"]}).ok
+    checks = [g['check'] for g in preview['review']['groups'] if g['check']]
+    assert page.request.post("/api/ops/commit", data=dict(token=preview['token'], checks=checks, reason='核对稀疏台账')).ok
     feed = get(page, "feed")
     assert not feed["current"]["demo"] and len(feed["indicators"]) == 1
     gap = get(page, "detail", id="budget_pressure")["question"]
@@ -168,7 +169,8 @@ def wide(page, reader, directory):
     file = {"name": "大额.csv", "base64": b64encode("\n".join(rows).encode()).decode()}
     preview = page.request.post("/api/ops/preview", data={"files": [file]}).json()
     assert preview["ok"], preview["errors"]
-    assert page.request.post("/api/ops/commit", data={"token": preview["token"]}).ok
+    checks = [g['check'] for g in preview['review']['groups'] if g['check']]
+    assert page.request.post("/api/ops/commit", data=dict(token=preview['token'], checks=checks, reason='核对大额数据')).ok
     for area in ("", office):
         feed = get(page, "feed", office=area)
         q = get(page, "detail", id="budget_pressure", office=area)["question"]

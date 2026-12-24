@@ -6,7 +6,7 @@ def dispatch(method, path, query, body, uid):
     uid = learning._user(uid)
     # One import pipeline at the UI boundary, each business ledger owns its schema,
     # validation, revision history and rollback. Unknown names must never write to ops.
-    if path in ('sources', 'preview', 'commit', 'restore', 'template.xlsx', 'template.csv'):
+    if path in ('sources', 'preview', 'differences', 'commit', 'restore', 'template.xlsx', 'template.csv'):
         names = query.get('domain', [])
         if len(names) > 1 or (names and 'domain' in body and body['domain'] != names[0]):
             raise ValueError('一次只能接入一类数据')
@@ -72,6 +72,8 @@ def dispatch(method, path, query, body, uid):
             return ops_store.suggest(body)
         if path == 'preview':
             return ops_store.preview(body)
+        if path == 'differences':
+            return ops_store.pending_import(body)
         if path == 'commit':
             return ops_store.commit(body)
         if path == 'restore':

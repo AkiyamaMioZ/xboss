@@ -88,6 +88,11 @@ def update(page):
     report = provide(upload('重报.csv', headings + '202611,东部,101,123,130,70'))
     assert report['ok']
     expect(loc('#batch .in-roll-forward')).to_contain_text('1 条原记录未出现')
+    expect(loc('[data-do=commit]')).to_be_disabled()
+    for check in loc('.rev-gate input[type=checkbox]').all():
+        check.check()
+    expect(loc('[data-do=commit]')).to_be_disabled()
+    loc('.rev-reason input').fill('十一月重报，已核对收入和未保留记录')
     fits(page, 320, 390)
     loc('[data-do=commit]').click()
     expect(loc('#in-dialog')).to_contain_text('重报 2 → 1 行')

@@ -1,7 +1,13 @@
 /* 合同详情页：全部 14 个字段 + 同客户其他合同 + 同项目其他合同。 */
 (async function () {
   const { api, fmt, esc } = XF;
-  XF.renderNav("");
+  const source = document.referrer ? new URL(document.referrer) : null;
+  const parent = source?.origin === location.origin && ["/customer.html", "/detail.html"].includes(source.pathname)
+    ? source : new URL(XF.salesURL("detail.html"), location.href);
+  XF.renderNav(parent.pathname.slice(1));
+  const back = document.getElementById("contract-back");
+  back.href = parent.href;
+  if (parent.pathname === "/customer.html") back.textContent = "← 返回客户洞察";
   const meta = await XF.getMeta();
   const L = Object.fromEntries(meta.fields.map(f => [f.key, f.label]));
   const no = new URLSearchParams(location.search).get("no") || "";
@@ -9,7 +15,7 @@
   document.getElementById("jump").addEventListener("submit", e => {
     e.preventDefault();
     const v = new FormData(e.target).get("no").trim();
-    if (v) location.href = `contract.html?no=${encodeURIComponent(v)}`;
+    if (v) location.href = XF.salesURL(`contract.html?no=${encodeURIComponent(v)}`);
   });
   if (!no) { body.innerHTML = `<div class="card empty">请在右上角输入合同号</div>`; return; }
 
@@ -20,7 +26,7 @@
   document.title = `${r.contract_no} · 合同详情`;
 
   const link = (k, v) => {
-    if (k === "customer_name" || k === "customer_code") return `<a href="customer.html?code=${encodeURIComponent(r.customer_code)}">${esc(v)}</a>`;
+    if (k === "customer_name" || k === "customer_code") return `<a href="${esc(XF.salesURL(`customer.html?code=${encodeURIComponent(r.customer_code)}`))}">${esc(v)}</a>`;
     if (k === "project_name") return `<a href="${XF.detailURL({ project_name: v })}">${esc(v)}</a>`;
     if (k === "period") return fmt.period(v);
     if (k === "amount_cny") return `${fmt.yuan(v)} 元`;
@@ -33,7 +39,7 @@
   const table = (rows, empty) => rows.length ? `<div class="table-wrap" style="max-height:360px"><table class="data">
       <thead><tr><th>会计期</th><th>合同号</th><th>销售项目名称</th><th>产品名称</th><th>报表项</th><th class="r">报告金额</th></tr></thead>
       <tbody>${rows.map(x => `<tr><td class="num">${fmt.period(x.period)}</td>
-        <td class="num"><a href="contract.html?no=${encodeURIComponent(x.contract_no)}">${esc(x.contract_no)}</a></td>
+        <td class="num"><a href="${esc(XF.salesURL(`contract.html?no=${encodeURIComponent(x.contract_no)}`))}">${esc(x.contract_no)}</a></td>
         <td>${esc(x.project_name)}</td><td>${esc(x.product_name)}</td><td>${esc(x.report_item_l2)}</td>
         <td class="r">${fmt.yuan(x.amount_cny)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">${empty}</div>`;
 

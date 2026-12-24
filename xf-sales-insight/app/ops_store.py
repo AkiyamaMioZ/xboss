@@ -11,7 +11,7 @@ import secrets
 from threading import Lock
 import time
 
-from . import analytics, learning, ops_io
+from . import analytics, import_review, learning, ops_io
 from .ops_io import COLUMNS, KEYS, LIMITS, SCHEMA, month_end
 
 _DEMO = 'demo-v5-1'
@@ -325,11 +325,16 @@ def preview(body):
         if base != body.get('base'):
             raise ValueError('当前数据版本已变更，请刷新后重新核对按月更新的范围')
         history = _snapshot(str(learning._DB), base)
-    report, tables, demo = ops_io.prepare(body, external=_default() == _EMPTY, history=history)
+    review = import_review.Review()
+    report, tables, demo = ops_io.prepare(body, external=_default() == _EMPTY, history=history,
+                                          duplicate=review.duplicate if body.get('deduplicate') is True else None)
     token = ''
     if report['ok']:
         if previous and not demo and mode == 'replace':
             _replacement_warning(previous, report, tables)
+        old = history or (_snapshot(str(learning._DB), base) if previous else {})
+        import_review.operations(review, old, tables)
+        report['review'] = review.summary()
         token = secrets.token_urlsafe(32)
         q = list(dict.fromkeys(e['message'] for e in report['warnings']))
         if report['warning_count'] > len(report['warnings']):
@@ -342,23 +347,33 @@ def preview(body):
             _STAGED[token] = dict(uid=uid, pending=pending, database=str(learning._DB), base=(base, generation),
                                   expires=time.monotonic() + LIMITS['ttl'], size=sum(report['counts'].values()),
                                   name=report['name'], warnings=q, tables=tables, demo=demo,
-                                  update=deepcopy(report.get('update')))
+                                  update=deepcopy(report.get('update')), review=review)
             _prune()
     return dict(report, base=base, token=token)
 
 
-def commit(body):
+def pending_import(body, *, consume=False):
     token, uid = body.get('token'), learning._user(body.get('uid', 'anon'))
     with _LOCK:
         _prune()
         entry = _STAGED.get(token) if isinstance(token, str) else None
         if not entry or entry['database'] != str(learning._DB) or entry['uid'] != uid:
             raise ValueError('预览已失效或已提交，请重新校验文件')
+        if not consume:
+            return entry['review'].page(body.get('group'), body.get('offset'))
+        audit = entry['review'].confirm(body)
         del _STAGED[token]
+        return entry, audit
+
+
+def commit(body):
+    uid = learning._user(body.get('uid', 'anon'))
+    entry, audit = pending_import(body, consume=True)
     demo, tables = entry['demo'], entry['tables']
     revision = ('example-' if demo else 'ops-') + secrets.token_hex(12)
     meta = _describe(revision, entry['name'], 'import', tables, entry['warnings'],
                      learning._now().strftime('%Y-%m-%d %H:%M'))
+    meta['review'] = audit
     if entry['update']:
         meta['update'] = entry['update']
     with learning._db(True) as cx:

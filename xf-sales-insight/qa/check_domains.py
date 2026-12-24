@@ -24,7 +24,9 @@ def fits(page, widths):
         page.set_viewport_size(dict(width=w,height=844 if w < 768 else 906))
         page.evaluate('() => new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
         issues = page.evaluate("""() => {
-          const bad = [...document.querySelectorAll('.article-head h2,.metric-grid dd, .sub-heading h3, #op-tabs,.nav, .ask-input, #op-scope, .domain-intake:not([hidden]) .in-panel')].filter(e=>e.clientWidth&&e.scrollWidth>e.clientWidth+2);
+          const bad = [...document.querySelectorAll('.article-head h2,.metric-grid dd, .sub-heading h3, .section-inner,.nav, .ask-input, #op-scope, .domain-intake:not([hidden]) .in-panel')].filter(e=>e.clientWidth&&e.scrollWidth>e.clientWidth+2);
+          const tabs = document.querySelector('.section-tabs');
+          if(tabs?.clientWidth && tabs.scrollWidth > tabs.clientWidth+2 && !document.querySelector('.section-more')?.offsetWidth) bad.push(tabs);
           if(document.documentElement.scrollWidth>innerWidth+1)bad.push(document.body);
           return bad.map(e=>[e.tagName,e.className,e.scrollWidth,e.clientWidth,e.innerText.slice(0,30)]);
         }""")
@@ -37,13 +39,14 @@ def questions(page):
     expect(L('#route-items .notice-card')).to_have_count(2)
     L('#stream-pause').click()
     L('[data-dir="1"]').click()
-    choice=L('#route-items a[data-domain=hr]')
+    expect(L('#route-items a[data-domain=hr]')).to_have_count(0)
+    choice=L('#route-items a[data-domain=partner]')
     expect(choice).to_be_visible()
     answer=choice.get_attribute('data-open')
     choice.click()
     expect(L('#op-reading h2')).to_be_visible()
     assert answer==fields(page)['id']
-    assert fields(page)['mode']=='hr'
+    assert fields(page)['mode']=='partner'
     for name, n in [('hr',5),('partner',8)]:
         group=get(page,'domains',domain=name)
         assert len(group['items'])==n
@@ -72,8 +75,11 @@ def questions(page):
     L('#domain-focus').click()
     expect(L('#domain-focus')).to_have_attribute('aria-pressed','true')
     page.goto('/')
-    expect(L('#route-items .notice-card').first).to_have_attribute('data-open','hr_efficiency')
-    L('#route-items a').first.click()
+    expect(L('#route-items .notice-card').first).to_be_visible()
+    expect(L('#route-items a[data-domain=hr]')).to_have_count(0)
+    L('.nav-group[data-group=hr] button.nav-item').click()
+    L('.nav-group[data-group=hr] a[href*="mode=hr"]').click()
+    expect(L('#domain-focus')).to_have_attribute('aria-pressed','true')
     L('#domain-mute').click()
     expect(L('#domain-mute')).to_have_text('恢复推荐')
     assert 'hr_efficiency' not in [x['id'] for x in get(page,'feed',include='domains')['domains']['hr']['items']]
@@ -89,7 +95,7 @@ def questions(page):
     L('#op-text').press('Enter')
     expect(L('#op-period')).to_have_value('202611')
     expect(L('.article-head h2')).to_contain_text('超预算')
-    print('PASS 关注到首页、减少推荐、恢复、换专题与月度查询范围隔离',flush=True)
+    print('PASS 人效关注和恢复、首页入口隔离、换专题与月度查询范围隔离',flush=True)
 
 
 def reading_events(page):
@@ -101,8 +107,8 @@ def reading_events(page):
     expect(page.locator('#domain-focus')).to_be_visible()
     with patch.object(learning, 'events', wraps=learning.events) as events:
         page.wait_for_timeout(1740)
-        page.locator('.related-item[data-topic=partner_owners]').click()
-        expect(page.locator('.queue-entry.chosen')).to_have_attribute('data-topic','partner_owners')
+        page.locator('#op-tabs a[href*="view=dept"]').click()
+        expect(page.locator('#eff-title')).to_have_text('部门人效')
         received = [event for call in events.call_args_list for event in call.args[0].get('items', [])]
         dwell = [x for x in received if x.get('kind')=='dwell' and x.get('item')=='hr_headcount']
         assert len(dwell)==1 and 1500 < dwell[0]['dwell_ms'] <= 120000, dwell
@@ -115,15 +121,19 @@ def round_trip(page):
     page.goto('/insights.html?period=202606&office=上海代表处')
     expect(L('#op-period')).to_have_value('202606')
     expect(L('#op-office')).to_have_value('上海代表处')
-    L('#op-tabs .domain-tab').first.click()
+    expect(L('#op-tabs a[href*="mode=hr"]')).to_have_count(0)
+    L('.nav-group[data-group=hr] button.nav-item').click()
+    L('.nav-group[data-group=hr] a[href*="mode=hr"]').click()
     expect(L('a.queue-entry')).to_have_count(1)
     assert not {'period','office'} & fields(page).keys()
     assert fields(page)['from_period']=='202606' and fields(page)['from_office']=='上海代表处'
     expect(L('.queue-entry.chosen')).to_have_attribute('data-topic','hr_efficiency')
-    L('#op-tabs .domain-tab').last.click()
+    L('.nav-group[data-group=partner] button.nav-item').click()
+    L('.nav-group[data-group=partner] a[href*="mode=partner"]').click()
     expect(L('#domain-focus')).to_be_visible()
     assert fields(page)['mode']=='partner' and fields(page)['from_period']=='202606'
-    L('#op-tabs a').first.click()
+    L('.nav-group[data-group=ops] > button').click()
+    L('.nav-group[data-group=ops] a[href^="insights.html"]').click()
     expect(L('#op-period')).to_have_value('202606')
     expect(L('#op-office')).to_have_value('上海代表处')
     L('.nav-group[data-group=hr] button.nav-item').click()

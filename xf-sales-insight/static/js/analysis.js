@@ -58,7 +58,7 @@
   function syncURL() {
     const q = Object.assign({ period_from: st.from, period_to: st.to }, st.filters,
       { dim: st.dim, split: st.split || "-", ctype: st.ctype, measure: st.measure, top: String(st.top) });
-    history.replaceState(null, "", "analysis.html?" + XF.toQuery(q));
+    XF.replaceSalesURL("analysis.html?" + XF.toQuery(q));
   }
   paintControls();
 

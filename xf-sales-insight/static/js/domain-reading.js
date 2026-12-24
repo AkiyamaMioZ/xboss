@@ -7,14 +7,10 @@
     partner_watch:"动态与名单",partner_relation:"高层关系",partner_actions:"关键动作",partner_people:"关键人物",
     partner_resources:"资源投入",partner_sales:"合同归属",partner_opps:"在途商机",partner_owners:"负责人覆盖"
   };
-  const entryKeys=[["hr","人效分析","人效"],["partner","伙伴问题","伙伴"]];
-  const tabs=(current,financial)=>'<a href="overview.html"><span class="wide-name">销售结果</span><span class="narrow-name">销售结果</span></a>'+entryKeys.map(([key,full,short])=>`<a class="domain-tab" href="${esc(O.carryScope(O.link({mode:key}),financial))}" ${current===key?'aria-current="page"':""}>
-      <span class="wide-name">${full}</span><span class="narrow-name">${short}</span></a>`).join("");
-  O.domainTabs=tabs;
   const tone=q=>!q.available?"neutral":q.severity==="good"?"gain":q.severity;
   const stamp=v=>v.source==="demo"?"演示数据":v.source==="empty"?"暂无数据":"本地导入";
   const layout={hr:"人力",partner:"伙伴"};
-  O.readDomain=async function(page,navModes){
+  O.readDomain=async function(page){
     const domain=page.mode, label=layout[domain],root=$("op-section"),view=$("op-nav"),alert=$("op-feedback");
     let data,selected,dispose,renderId=0;
     const financial=O.returnScope(), restore=url=>esc(O.carryScope(url,financial,context()));
@@ -27,13 +23,13 @@
     const title=domain==="hr"?"人效分析":"伙伴问题";
     document.title=title+" · xBoss";
     document.querySelector(".op-identity h1").textContent=title;
-    $("op-source").href="sources.html#"+domain;
-    $("op-source").textContent="查看资料";
+    $("op-source").removeAttribute("href");
+    $("op-source").textContent="正在读取";
     view.hidden=$("op-ask").hidden=false;
     $("op-model").hidden=true;
-    const mainTabs=navModes.map(([mode,name])=>`<a href="${esc(O.link({...financial,mode}))}"><span class="wide-name">${name}</span><span class="narrow-name">${({"":"今日",links:"关联",library:"问题库",alerts:"提醒",tasks:"跟进",data:"台账"})[mode]}</span></a>`);
-    mainTabs.splice(3,0,tabs(domain,financial));
-    $("op-tabs").innerHTML=mainTabs.join("");
+    $("op-tabs").setAttribute("aria-label",domain==="hr"?"人力资源":"伙伴经营");
+    $("op-tabs").innerHTML=XF.domainTabs[domain].map(([href,name])=>
+      `<a href="${restore(href)}" ${href===O.link({mode:domain})?'aria-current="page"':""}>${name}</a>`).join("");
     const task=$("op-text");
     task.placeholder=domain==="hr"?"查岗位人均产出与达成率":"查伙伴关系、签约或名单命中";
     $("op-ask").onsubmit=async e=>{
@@ -78,18 +74,17 @@
       });
     }
     function draw() {
-      const {label:domainName,as_of,name,items,count,home,intake,question:q}=data;
+      const {label:domainName,as_of,name,items,count,question:q}=data;
       selected=q;
       O.read(q?.available?{id:q.id,topic:domainName}:null);
       O.routeMenus(financial,q?{id:q.id,revision:data.revision}:null);
-      $("op-source").innerHTML=`<i></i>${stamp(data)}${icon("up")}`;
+      $("op-source").innerHTML=`<i></i>${stamp(data)}`;
       $("op-source").title=name;
       $("op-scope").hidden=false;
-      $("op-scope").innerHTML=`<span class="as-of">截至 ${esc(as_of||"未提供")}</span>
-        <a class="op-button" href="${restore(domain==="hr"?"hr-efficiency.html":home)}">${domain==="hr"?"人均效益":"伙伴经营面板"} ${icon("up")}</a>`;
+      $("op-scope").innerHTML=`<span class="as-of">截至 ${esc(as_of||"未提供")}</span>`;
       if (!q) {
         root.innerHTML=`<section class="op-empty"><h2>还没有可分析的${domainName}数据</h2>
-          <a class="op-button primary" href="${intake}">接入台账</a></section>`;
+          <p>请在「数据接入」中补充${label}台账。</p></section>`;
         return;
       }
       document.title=q.title+" · xBoss";
@@ -104,7 +99,6 @@
                <div class="queue-meta"><span class="topic tone-${esc(tone(x))}">${esc(titles[x.id]||domainName)}</span>
                  <small>${!x.available?"资料不足":x.focus==="mute"?"已减少":x.focus==="watch"?"已关注":O.toneName(tone(x))}</small></div>
                <strong>${esc(x.title)}</strong><span>${esc(x.summary)}</span></a>`).join("")}</div>
-            <a href="${esc(intake)}" class="queue-more">核对${label}数据 ${icon("arrow")}</a>
           </div>
         </aside>
         <article class="op-reading" id="op-reading">
@@ -121,7 +115,7 @@
             </div>
             ${q.available?`<dl class="metric-grid" style="--count:${q.evidence.length||1}">${q.evidence.map(e=>
               `<div><dt>${esc(e.label)}</dt><dd>${esc(e.value)}</dd></div>`).join("")}</dl>`:
-                `<a class="op-button soft" href="${esc(intake)}">核对${label}台账 ${icon("up")}</a>`}
+                `<p>请在「数据接入」中核对${label}台账。</p>`}
             ${point?`<div class="op-chart-block">
                <div class="sub-heading"><h3>${esc(q.chart.title)}</h3><span>单位 · ${esc(q.chart.unit)}</span></div>
                <div id="main-chart"></div></div>`:""}
@@ -133,7 +127,7 @@
           <section class="op-panel domain-source">
             <div class="sub-heading"><h3>统计口径</h3><button class="text-link" type="button" id="domain-mute">${q.focus==="mute"?"恢复推荐":"减少推荐"}</button></div>
             <p>${esc(q.note)}</p>
-            <a href="${esc(intake)}" class="text-link">${esc(name)} · ${Number(count).toLocaleString("zh-CN")} ${domain==="hr"?"人":"家"} · ${esc(as_of)} ${icon("up")}</a>
+            <small>${esc(name)} · ${Number(count).toLocaleString("zh-CN")} ${domain==="hr"?"人":"家"} · ${esc(as_of)}</small>
           </section>
           ${data.related?.length?`<section class="op-panel related-panel">
             <div class="sub-heading"><h3>接着看</h3></div>
@@ -178,7 +172,7 @@
         if(token!==renderId)return;
         // Old deep links still open their original question and scope.
         if(domain==="hr")result.items=result.items.filter(x=>x.id===id);
-        result.related=result.related?.filter(x=>x.domain!=="hr" || x.id==="hr_efficiency");
+        result.related=result.related?.filter(x=>x.domain===domain && (domain!=="hr" || x.id==="hr_efficiency"));
         data=result;
         dispose?.();alert.replaceChildren();draw();
         if (selected) {
@@ -190,10 +184,9 @@
         if(token!==renderId)return;
         selected=null;O.read();dispose?.();
         $("op-scope").hidden=true;
-        $("op-source").textContent="查看资料";$("op-source").title="";
+        $("op-source").textContent="未加载";$("op-source").title="";
         root.innerHTML=`<section class="op-empty problem"><h2>${esc(e.message)}</h2>
-          <div><a class="op-button primary" href="${restore(O.link({mode:domain}))}">打开当前版本</a>
-          <a class="op-button" href="sources.html#${domain}">查看版本记录</a></div></section>`;
+          <div><a class="op-button primary" href="${restore(O.link({mode:domain}))}">打开当前版本</a></div></section>`;
       }
     }
     root.addEventListener("click",e=>{

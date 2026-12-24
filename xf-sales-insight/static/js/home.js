@@ -86,7 +86,7 @@
 
   // ---------- 加载 ----------
   function syncURL() {  // URL 即页面状态：Agent 上下文、撤销、分享都依赖它
-    history.replaceState(null, "", "overview.html?" + XF.toQuery(Object.assign(filters(), { seg: state.segMode === "pct" ? "pct" : "" })));
+    XF.replaceSalesURL("overview.html?" + XF.toQuery(Object.assign(filters(), { seg: state.segMode === "pct" ? "pct" : "" })));
   }
   async function load() {
     document.getElementById("scope-text").textContent =

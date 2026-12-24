@@ -217,7 +217,7 @@ def _normalize_person(row):
     return p
 
 
-def prepare(body):
+def prepare(body, *, duplicate=None):
     errors, warnings = [], []
 
     def add(msg, at=None, k='', warn=False):
@@ -230,6 +230,7 @@ def prepare(body):
     as_of = ops_io._date(ops_io._text(body['as_of'], 32)) if body.get('as_of') else None
     records = defaultdict(list)
     file_markers = set()
+    seen = {}
     for _, file, sheet, rows, hidden, marked in ops_io._inputs(body.get('files')):
         if hidden or not rows:
             continue
@@ -286,6 +287,18 @@ def prepare(body):
             if marked and table == 'people' and row.get('demo') != DEMO:
                 add('工作簿含演示标记，自有数据请粘贴到空白模板', loc)
             file_markers.add(marked or row.get('demo') == DEMO)
+            if duplicate is not None:
+                business_keys = ('emp_id',) if table == 'people' else required
+                identity = table, tuple(row[k] for k in business_keys)
+                first = seen.setdefault(identity, row)
+                if first is not row:
+                    diff = [label(k) for k in cols if first.get(k) != row.get(k)]
+                    if diff:
+                        add(f'{title}业务键重复，与{first["origin"]["sheet"]}第{first["origin"]["row"]}行冲突，'
+                            + '请核对' + '、'.join(diff), loc)
+                    else:
+                        duplicate(title, ' · '.join(identity[1]), first, row)
+                    continue
             records[table].append(row)
     if not as_of:
         as_of = learning._now().date().isoformat()

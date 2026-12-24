@@ -133,8 +133,7 @@
           <button type="button" class="btn" data-a="prev" aria-label="上一位（↑）" ${i <= 0 ? "disabled" : ""}>↑</button>
           <button type="button" class="btn" data-a="next" aria-label="下一位（↓）" ${i < 0 || i >= view.length - 1 ? "disabled" : ""}>↓</button>
           <a class="btn" href="hr-roster.html?q=${encodeURIComponent(p.emp_id)}">盘点表</a>`,
-        onSelect: k => { selDim = k; }, onTab: t => { tab = t; syncURL(); },
-        onEdit: async () => { dir = await HR.api("directory", {}); apply(); open(emp); } });
+        onSelect: k => { selDim = k; }, onTab: t => { tab = t; syncURL(); } });
     } catch (err) {
       if (my !== seq) return;
       pane.innerHTML = U.errorBox("画像暂时取不到", "retry2"); document.getElementById("retry2")?.addEventListener("click", () => open(emp));

@@ -1,15 +1,14 @@
-/* The CRM shares the workspace palette and uses its own layout. */
+/* 销售过程、客户列表与拜访录入。页头和页签由 workspace.css 提供。 */
 .crm [hidden]{display:none!important}
 .crm-page,#crm-dialog{--accent:var(--c1);--tint:color-mix(in srgb,var(--accent) 9%,var(--surface));font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.crm-page{max-width:1420px;margin:auto;padding:28px clamp(18px,4vw,66px) 80px}
 .crm :is(.crm-page,#crm-dialog) :is(h1,h2,h3,p){margin:0}
 .crm-page h1{font:700 32px/1.3 var(--serif);letter-spacing:.03em}
 .crm-page h2,#crm-title{font-size:17px;font-weight:650}
-.crm-head,.crm-bar,.crm-block>header,#crm-dialog>header,.crm-actions,.crm-filters,#crm-tabs,.row-actions,.record-line,.chart-label,.mix,#crm-pages,#crm-form footer{display:flex;align-items:center;gap:12px}
-.crm-head,.crm-bar,.crm-block>header,#crm-dialog>header,.chart-label{justify-content:space-between}
+.crm-head,.crm-block>header,#crm-dialog>header,.crm-actions,.crm-filters,.row-actions,.record-line,.chart-label,.mix,#crm-pages,#crm-form footer{display:flex;align-items:center;gap:12px}
+.crm-head,.crm-block>header,#crm-dialog>header,.chart-label{justify-content:space-between}
 .crm-page small,#crm-dialog small,#crm-source,.crm-faint,#crm-info{color:var(--text-2);font-size:12.5px;line-height:1.6}
 #crm-source{margin-top:4px}
-.crm :is(.crm-page,#crm-dialog) :is(input,select,textarea,button){
+.crm :is(.crm-head,#crm-body,#crm-dialog) :is(input,select,textarea,button){
   border:1px solid var(--border-strong);background:var(--surface);border-radius:7px;padding:8px 13px;
   min-height:38px;max-width:100%;min-width:0
 }
@@ -18,17 +17,12 @@
 .crm :is(.crm-page,#crm-dialog) button:disabled{opacity:.45;cursor:default}
 .crm :is(.crm-page,#crm-dialog) button.primary{background:var(--accent);border-color:transparent;color:var(--surface);font-weight:650}
 .crm :is(.crm-page,#crm-dialog) button.primary:hover{filter:brightness(1.1)}
-.crm :is(.crm-page,#crm-dialog) :is(button.text,button.client),.crm #crm-tabs button{
+.crm :is(.crm-page,#crm-dialog) :is(button.text,button.client){
   background:none;border:0;padding:0;min-height:28px;color:var(--accent);font-weight:550;text-align:left;border-radius:2px
 }
 .crm :is(.crm-page,#crm-dialog) button.client{font-weight:650;font-size:15px;color:var(--text);overflow-wrap:anywhere}
 .crm :is(.crm-page,#crm-dialog) button:is(.text,.client):hover{text-decoration:underline;text-underline-offset:4px;color:var(--accent)}
 .crm-page a{color:var(--accent);font-size:13px;font-weight:550}
-.crm-bar{margin:17px 0 18px;border-bottom:1px solid var(--border-strong)}
-#crm-tabs{gap:28px}
-.crm #crm-tabs button{color:var(--text-2);padding:13px 0;position:relative;font-size:15px}
-.crm #crm-tabs button:hover,.crm #crm-tabs button[aria-current]{color:var(--text)}
-#crm-tabs [aria-current]::after{position:absolute;content:"";left:0;right:0;bottom:-1px;height:3px;border-radius:3px;background:var(--brand)}
 .crm .crm-filters select{padding:5px 8px;min-height:33px;font-size:13px}
 .crm-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:18px}
 .crm .crm-page .crm-metrics button,.crm-block,.crm-empty{background:var(--surface);border:1px solid var(--border);border-radius:12px}
@@ -95,7 +89,6 @@
 #crm-error,#crm-form #cancel-plan{color:var(--brand-ink);margin-right:auto}
 #crm-status{position:fixed;bottom:40px;left:50%;transform:translateX(-50%);color:var(--surface);background:var(--text);border-radius:10px;padding:12px 20px;z-index:70}
 @media(max-width:1030px){
-  .crm-page{padding:20px 18px 90px}
   .crm-grid{grid-template-columns:minmax(0,1.6fr) minmax(264px,1fr)}
   .plan-row{grid-template-columns:82px minmax(0,1fr);gap:8px}
   .plan-row .row-actions{grid-column:2;justify-content:flex-start}
@@ -104,14 +97,10 @@
   .customer-row{gap:9px}
 }
 @media(max-width:780px){
-  .crm-page{padding:16px 13px 90px}
-  .crm-head,.crm-bar{align-items:stretch;flex-direction:column;gap:10px}
+  .crm-head{align-items:stretch;flex-direction:column;gap:10px}
   .crm-page h1{font-size:26px}
-  .crm-actions,#crm-tabs{justify-content:space-between;gap:7px}
+  .crm-actions{justify-content:space-between;gap:7px}
   .crm .crm-page .crm-actions button{flex:1;padding:8px 3px;font-size:13px}
-  .crm-bar{margin:10px 0 12px;border:0}
-  #crm-tabs{border-bottom:1px solid var(--border-strong)}
-  .crm #crm-tabs button{font-size:14px;padding:10px 0}
   .crm-filters select{flex:1}
   .crm-metrics{grid-template-columns:1fr 1fr;gap:9px;margin-bottom:11px}
   .crm-metrics span{font-size:13px}

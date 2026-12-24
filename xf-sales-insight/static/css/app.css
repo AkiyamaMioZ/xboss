@@ -2,7 +2,7 @@
    xFusion 经营分析大屏 · 红黑品牌风格
    - 黑色品牌顶栏（浅色 / 深色模式一致），红色只做强调：顶部细条、选中态、KPI 竖线、标题标记
    - 几何感：小圆角（4–6px）、发丝线分隔、几乎不用阴影
-   - 首页在横屏宽屏下一屏铺满不滚动（.screen），其余页面正常滚动
+   - 大屏专题使用 .screen，销售结果默认使用可滚动的 .page
    ===================================================================== */
 
 /* ============ 设计令牌 ============ */
@@ -265,17 +265,17 @@ a.btn { color: var(--text); }
 .board .chart { height: 260px; }
 
 @media (min-width: 1280px) and (min-aspect-ratio: 4/3) and (min-height: 600px) {
-  body.screen-mode { height: 100vh; overflow: hidden; }
-  .screen { height: calc(100vh - var(--nav-h)); display: flex; flex-direction: column; }
-  .screen .board { flex: 1; min-height: 0; grid-template-rows: repeat(3, minmax(0, 1fr)); }
-  .board .card { min-height: 0; }
-  .board .chart { flex: 1; height: auto; min-height: 0; }
+  .screen { display:flex; flex-direction:column; }
+  :fullscreen .sales-overview .page { max-width:none; height:calc(100vh - var(--nav-h)); display:flex; flex-direction:column; padding:10px 14px; }
+  :fullscreen .sales-overview .board { flex:1; grid-template-rows:repeat(3,minmax(155px,1fr)); }
+  :fullscreen .sales-overview .board .card { min-height:0; }
+  :fullscreen .sales-overview .board .chart { flex:1; height:auto; min-height:0; }
 }
 
 /* ============ 二级页面（模块专题） ============ */
 .crumbs { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-3); }
 .crumbs a { color: var(--text-2); }
-.module-nav { display: flex; gap: 6px; }
+.module-nav { display:flex; gap:6px; flex-wrap:wrap; max-width:100%; }
 .module-hero { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; margin-bottom: 12px; }
 .module-hero .chart { height: calc(100vh - 290px); min-height: 420px; max-height: 720px; }
 .stats { display: flex; flex-direction: column; gap: 0; }
@@ -674,7 +674,7 @@ table.data td a:hover { color: var(--brand-ink); text-decoration-color: currentC
   body:not(.lp) .nav-menu {gap:0}
   body:not(.lp) .nav-item {font-size:13px;padding:0 6px}
   body:not(.lp) .nav-drop {max-height:calc(100dvh - var(--nav-h) - 12px);overflow-y:auto}
-  .screen .kpis:has(.kpi:nth-child(5):last-child) .kpi:last-child {grid-column:1 / -1}
+  :is(.screen,.sales-overview) .kpis:has(.kpi:nth-child(5):last-child) .kpi:last-child {grid-column:1 / -1}
 }
 @media(max-width:570px) {
   body:not(.lp) .nav-brand svg, body:not(.lp) .nav .caret {display:none}
@@ -800,7 +800,6 @@ body:not(.lp) :is(.kpi,.card) {box-shadow:none}
 @media(max-width:760px) {
   body .nav .nav-item .nav-full,body .nav .nav-menu > a[href="index.html"],body .nav .nav-item .caret {display:none}
   body .nav .nav-item .nav-short {display:block}
-  body:not(.lp) .nav.sales-nav .nav-brand .title {display:none}
   body:not(.lp) .nav {padding-inline:12px}
   body:not(.lp) .nav .nav-menu {flex:1;justify-content:space-evenly}
   body:not(.lp) .nav .nav-menu .nav-item {font-size:14px;padding-inline:8px}
@@ -837,11 +836,11 @@ body:is(.insights,.intake) {
 
 /* 手机上把提问留在顶栏，避免悬浮按钮盖住图右侧的数值。 */
 @media(max-width:1023px) {
-  body:is(.insights,.intake,.hr-workspace,.pt) .chat-fab {display:none}
-  body:is(.insights,.intake,.hr-workspace,.pt) .nav #nav-agent {display:inline-grid;place-items:center;width:32px;height:32px;padding:0}
-  body:is(.insights,.intake,.hr-workspace,.pt) .nav-right {gap:5px}
+  body:not(.lp) .chat-fab {display:none}
+  body:not(.lp) .nav #nav-agent {display:inline-grid;place-items:center;width:32px;height:32px;padding:0}
+  body:not(.lp) .nav-right {gap:5px}
 }
 @media(max-width:365px) {
-  body:is(.insights,.intake,.hr-workspace,.pt) .nav .nav-menu .nav-item {padding-inline:3px}
-  body:is(.insights,.intake,.hr-workspace,.pt) .nav-right {gap:2px}
+  body:not(.lp) .nav .nav-menu .nav-item {padding-inline:3px}
+  body:not(.lp) .nav-right {gap:2px}
 }

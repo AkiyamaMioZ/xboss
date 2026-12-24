@@ -55,12 +55,15 @@ class Partner(unittest.TestCase):
 
     def commit(self, pending, uid='one'):
         self.assertTrue(pending['ok'], pending['errors'])
-        return self.post('commit', token=pending['token'], base=pending['base'], uid=uid)
+        checks = [g['check'] for g in pending['review']['groups'] if g['check']]
+        return self.post('commit', token=pending['token'], base=pending['base'], uid=uid, checks=checks, reason='测试换版')
 
     def hr_import(self, text=OWNERS):
         prev = hr_api.dispatch('POST', 'preview', {}, dict(files=[upload('人员.csv', text)], as_of='2026-02-28'), 'one')
         self.assertTrue(prev['ok'], prev['errors'])
-        return hr_api.dispatch('POST', 'commit', {}, dict(token=prev['token'], base=prev['base']), 'one')
+        checks = [g['check'] for g in prev['review']['groups'] if g['check']]
+        return hr_api.dispatch('POST', 'commit', {}, dict(token=prev['token'], base=prev['base'],
+                                                         checks=checks, reason='测试人员切换'), 'one')
 
     def sales(self, *rows):
         path = self.folder / 'contracts.csv'

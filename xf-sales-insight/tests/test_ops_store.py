@@ -88,7 +88,9 @@ class StoreTests(unittest.TestCase):
     def save(self, *files, **options):
         result = self.preview(*files, **options)
         self.assertTrue(result['ok'], result['errors'])
-        return store.commit(dict(token=result['token'], uid=options.get('uid', 'anon')))['current']
+        checks = [g['check'] for g in result['review']['groups'] if g['check']]
+        return store.commit(dict(token=result['token'], uid=options.get('uid', 'anon'),
+                                 checks=checks, reason='核对测试版本'))['current']
 
     def test_demo_scopes_and_independent_reconciliation(self):
         data = store.snapshot()
@@ -582,7 +584,7 @@ class StoreTests(unittest.TestCase):
         self.assertFalse(p['ok'])
         self.assertIn('更新后超过', str(p['errors']))
 
-    def test_replace_only_warns_about_omitted_periods_confirmed_token_is_exact_and_one_time(self):
+    def test_replace_requires_approval_for_omitted_periods_confirmed_token_is_exact_and_one_time(self):
         first = self.save(rows(dict(ledger=[ledger(), ledger(12, '202610', '华南')], projects=[project()])))
         batch = rows([ledger(8)])
         p = self.preview(batch, name='十一月修订')
@@ -594,6 +596,9 @@ class StoreTests(unittest.TestCase):
         p['name'] = '改写预览'
         # 提交只采用预览中已校验的行和名称，调用方不能通过改回显或重复提交换掉内容。
         changed = dict(token=p['token'], name='改写提交', files=[rows([ledger(666)])])
+        with self.assertRaisesRegex(ValueError, '关键变更'):
+            store.commit(changed)
+        changed.update(checks=[g['check'] for g in p['review']['groups'] if g['check']], reason='十一月修订')
         active = store.commit(changed)['current']
         self.assertEqual(active['name'], '十一月修订')
         self.assertEqual(active['periods'], ['202611'])

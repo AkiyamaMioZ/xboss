@@ -91,7 +91,10 @@
         .finally(()=>{if(data===snapshot&&$("partner-summary"))$("partner-summary").innerHTML=summary();});
     }catch(e){
       data=null;
-      $("crm-actions").hidden=$("crm-bar").hidden=true;
+      $("crm-actions").hidden=true;
+      $("crm-bar").hidden=false;
+      $("crm-tabs").innerHTML=Object.entries(tabs).map(([k,label])=>
+        `<a href="sales.html${k==="home"?"":"?view="+k}" ${view===k?'aria-current="page"':""}>${label}</a>`).join("");
       $("crm-source").textContent="未能读取销售台账";
       panel.innerHTML=empty(esc(e.message)+' <button data-do="retry">重新加载</button>');
     }finally{

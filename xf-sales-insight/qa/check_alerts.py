@@ -258,7 +258,8 @@ def channels(page, store):
         source = ('会计期,代表处,收入（元）,收入目标（元）\n' + body).encode()
         preview = store.preview({'files': [{'name': '月度经营.csv', 'base64': b64encode(source).decode()}]})
         assert preview['ok'], preview
-        return store.commit({'token': preview['token']})['current']['revision']
+        checks = [g['check'] for g in preview['review']['groups'] if g['check']]
+        return store.commit(dict(token=preview['token'], checks=checks, reason='复核测试提醒'))['current']['revision']
 
     demo = store.current()['revision']
     first = install('202611,北京代表处,849999.99,1000000\n202611,上海代表处,850000,1000000\n'

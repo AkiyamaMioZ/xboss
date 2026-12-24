@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>数据维护 · xBoss 人力资源</title>
+  <title>人效录入 · 数据接入 · xBoss</title>
   <script>try{var t=new URLSearchParams(location.search).get("theme")||localStorage.getItem("xf-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
   <link rel="icon" href="img/favicon.svg">
   <link rel="stylesheet" href="css/app.css">
@@ -15,17 +15,17 @@
   <script src="js/operations.js"></script>
   <script src="js/hr-common.js"></script>
   <script src="js/hr-ui.js"></script>
+  <link rel="stylesheet" href="css/workspace.css">
 </head>
 <body class="screen-mode hr-workspace hr2">
   <main class="screen">
     <div class="screen-head">
       <div class="title-block">
         <span class="eyebrow">Data Maintenance</span>
-        <h1>数据维护</h1>
+        <h1>人效录入</h1>
         <div class="sub">调整当前目标与产出，保留每次修改记录</div>
       </div>
       <div class="toolbar">
-        <a class="btn ghost" href="sources.html#hr">接入人员台账 ↗</a>
         <div class="tabs2" role="tablist" id="tabs">
           <button type="button" role="tab" data-tab="line">BP 线目标</button>
           <button type="button" role="tab" data-tab="expect">岗位预期</button>
@@ -41,7 +41,10 @@
       <div class="card grow" id="left" data-module-id="hr_data_grid">
         <div class="card-head"><h3 id="grid-title">表格</h3>
           <div class="tools"><input class="input hidden" id="grid-q" type="search" placeholder="筛选" style="height:28px;width:180px" aria-label="筛选表格">
-            <span class="hint" id="grid-hint"></span><button class="btn ghost hidden" id="discard" type="button">放弃修改</button>
+            <span class="hint" id="grid-hint"></span>
+            <span id="aggregate-lines" class="hidden"></span>
+            <button type="button" id="aggregate-mode" class="btn hidden">跨线分摊</button>
+            <button class="btn ghost hidden" id="discard" type="button">放弃修改</button>
             <button class="btn primary hidden" id="save" type="button">保存</button></div></div>
         <div class="hr-grid-filter" id="grid-filter" role="group" aria-label="按台账内容筛选"></div>
         <div class="table-wrap"><table class="data grid-ed" id="grid"></table></div>

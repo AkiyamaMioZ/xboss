@@ -152,7 +152,8 @@ class Handover(Workspace):
         return report
 
     def adopt(self, preview, **options):
-        version = ops_store.commit(dict(uid=self.uid, token=preview['token'], **options))
+        checks = [g['check'] for g in preview['review']['groups'] if g['check']]
+        version = ops_store.commit(dict(uid=self.uid, token=preview['token'], checks=checks, reason='测试重报', **options))
         self.assertNotIn('私有事项', str(version))
         return version['current']['revision']
 

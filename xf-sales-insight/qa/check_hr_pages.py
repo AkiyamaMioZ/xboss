@@ -21,7 +21,8 @@ PAGES = ('hr-cockpit', 'hr-plan', 'hr-efficiency', 'hr-people', 'hr', 'hr-module
 def opened(page):
     page.wait_for_function("() => window.hrReady")
     expect(page.locator('.hr-source')).to_be_visible()
-    assert page.locator('.nav').get_attribute('data-section') == 'hr'
+    section = 'sources' if urlsplit(page.url).path.endswith('/hr-data.html') else 'hr'
+    assert page.locator('.nav').get_attribute('data-section') == section
     assert not re.search(r'\b(undefined|null|NaN|Infinity)\b|暂时取不到|加载失败', page.locator('main').inner_text()), page.url
 
 
@@ -118,22 +119,7 @@ def overview(page):
 
 def plan_and_productivity(page):
     go(page, 'hr-plan')
-    cell = page.locator('#tbl [data-line="网络业务部"] .ev[data-field=hc_plan]')
-    baseline = cell.get_attribute('data-value')
-    cell.click()
-    page.locator('#ev-v').fill('12,3')
-    page.locator('.ev-pop [data-a=save]').click()
-    expect(page.locator('.ev-err')).to_contain_text('请输入')
-    page.locator('#ev-v').fill('89')
-    page.locator('#ev-n').fill('本机验收')
-    page.locator('.ev-pop [data-a=save]').click()
-    expect(cell).to_have_attribute('data-value','89')
-    page.reload()
-    opened(page)
-    expect(cell).to_have_attribute('data-src','manual')
-    cell.click()
-    page.locator('.ev-pop [data-a=reset]').click()
-    expect(cell).to_have_attribute('data-value',baseline)
+    expect(page.locator('#tbl .ev')).to_have_count(0)
     page.locator('#follow .who').first.click()
     expect(page.locator('.pd .pf')).to_be_visible()
     page.keyboard.press('Escape')
@@ -142,18 +128,33 @@ def plan_and_productivity(page):
     assert len(rows) == 9 and '投入产出比' in rows[0]
     page.locator('#tbl tr[data-pos="客户经理"] td').first.click()
     expect(page.locator('#breakdown table tr a')).to_have_count(5)
-    cell = page.locator('#tbl [data-pos="客户经理"] .ev[data-field=output_ytd]')
+    expect(page.locator('main .ev, main a[href^="hr-data"]')).to_have_count(0)
+    expect(page.locator('.eff-tabs a[href*="mode=hr"]')).to_be_visible()
+    page.locator('.nav-menu a[href="sources.html"]').click()
+    page.locator('.in-tabs a[href="#hr"]').click()
+    expect(page.locator('#hr .domain-total')).to_be_visible()
+    expect(page.locator('#hr a[href*="mode=hr"], #hr a[href^="hr-efficiency"]')).to_have_count(0)
+    page.locator('.in-tabs a[href="hr-data.html"]').click()
+    opened(page)
+    expect(page.locator('main a[href^="hr-efficiency"]')).to_have_count(0)
+    page.locator('[data-tab="output"]').click()
+    page.locator('#aggregate-mode').click()
+    cell = page.locator('#grid .ev[data-position="客户经理"]')
     cell.click()
     expect(page.locator('.ev-hint')).to_contain_text('5 条')
+    page.locator('#ev-v').fill('12,3')
+    page.locator('.ev-pop [data-a=save]').click()
+    expect(page.locator('.ev-err')).to_contain_text('请输入')
     page.locator('#ev-v').fill('8000.112233')
     page.locator('.ev-pop [data-a=save]').click()
     expect(cell).to_have_attribute('data-value','8000.112233')
     page.reload()
     opened(page)
+    page.locator('#aggregate-mode').click()
     expect(cell).to_have_attribute('data-src','manual')
-    select(page, '#f-line', '网络业务部')
-    expect(page.locator('#tbl .ev[data-lines="网络业务部"]').first).to_be_visible()
-    print('Plan editor, reset, action owner and cross-team allocation passed.', flush=True)
+    select(page, '#aggregate-lines', '网络业务部')
+    expect(page.locator('#grid .ev[data-lines="网络业务部"]').first).to_be_visible()
+    print('Read-only analysis, intake navigation and cross-team allocation passed.', flush=True)
 
 
 def people(page):

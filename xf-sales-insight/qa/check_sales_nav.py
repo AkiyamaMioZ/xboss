@@ -103,7 +103,7 @@ def walk(page, external, touch):
 
     def enter(href):
         press('.nav-group[data-group=ops] > button')
-        press(f'.nav-drop a[href="{href}"]')
+        press(f'.nav-drop a[href^="{href}"]')
 
     def home():
         expect(loc('#month-stamp')).to_contain_text('2031 年 3 月')
@@ -113,8 +113,8 @@ def walk(page, external, touch):
         expect(loc('#figures')).not_to_be_visible()
 
     def sales():
-        expect(page).to_have_title('销售结果驾驶舱 · 经营发现 · xBoss')
-        expect(loc('.sales-nav .nav-group.active a[aria-current=page]')).to_have_attribute('href', 'index.html?mode=sales')
+        expect(page).to_have_title('销售结果驾驶舱 · xBoss')
+        expect(loc('.sales-nav')).to_have_attribute('data-section', 'home')
         expect(loc('#topic')).to_have_attribute('placeholder', '问销售合同、产品或客户…')
         expect(loc('.measure-source')).to_have_text(label+' · '+period)
         expect(loc('#month-values')).not_to_be_visible()
@@ -123,7 +123,8 @@ def walk(page, external, touch):
 
     page.goto('/?scene=road')
     home()
-    enter('index.html?mode=sales')
+    expect(loc('.nav-group[data-group=ops] a[href*="mode=sales"]')).to_have_count(0)
+    page.goto('/index.html?mode=sales')
     sales()
     for size in sizes:
         layout(page, *size)
@@ -147,10 +148,19 @@ def walk(page, external, touch):
     press('.drill [data-a=close]')
     enter('overview.html')
     expect(loc('h1')).to_have_text('销售结果')
+    expect(loc('.section-back')).to_have_attribute('href', 'insights.html')
+    expect(loc('.section-tabs [aria-current]')).to_have_text('销售结果')
     expect(loc('#kpis')).not_to_be_empty()
     expect(loc('.sales-source:visible,#nav-source:visible')).to_have_text(label)
     for size in sizes:
         layout(page, *size)
+        expect(loc('.section-back')).to_be_in_viewport(ratio=.98)
+        expect(loc('.section-tabs [aria-current]')).to_be_in_viewport(ratio=.98)
+    if touch:
+        press('.section-more')
+        expect(loc('.section-more')).to_have_attribute('aria-expanded', 'true')
+        press('.section-tabs [data-sales="analysis.html"]')
+        expect(loc('.section-tabs [aria-current]')).to_have_text('多维分析')
     enter('detail.html')
     expect(loc('#tbl tbody tr td a').first).to_be_visible()
     expect(loc('.sales-source:visible,#nav-source:visible')).to_have_text(label)

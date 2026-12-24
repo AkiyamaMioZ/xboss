@@ -30,7 +30,7 @@
   document.querySelector("#clist tbody").addEventListener("click", e => {
     const tr = e.target.closest("tr[data-code]"); if (!tr) return;
     current = tr.dataset.code;
-    history.replaceState(null, "", `customer.html?code=${encodeURIComponent(current)}`);
+    XF.replaceSalesURL(`customer.html?code=${encodeURIComponent(current)}`);
     renderList(); loadProfile();
   });
 
@@ -100,7 +100,7 @@
     document.getElementById("p-tbl").innerHTML = `
       <thead><tr><th>会计期</th><th>合同号</th><th>销售项目名称</th><th>产品段</th><th>产品名称</th><th>报表项</th><th>代表处</th><th class="r">报告金额</th></tr></thead>
       <tbody>${d.contracts.map(r => `<tr><td class="num">${fmt.period(r.period)}</td>
-        <td class="num"><a href="contract.html?no=${encodeURIComponent(r.contract_no)}">${esc(r.contract_no)}</a></td>
+        <td class="num"><a href="${esc(XF.salesURL(`contract.html?no=${encodeURIComponent(r.contract_no)}`))}">${esc(r.contract_no)}</a></td>
         <td>${esc(r.project_name)}</td><td>${esc(r.product_seg)}</td><td>${esc(r.product_name)}</td>
         <td>${esc(r.report_item_l2)}</td><td>${esc(r.rep_office)}</td><td class="r">${fmt.yuan(r.amount_cny)}</td></tr>`).join("")}</tbody>`;
   }

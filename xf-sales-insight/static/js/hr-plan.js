@@ -1,5 +1,4 @@
-/* 战略到人：SP（洞察 / 预测 / 定位 / 目标）→ BP（按行业）→ 组织配置（HC）→ 个人目标与关键动作。
- * BP 线的年度目标、实际收入、HC 预算都可以直接点数字修改（保存为手工值，带来源标记，可在修订记录里撤销）。 */
+/* 按业务线核对目标和进度。 */
 (async function () {
   const { esc } = XF;
   const U = HRUI;
@@ -31,21 +30,19 @@
       const ph = s.per_head != null ? `${U.wanNum(s.per_head)} <span class="muted">/ ${U.wanNum(s.expected_per_head)}</span>` : `<span class="muted">—</span>`;
       return `<tr data-line="${esc(s.line)}" class="${s.line === sel ? "on" : sel ? "dim" : ""}">
         <td class="ln"><b>${esc(s.line)}</b><span>${esc(s.bg)}</span></td>
-        <td class="r">${s.support ? '<span class="muted">—</span>' : U.ev(U.wan(s.target_rev), { scope: "line", key: s.line, field: "target_rev", src: s.target_src, unit: "万元", label: `${s.line} · 年度收入目标`, value: s.target_rev })}</td>
-        <td class="r">${s.support ? '<span class="muted">—</span>' : U.ev(U.wan(s.actual_rev), { scope: "line", key: s.line, field: "actual_rev", src: s.actual_src, unit: "万元", label: `${s.line} · 实际收入（年初至今）`, value: s.actual_rev, hint: "演示版按同名经营单元汇总，自有台账只使用已确认的收入。" })}</td>
+        <td class="r">${s.support ? '<span class="muted">—</span>' : U.measure(U.wan(s.target_rev), s.target_src)}</td>
+        <td class="r">${s.support ? '<span class="muted">—</span>' : U.measure(U.wan(s.actual_rev), s.actual_src)}</td>
         <td class="r">${s.support ? '<span class="muted">—</span>' : `<div class="att">${U.attChip(s.attain)}${U.bullet(s.actual_rev, s.progress_target, U.statusOf(s.attain))}</div>`}</td>
-        <td class="r">${U.ev(String(s.hc_plan ?? "—"), { scope: "line", key: s.line, field: "hc_plan", src: s.hc_src, unit: "人", label: `${s.line} · HC 预算（正式员工）`, value: s.hc_plan })}</td>
+        <td class="r">${U.measure(String(s.hc_plan ?? "—"), s.hc_src)}</td>
         <td class="r">${s.formal}${s.partners ? `<span class="muted"> +${s.partners}</span>` : ""} ${gapChip}</td>
         <td class="r tnum">${ph}</td>
         <td><span class="verdict" title="${esc(s.verdict.text)}"><span class="dot ${s.verdict.status}"></span>${verdictHtml(s.verdict.text)}</span></td></tr>`;
     }).join("")}</tbody>`;
   }
   tbl.addEventListener("click", e => {
-    if (e.target.closest(".ev")) return;
     const tr = e.target.closest("tr[data-line]"); if (!tr) return;
     sel = tr.dataset.line === sel ? null : tr.dataset.line; load(true);
   });
-  U.bindEditors(tbl, () => load(true));
 
   // ---------- 象限图 ----------
   const quad = XF.Charts.mount(document.getElementById("c-quad"), (T, lines) => {

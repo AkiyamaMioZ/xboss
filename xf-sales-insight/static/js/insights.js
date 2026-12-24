@@ -10,13 +10,12 @@
   let discovered, disposePlot, toastTimer, activeTab="全部", libraryTopic="", libraryFilter="", libraryText="";
   const changeName={new:"本月新预警",ongoing:"同题连续预警",clear:"本月未再触发"};
   const topics={"预算费用":"budget","订收回":"flow","应收风险":"ar","投入产出":"roi","KPI达成":"kpi","固定码项目":"project"};
-  const navModes=[["","今日推荐","radar"],["links","关联发现","link"],["library","问题库","library"],["alerts","个人提醒","bell"],["tasks","跟进清单","task"],["data","经营台账","table"]];
   O.art=topic=>{
     const scene=({"人力资源":"lake",hr:"lake",partner:"road","应收风险":"lake","固定码项目":"space","KPI达成":"space","订收回":"lake"})[topic]||"road";
     return `<figure aria-hidden="true" class="report-print"><img src="img/edition/${scene}.svg" width="360" height="190" alt=""></figure>`;
   };
   if(["hr","partner"].includes(params().mode)){
-    O.readDomain(params(),navModes);
+    O.readDomain(params());
     return;
   }
   const route=(fields={})=>O.link({...scope(feed),...fields});
@@ -36,14 +35,30 @@
     if (!same) history[replace?"replaceState":"pushState"](null,"",url);
     return load({reset:!same,refresh});
   }
+  // 即使月报尚未接入，也能返回首页或切到独立的合同页。
+  function reportTabs(selected, financial, counts={}) {
+    $("op-nav").hidden=false;
+    $("op-tabs").innerHTML=XF.opsTabs.map(([mode,name,href])=>{
+      if(href)return `<a href="${href}" data-sales="${href}">${name}</a>`;
+      const count=counts[mode];
+      return `<a ${financial?'data-route=""':""} href="${esc(O.link({...financial,mode}))}" ${mode===selected?'aria-current="page"':""}>${name}${count?`<small>${count}</small>`:""}</a>`;
+    }).join("");
+    XF.routeSales(financial?{...financial,mode:selected,id:!selected && byId.has(page.id)?page.id:""}:{});
+  }
+  function unavailable() {
+    $("op-scope").hidden=$("op-ask").hidden=true;
+    $("op-model").textContent="";
+    reportTabs(params().mode||"");
+  }
   function screenProblem(e) {
+    unavailable();
     section.innerHTML=`<div class="op-empty problem">${icon("info")}<h2>${esc(e.message)}</h2>
       <p>当前页面没有替换您的筛选条件。</p>
       <div><a class="op-button primary" href="insights.html">查看当前版本</a>
       <a class="op-button" href="sources.html#history">核对版本</a></div></div>`;
   }
   function empty() {
-    $("op-nav").hidden=$("op-scope").hidden=$("op-ask").hidden=true;
+    unavailable();
     section.innerHTML=`<div class="op-empty problem">${icon("table")}<h2>先接入经营数据</h2>
       <p>已接入的销售合同可在销售结果中查看。导入月度经营、应收或项目表后，这里会显示相应的发现。</p>
       <div><a class="op-button primary" href="sources.html">接入数据</a>
@@ -51,7 +66,7 @@
   }
   function header() {
     const {current,office,period,tasks}=feed;
-    $("op-scope").hidden=$("op-nav").hidden=$("op-ask").hidden=false;
+    $("op-scope").hidden=$("op-ask").hidden=false;
     $("op-source").innerHTML=`<i></i>${O.demo(feed)?"演示数据":esc(current.name)}${icon("up")}`;
     $("op-source").title=current.name;
     const option=(v,label,chosen)=>`<option value="${esc(v)}" ${v===chosen?"selected":""}>${esc(label)}</option>`;
@@ -59,14 +74,8 @@
     $("op-office").innerHTML=option("","全部代表处",office)+current.offices.map(o=>option(o,o,office)).join("");
     const pending=tasks.filter(t=>t.state==="open").length;
     const hits=feed.alerts.filter(x=>x.matches).length;
-    const compact={"":"今日",links:"关联",library:"问题库",alerts:"提醒",tasks:"跟进",data:"台账"};
-    const tabs=navModes.map(([mode,name])=>{
-      const count=mode==="tasks"?pending:mode==="library"?feed.size:mode==="alerts"?hits:"";
-      return `<a data-route="" href="${esc(route({mode}))}" ${mode===page.mode?'aria-current="page"':""}><span class="wide-name">${name}</span><span class="narrow-name">${compact[mode]}</span>${count?`<small>${count}</small>`:""}</a>`;
-    });
     O.routeMenus(scope(feed));
-    tabs.splice(3,0,O.domainTabs(null,scope(feed)));
-    $("op-tabs").innerHTML=tabs.join("");
+    reportTabs(page.mode,scope(feed),{tasks:pending,library:feed.size,alerts:hits});
     $("op-feedback").innerHTML="";
     document.body.dataset.view=page.mode||"feed";
     $("ask-anchor").innerHTML=`<b>${esc(office || "全部代表处")}</b><small>${esc(period)}</small>`;
@@ -80,7 +89,7 @@
     if(reset) window.scrollTo({top:0,behavior:"instant"});
     const id=++request;
     let view=params();
-    if (!navModes.some(([name])=>name===(view.mode||""))) view.mode="";
+    if (!XF.opsTabs.some(([mode])=>mode===(view.mode||""))) view.mode="";
     view.mode ||= "";
     question=null;related=[];detailAI={};discovered=null;
     $("ask-help").hidden=true;
@@ -140,7 +149,6 @@
     } catch(e) {
       if (id!==request) return;
       disposePlot?.();O.read();question=null;feed=null;
-      $("op-nav").hidden=$("op-scope").hidden=$("op-ask").hidden=true;
       $("op-source").textContent="核对接入";
       screenProblem(e);
     }
@@ -757,10 +765,6 @@ q:page.mode==="library"?libraryText:""});
         }else if(!document.querySelector("dialog[open]") && feed.today!==new Date().toLocaleDateString("sv-SE",{timeZone:"Asia/Shanghai"}))load({refresh:true});
       }).catch(()=>{});
     });
-    const refreshHead=()=>{
-      document.querySelector(".op-header").classList.toggle("raised",window.scrollY>24);
-    };
-    window.addEventListener("scroll",refreshHead,{passive:true});refreshHead();
     R.init(()=>{
       if (page.key && !new URLSearchParams(location.search).get("key"))return;
       if (page.key && feed) {

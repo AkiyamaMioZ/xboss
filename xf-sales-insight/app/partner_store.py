@@ -6,7 +6,7 @@ import secrets
 from threading import Lock
 import time
 
-from . import analytics, learning, ops_io, partner_io
+from . import analytics, import_review, learning, ops_io, partner_io
 
 _STAGED, _CACHE = OrderedDict(), OrderedDict()
 _LOCK = Lock()
@@ -120,12 +120,14 @@ def _warnings(data, meta):
 
 
 def preview(uid, body):
-    previous = sources()
+    current = read()
+    previous = current if current.meta['source'] == 'import' else None
+    review = import_review.Review()
     report = dict(columns=['伙伴名称', '负责人工号', '类别', '认证级别', '来源表', '行号'], rows=[],
                   count=0, name='', as_of='', source='import', errors=[], warnings=[], sheets=[])
     token = ''
     try:
-        data, meta, issues = partner_io.prepare(body)
+        data, meta, issues = partner_io.prepare(body, duplicate=review.duplicate if body.get('deduplicate') is True else None)
     except ValueError as err:
         report['errors'].append(dict(row=0, field='', message=str(err)))
     else:
@@ -134,22 +136,24 @@ def preview(uid, body):
                           for r in data['rows'][:6]]
         if not report['errors']:
             report['warnings'].extend(_warnings(data, meta))
-            if previous['current']['source'] == 'import':
+            if previous:
                 report['warnings'].insert(0, dict(message='本次按整批替换伙伴台账。旧版及快捷记录可从版本记录恢复。',
                                                   field='', row=0))
+            import_review.partners(review, previous, data)
+            report['review'] = review.summary()
             token = secrets.token_urlsafe(32)
             with _LOCK:
                 _STAGED[token] = dict(uid=uid, db=str(learning._DB.resolve()), meta=meta, data=data,
-                                      base=previous['base'], until=time.monotonic() + ops_io.LIMITS['ttl'],
+                                      base=current.base, review=review, until=time.monotonic() + ops_io.LIMITS['ttl'],
                                       size=sum(len(d) for d in data.values()))
                 _expire()
                 if token not in _STAGED:
                     report['errors'].append(dict(row=0, field='', message='本次台账展开后超过 10 万条，请精简后重试'))
                     token = ''
-    return dict(report, ok=bool(token), token=token, base=previous['base'], demo=report['source'] == 'demo')
+    return dict(report, ok=bool(token), token=token, base=current.base, demo=report['source'] == 'demo')
 
 
-def commit(uid, body):
+def pending_import(uid, body, *, consume=False):
     token = body.get('token')
     with _LOCK:
         _expire()
@@ -158,9 +162,17 @@ def commit(uid, body):
             raise ValueError('伙伴预览已失效，请重新校验')
         if body.get('base') != info['base']:
             raise ValueError('请确认预览时的伙伴版本')
+        if not consume:
+            return info['review'].page(body.get('group'), body.get('offset'))
+        audit = info['review'].confirm(body)
         del _STAGED[token]
+        return info, audit
+
+
+def commit(uid, body):
+    info, audit = pending_import(uid, body, consume=True)
     revision = 'pt-' + secrets.token_hex(12)
-    meta = dict(info['meta'], revision=revision, demo=info['meta']['source'] == 'demo',
+    meta = dict(info['meta'], revision=revision, review=audit, demo=info['meta']['source'] == 'demo',
                 created=learning._now().strftime('%Y-%m-%d %H:%M'))
     with learning._db(True) as cx:
         if info['base'] != _active(cx)[1]:

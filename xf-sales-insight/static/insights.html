@@ -15,13 +15,17 @@
   <script src="js/drill.js"></script>
   <script src="js/operations.js"></script>
   <script src="js/ops-chart.js"></script>
+  <link rel="stylesheet" href="css/workspace.css">
 </head>
 <body class="insights">
   <main class="op-page" id="main">
     <header class="op-header">
       <div class="op-identity">
         <h1>经营发现</h1>
-        <a href="sources.html" id="op-source"></a>
+        <div class="workspace-caption">
+          <a href="sources.html" id="op-source"></a>
+          <button class="op-engine" id="op-model" title="本机模型运行状态"></button>
+        </div>
       </div>
       <form id="op-ask" autocomplete="off" hidden>
         <span id="ask-anchor"></span>
@@ -38,9 +42,8 @@
         <button id="op-report" class="op-button" title="导出当前范围的经营简报" aria-label="导出经营简报"><i data-ic="download"></i><span>导出简报</span></button>
       </div>
     </header>
-    <div class="op-nav" id="op-nav" hidden>
+    <div id="op-nav" hidden>
       <nav aria-label="经营发现视图" id="op-tabs"></nav>
-      <button class="op-engine" id="op-model" title="本机模型运行状态"></button>
     </div>
     <div id="op-feedback" role="status"></div>
     <div id="op-section">

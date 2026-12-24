@@ -105,6 +105,9 @@ def tables(page):
     files.set_input_files(tsv)
     expect(loc("[data-do=commit]")).to_be_visible()
     # A different tab changes the active version between preview and adoption.
+    for check in loc('.rev-gate input[type=checkbox]').all():
+        check.check()
+    loc('.rev-reason input').fill('复核整批替换')
     current = page.request.get("/api/ops/sources").json()["current"]["revision"]
     assert page.request.post("/api/ops/restore", data={"revision": original, "base": current}).ok
     loc("[data-do=commit]").click()

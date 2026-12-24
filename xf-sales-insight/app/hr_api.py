@@ -45,6 +45,8 @@ def dispatch(method, path, query, body, uid):
     if method == 'POST':
         if path == 'preview':
             return hr_store.preview(uid, body)
+        if path == 'differences':
+            return hr_store.pending_import(uid, body)
         if path == 'commit':
             return hr_store.commit(uid, body)
         if path == 'restore':

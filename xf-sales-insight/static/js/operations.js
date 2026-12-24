@@ -45,13 +45,7 @@
   const get = (path, params={}) => XF.api("ops/"+path, {...params,uid:XF.uid()});
   const post = (path, params={}) => XF.post("ops/"+path,params);
   const demo = f => f.current.source==="demo" || f.current.revision.startsWith("example-");
-  function link(fields) {
-    const sp = new URLSearchParams();
-    for (const key of ["mode","period","office","id","revision","source","metric","window","basis","rule","op","value","key","also","topic","q","view"]) {
-      if (fields[key]) sp.set(key,fields[key]);
-    }
-    return "insights.html"+(sp.size ? "?"+sp : "");
-  }
+  const link = XF.insightURL;
   // Return to a financial view without applying its filters to a different snapshot.
   function returnScope(search=location.search) {
     const params=new URLSearchParams(search);
@@ -92,7 +86,7 @@
     history.replaceState(null,"",carryScope(url,back?.financial,back?.question));
   }
   function routeMenus(financial,question) {
-    const selectors='.nav-menu a[href^="insights.html"],.nav-menu [data-group="hr"] a,.nav-menu [data-group="partner"] a, .wr-eyebrow a[href^="insights.html"], #hr-questions';
+    const selectors='.nav-menu a[href^="insights.html"],.nav-menu [data-group="hr"] a,.nav-menu [data-group="partner"] a,.section-back,.section-tabs:not(#op-tabs) a,.wr-eyebrow a[href^="insights.html"],#hr-questions';
     for (const a of document.querySelectorAll(selectors)) {
       a.dataset.original ||= a.getAttribute("href");
       const name=a.dataset.original;

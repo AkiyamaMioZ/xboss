@@ -48,7 +48,7 @@
     let cells = "";
     if (!boxed.length) {
       cells = `<div class="nb-empty"><div>${!data.rows.some(r => r.emp_type === "正式") ? "当前范围没有正式员工。" : data.potReady ? "还没有绩效与潜力分同时齐全的记录。" : "当前范围没有已确认的潜力分。"}<br>
-        <a href="hr-roster.html?${XF.toQuery({...filters,tier:"none"})}">查看未入格人员</a> · <a href="sources.html#hr">接入人员台账</a></div></div>`;
+        <a href="hr-roster.html?${XF.toQuery({...filters,tier:"none"})}">查看未入格人员</a></div></div>`;
     } else {
       for (const pot of [2, 1, 0]) for (const perf of [0, 1, 2]) {
         const key = `${pot}${perf}`, b = TL.BOXES[key];

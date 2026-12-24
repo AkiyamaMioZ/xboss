@@ -14,7 +14,7 @@
   const MAX_UNDO = 20, RUN_TTL = 30000, NAV_DELAY = 450;
   const PAGE_NAMES = { "index.html": "驾驶舱", "insights.html": "经营发现", "sources.html": "数据接入", "overview.html": "销售结果", "analysis.html": "多维分析", "detail.html": "明细查询", "customer.html": "客户洞察", "contract.html": "合同详情", "module.html": "专题详情",
     "sales.html": "销售分析", "hr-cockpit.html": "人力驾驶舱", "hr-plan.html": "战略到人", "hr-efficiency.html": "人均效益",
-    "hr-people.html": "人员画像", "hr-data.html": "数据维护", "hr.html": "人才结构", "hr-review.html": "人才盘点", "hr-roster.html": "人员盘点表", "hr-module.html": "人力专题详情",
+    "hr-people.html": "人员画像", "hr-data.html": "人效录入", "hr.html": "人才结构", "hr-review.html": "人才盘点", "hr-roster.html": "人员盘点表", "hr-module.html": "人力专题详情",
     "pt-cockpit.html": "伙伴经营面板", "pt-relation.html": "关系与动作", "pt-people.html": "关键人物", "pt-business.html": "投入与经营",
     "pt-watch.html": "动态与名单", "pt-map.html": "伙伴作战地图" };
 

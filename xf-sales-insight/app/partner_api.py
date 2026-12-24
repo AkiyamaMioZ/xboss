@@ -75,6 +75,8 @@ def dispatch(method, path, query, body, uid):
     elif method == 'POST':
         if path == 'preview':
             return partner_store.preview(uid, body)
+        if path == 'differences':
+            return partner_store.pending_import(uid, body)
         if path == 'commit':
             return partner_store.commit(uid, body)
         if path == 'restore':

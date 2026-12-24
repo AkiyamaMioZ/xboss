@@ -31,7 +31,7 @@
   document.getElementById("back").addEventListener("click", e => { e.preventDefault(); home(); });
   document.getElementById("crumb-home").addEventListener("click", e => { e.preventDefault(); home(); });
   document.addEventListener("keydown", e => {
-    if (e.defaultPrevented || e.target.closest("input, textarea, select, .ms-pop, .nav, .chat-panel") ||
+    if (e.defaultPrevented || e.target.closest("input, textarea, select, .ms-pop, .nav, .section-nav, .chat-panel") ||
         document.querySelector(".chat-panel:not(.hidden), .ms-pop, .nav [aria-expanded=true]")) return;
     if (e.key === "ArrowLeft") go(prevId);
     else if (e.key === "ArrowRight") go(nextId);

@@ -13,7 +13,6 @@ HR.productivity = async function(view, params, metaP, updateTabs) {
   let bg=params.getAll("bg"), line=params.getAll("line"), dept=params.get("dept")||"", page=0;
   let data, rows=[], msLine, msBg, request=0;
   document.title=title+" · xBoss";
-  document.querySelector('.toolbar a[href^="hr-data.html"]').href="hr-data.html?tab="+(personal?"person":"line");
   document.querySelector(".eff-main").remove();
   $("eff-report").hidden=false;
   $("kpis").removeAttribute("data-module-id");

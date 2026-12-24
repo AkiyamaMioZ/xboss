@@ -237,7 +237,7 @@
       questions=f.ordered.map(k=>byId.get(k));
       // Never mix examples with an imported financial report. Specialist snapshots
       // retain their own cut-off date and do not change the monthly indicators.
-      const extras=Object.values(f.domains||{}).filter(d=>d.items.length && (d.source!=="demo" || O.demo(f)));
+      const extras=Object.values(f.domains||{}).filter(d=>d.domain!=="hr" && d.items.length && (d.source!=="demo" || O.demo(f)));
       const lanes=extras.map(d=>d.items.map(q=>({...q,domain:d.domain,label:d.label,as_of:d.as_of,source:d.source})));
       const suggestions=[0,1,2].flatMap(i=>lanes.map(items=>items[i]).filter(Boolean));
       let slot=2;

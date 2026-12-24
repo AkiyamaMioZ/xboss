@@ -387,7 +387,7 @@
     title: "Top 最终客户", eng: "Top Customers", hint: "点击进入客户洞察",
     load: async ctx => (await ctx.agg("customer_code,customer_name", { top: ctx.compact ? 10 : 30 })).rows,
     chart: (T, rows, ctx) => hbar(T, cut(rows, ctx), ctx, "customer_name", [76, 120]),
-    click: (p, rows, ctx) => { const r = cut(rows, ctx).slice().reverse()[p.dataIndex]; location.href = `customer.html?code=${encodeURIComponent(r.customer_code)}`; },
+    click: (p, rows, ctx) => { const r = cut(rows, ctx).slice().reverse()[p.dataIndex]; location.href = XF.salesURL(`customer.html?code=${encodeURIComponent(r.customer_code)}`); },
     table(rows) {
       const t = sum(rows);
       return { head: ["排名", "最终客户名称", "客户编码", "报告金额", "合同数", "占 Top 合计"], types: ["int", "text", "text", "money", "int", "pct"],
@@ -489,6 +489,6 @@
         drill: extra => { location.href = XF.detailURL(F(extra)); },
       };
     },
-    url: (id, filters) => "module.html?" + XF.toQuery(Object.assign({ id }, filters)),
+    url: (id, filters) => XF.salesURL("module.html?" + XF.toQuery(Object.assign({ id }, filters))),
   };
 })();

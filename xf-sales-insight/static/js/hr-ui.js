@@ -62,6 +62,10 @@
   const srcBadge = s => (s && s !== "system" ? `<span class="src-badge ${esc(s)}">${esc(SRC[s] || s)}</span>` : "");
   const legend = () => `<span class="src-legend"><span class="src-badge">系统值</span><span class="src-badge import">表格 / 采集</span><span class="src-badge manual">手工调整</span></span>`;
 
+  function measure(text, source="system") {
+    return `<span class="measure src-${esc(source)}" title="来源 · ${esc(SRC[source]||source)}">${esc(text)}</span>`;
+  }
+
   /** 可编辑数字。opts：{scope, key | position+lines, field, src, unit, label, text, hint} */
   function ev(text, o) {
     const data = Object.entries({ scope: o.scope, key: o.key, field: o.field, position: o.position, lines: o.lines ? o.lines.join("|") : null,
@@ -256,7 +260,6 @@
       panel.innerHTML = PANELS[tab](p);
       panel.scrollTop = 0;
       if (tab === "trend") drawTrends(el, panel, p);
-      if (opts.onEdit) bindPanelEditors(panel, opts.onEdit);
       opts.onTab?.(tab);
     };
     el.querySelector(".pf-tabs").addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) paint(b.dataset.tab); });
@@ -276,16 +279,12 @@
     el.querySelector("svg.radar").addEventListener("click", e => { const t = e.target.closest(".lab"); if (t) pick(t.dataset.dim); });
     paint(cur);
   }
-  function bindPanelEditors(panel, onEdit) {
-    if (panel.dataset.bound) return; panel.dataset.bound = "1";
-    bindEditors(panel, onEdit);
-  }
   const PANELS = {
     source(p) {
       const origin = p.origin || {};
       const line = [p.source === "demo" ? "虚构人员" : "自有台账", origin.file, origin.sheet !== origin.file ? origin.sheet : "", origin.row ? `第 ${origin.row} 行` : ""].filter(Boolean).join(" · ");
       return `<div class="hr-profile-note"><b>${esc(line)}</b>
-        <p>当前人员信息来自在岗主表。月度记录、履历、参培和关键动作按工号关联。个人修订可在<a href="hr-data.html?tab=history&key=${encodeURIComponent(p.emp_id)}">修订记录</a>核对。</p>
+        <p>当前人员信息来自在岗主表。月度记录、履历、参培和关键动作按工号关联。</p>
         <p>六个维度按同岗位的有效分项计算百分位，岗位人数不足八人时改用同职位族。组内同值取平均位次，虚线为第 50 分位。任一分项有效样本不足八人、本人缺记录或入职未满三个月时，对应维度留空。全部维度完整才计算等权平均。</p>
         <p>潜力只取台账中的已确认评分。缺项不估算，九宫格用于复核，接替人由组织指定。</p></div>`;
     },
@@ -295,9 +294,9 @@
       if (g.cadre) head = `<div class="goal"><div><div class="l">个人产出</div><div class="v">团队口径</div></div><div><div class="l">团队达成</div><div class="v">${p.team_info && p.team_info.attain != null ? attChip(p.team_info.attain) : "—"}</div></div><div><div class="l">${esc(p.team_info?.scope_label || "团队")}人数</div><div class="v">${p.team_info ? p.team_info.scope : "—"}</div></div><div><div class="l">关键动作</div><div class="v">${p.actions.length} 项</div></div></div>`;
       else if (g.support) head = `<div class="goal"><div><div class="l">岗位类型</div><div class="v">支撑岗位</div></div><div><div class="l">考核方式</div><div class="v" style="font-size:14px">计入团队人效</div></div><div><div class="l">关键动作</div><div class="v">${p.actions.length} 项</div></div><div><div class="l">已完成</div><div class="v">${p.actions.filter(a => a.status === "已完成").length} 项</div></div></div>`;
       else head = `<div class="goal">
-          <div><div class="l">年度目标（${esc(p.metric || "产出")}）</div><div class="v">${ev(wan(g.target), { scope: "person", key: p.emp_id, field: "target", src: g.target_src, unit: "万元", label: `${p.name} · 年度目标`, value: g.target })}</div></div>
+          <div><div class="l">年度目标（${esc(p.metric || "产出")}）</div><div class="v">${measure(wan(g.target), g.target_src)}</div></div>
           <div><div class="l">进度目标（${esc(p.period.replace(/^\d+ 年 /, ""))}）</div><div class="v">${wan(g.progress_target)}</div></div>
-          <div><div class="l">实际产出</div><div class="v">${ev(wan(g.output), { scope: "person", key: p.emp_id, field: "output_ytd", src: g.output_src, unit: "万元", label: `${p.name} · 实际产出（年初至今）`, value: g.output })}</div></div>
+          <div><div class="l">实际产出</div><div class="v">${measure(wan(g.output), g.output_src)}</div></div>
           <div><div class="l">进度达成</div><div class="v">${attChip(g.attain)}</div></div></div>`;
       const icon = { 已完成: "✓", 进行中: "◔", 延期: "!", 未开始: "○" };
       const cls = { 已完成: "good", 进行中: "neutral", 延期: "risk", 未开始: "neutral" };
@@ -381,7 +380,7 @@
   }
 
   // ---------------------------------------------------------------- 人员画像抽屉
-  let drawerSequence = 0, drawer = null, dTrigger = null, dList = [], dIdx = -1, dOpts = {};
+  let drawerSequence = 0, drawer = null, dTrigger = null, dList = [], dIdx = -1;
   function mountDrawer() {
     if (drawer) return;
     drawer = document.createElement("div");
@@ -416,8 +415,7 @@
       if (ticket !== drawerSequence) return;
       const nav = dList.length > 1 ? `<button type="button" class="btn" data-a="prev" aria-label="上一位" ${dIdx <= 0 ? "disabled" : ""}>←</button>
         <span class="muted" style="font-size:12px">${dIdx + 1} / ${dList.length}</span><button type="button" class="btn" data-a="next" aria-label="下一位" ${dIdx >= dList.length - 1 ? "disabled" : ""}>→</button>` : "";
-      renderProfile(body, p, { actions: `${nav}<a class="btn" href="hr-people.html?emp=${encodeURIComponent(emp)}">完整画像</a><button type="button" class="pd-x" data-a="close" aria-label="关闭（Esc）" title="关闭（Esc）">×</button>`,
-        onEdit: async () => { await load(emp); dOpts.onChange?.(); } });
+      renderProfile(body, p, { actions: `${nav}<a class="btn" href="hr-people.html?emp=${encodeURIComponent(emp)}">完整画像</a><button type="button" class="pd-x" data-a="close" aria-label="关闭（Esc）" title="关闭（Esc）">×</button>` });
       drawer.querySelector(".pd-panel").focus();
     } catch (err) {
       if (ticket !== drawerSequence) return;
@@ -428,7 +426,7 @@
   function step(k) { if (dIdx + k < 0 || dIdx + k >= dList.length) return; dIdx += k; load(dList[dIdx]); }
   function openDrawer(emp, opts = {}) {
     mountDrawer();
-    dTrigger = opts.trigger || document.activeElement; dOpts = opts;   // 关闭后焦点回到触发的那个名字
+    dTrigger = opts.trigger || document.activeElement;   // 关闭后焦点回到触发的那个名字
     dList = opts.list || [emp]; dIdx = Math.max(0, dList.indexOf(emp));
     drawer.classList.remove("hidden");
     document.documentElement.classList.add("pd-lock");
@@ -443,12 +441,12 @@
     if (dTrigger && document.contains(dTrigger)) dTrigger.focus();
   }
   /** 任何带 data-emp 的元素点击后打开画像；listFn() 返回当前名单（用于抽屉里的上一位 / 下一位） */
-  function bindWho(root, listFn, onChange) {
+  function bindWho(root, listFn) {
     root.addEventListener("click", e => {
       const w = e.target.closest("[data-emp]");
       if (!w || !root.contains(w) || e.target.closest(".ev")) return;
       e.preventDefault();
-      openDrawer(w.dataset.emp, { list: listFn ? listFn() : null, onChange, trigger: w });
+      openDrawer(w.dataset.emp, { list: listFn ? listFn() : null, trigger: w });
     });
   }
   const who = (emp, name) => `<button type="button" class="who" data-emp="${esc(emp)}">${esc(name)}</button>`;
@@ -457,6 +455,6 @@
   const skeleton = (h = 220) => `<div class="skel" style="height:${h}px"></div>`;
   const errorBox = (msg, id) => `<div class="err-box">${esc(msg || "数据暂时取不到")}<button type="button" class="btn" ${id ? `id="${id}"` : 'data-a="retry"'}>重试</button></div>`;
 
-  window.HRUI = { wan, wanNum, pct, int, one, dev, statusOf, chip, attChip, spark, bullet, kpiCard, SRC, srcBadge, legend, ev, bindEditors,
+  window.HRUI = { wan, wanNum, pct, int, one, dev, statusOf, chip, attChip, spark, bullet, kpiCard, SRC, srcBadge, legend, measure, ev, bindEditors,
     radar, ava, renderProfile, disposeCharts, openDrawer, closeDrawer, bindWho, who, skeleton, errorBox, topPct, AXES, AXIS_LABEL, STATUS_TEXT };
 })();

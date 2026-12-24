@@ -39,10 +39,9 @@
   const getMeta = () => metaPromise || (metaPromise = api("meta").then(meta => {
     const title = document.querySelector("body.hr-workspace .screen-head .title-block");
     if (title && !title.querySelector(".hr-source")) {
-      const mark = document.createElement("a");
+      const mark = document.createElement("span");
       mark.className = "hr-source";
-      mark.href = "sources.html#hr";
-      mark.title = meta.name + " · 查看数据来源";
+      mark.title = meta.name;
       mark.textContent = (meta.source === "demo" ? "虚构人员" : "在岗快照") + " · " + meta.as_of;
       title.append(mark);
     }

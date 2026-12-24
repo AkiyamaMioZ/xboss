@@ -29,7 +29,8 @@ class ImportSafetyTests(unittest.TestCase):
 
     def commit(self, result):
         self.assertTrue(result['ok'], result['errors'])
-        return ops_store.commit(dict(token=result['token']))['current']
+        checks = [g['check'] for g in result['review']['groups'] if g['check']]
+        return ops_store.commit(dict(token=result['token'], checks=checks, reason='已核对单位和代表处'))['current']
 
     def reject(self, result, row, field, message):
         self.assertFalse(result['ok'])

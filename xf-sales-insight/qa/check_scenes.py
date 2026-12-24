@@ -695,8 +695,8 @@ def sales_return(browser, url):
         page.wait_for_function('document.fullscreenElement===document.documentElement')
         loc('#fullscreen').click()
         page.wait_for_function('!document.fullscreenElement')
-        loc('.nav-group[data-group=ops] button').press('ArrowDown')
-        loc('.nav-group[data-group=ops] a[href="index.html?mode=sales"]').press('Enter')
+        expect(loc('.nav-group[data-group=ops] a[href*="mode=sales"]')).to_have_count(0)
+        page.goto('/?mode=sales')
         expect(loc('.suggestion')).to_have_count(3)
         question='10-11月北京设备收入环比'
         loc('#topic').fill(question)

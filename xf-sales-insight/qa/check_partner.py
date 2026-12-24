@@ -86,7 +86,7 @@ def run(p):
                     menu = p.locator('.nav-group[data-group=partner]')
                     menu.locator('button.nav-item').click()
                     expect(menu.locator('[href="pt-map.html"]')).to_be_visible()
-                    expect(menu.locator('[href="sources.html#partner"]')).to_be_visible()
+                    expect(menu.locator('[href="sources.html#partner"]')).to_have_count(0)
                     bounds = menu.locator('.nav-drop').bounding_box()
                     assert 0 <= bounds['x'] and bounds['width'] + bounds['x'] <= width, bounds
                     p.keyboard.press('Escape')

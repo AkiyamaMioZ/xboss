@@ -3,13 +3,13 @@
   "use strict";
   const {esc, get, post} = XF.ops;
   const config = {
-    hr: {title:"人员台账", label:"人均效益", unit:"人", page:"hr-efficiency.html", other:"伙伴与经营",
+    hr: {title:"人员台账", unit:"人", other:"伙伴与经营",
       template:"template.xlsx", tip:"在岗人员必填工号、姓名、部门、岗位。工号按文本保存。核对人效请补充产出口径、个人年度目标、个人累计产出或月度记录。",
-      extra:"计算人效需补充岗位预期和月度产出。以工号匹配伙伴负责人。", link:"hr-data.html?tab=expect", more:"维护目标与产出",
+      extra:"计算人效需补充岗位预期和月度产出。以工号匹配伙伴负责人。",
       placeholder:"工号　姓名　部门　岗位"},
-    partner: {title:"伙伴台账", label:"伙伴经营", unit:"家", page:"pt-cockpit.html", other:"人力与经营",
+    partner: {title:"伙伴台账", unit:"家", other:"人力与经营",
       template:"template.xlsx", tip:"上传伙伴作战地图，或从一张含伙伴名称的表开始。",
-      extra:"负责人按工号与人员台账核对。合同号用于核对销售归属。", link:"pt-map.html", more:"核对作战地图",
+      extra:"负责人按工号与人员台账核对。合同号用于核对销售归属。",
       placeholder:"伙伴名称　伙伴类别　负责人工号"}
   };
   const starts = new WeakMap();
@@ -84,11 +84,10 @@
       find("current").innerHTML=`<div class="in-row"><h2>正在使用</h2><span class="in-muted">${stamp(v)}</span></div>
         <h3>${esc(v.name)}</h3><p class="domain-total">${count(v.count)}</p>
         <p class="in-muted">基准日　${esc(v.as_of||"未提供")}</p>
-        <div class="in-actions"><a href="${d.page}" class="in-link">查看${d.label} ${icon("arrow")}</a>
-        <a href="insights.html?mode=${domain}" class="in-link">问题分析 ${icon("arrow")}</a></div>
-        <a href="${d.link}" class="in-link">${d.more} ${icon("arrow")}</a>`;
-      find("history").innerHTML=`<h3>版本记录</h3><div class="domain-versions">${versions.map((it,i)=>
-        `<div class="in-row"><div><b>${esc(it.name)}</b><small>${esc(it.as_of)} · ${count(it.count)}</small></div>
+        ${domain==="hr"?`<div class="in-actions"><a href="hr-data.html" class="in-link">人效录入 ${icon("arrow")}</a>
+        <a href="hr-data.html?tab=history" class="in-link">修订记录 ${icon("arrow")}</a></div>`:""}`;
+    find("history").innerHTML=`<h3>版本记录</h3><div class="domain-versions">${versions.map((it,i)=>
+        `<div class="in-row"><div><b>${esc(it.name)}</b><small>${esc(it.as_of)} · ${count(it.count)}</small>${XF.importReview.history(it)}</div>
           ${v.revision===it.revision?'<span class="in-muted">当前</span>':`<button class="in-link" data-restore="${i}">恢复</button>`}</div>`).join("")}</div>`;
       find("guide").innerHTML=`<h2>表格字段</h2><div class="domain-dictionary">${fields.map(f=>`<div>
         <strong>${esc(f.label)}${f.required?"<em>必填</em>":""}</strong>
@@ -115,14 +114,17 @@
         <p>${p.ok ? "本次将载入 "+count(p.count)+(p.demo?"（演示数据）。":"。"):""}${table?"以下为部分记录。":""}</p>
         ${sheets?`<p class="in-muted">${sheets}</p>`:""}${table}
         ${displayIssues(p.errors,"errors")}${displayIssues(p.warnings,"warnings")}
+        <div data-part="review"></div>
         <div class="in-row"><span class="in-muted">${d.other}数据保持原版本。</span>
           ${p.ok&&p.token?`<button type="button" class="in-btn in-primary" data-part="publish">确认采用${d.title}</button>`:""}</div>`;
+      XF.importReview.mount(find("review"), p, domain);
       if (!host.hidden) {report.focus({preventScroll:true});report.scrollIntoView({block:"nearest"});}
     }
     function lock(value) {
       busy=value;
       find("fields").disabled=busy||!overview;
       for(const b of host.querySelectorAll("[data-restore],[data-part=publish]")) b.disabled=busy;
+      if (!busy) XF.importReview.sync(find("review"));
     }
     async function check(e) {
       e.preventDefault();
@@ -138,7 +140,7 @@
         const limits=overview.limits;
         if (batch.reduce((a,f)=>a+f.size,0)>limits.max_bytes) throw Error("文件合计超过 "+size({size:limits.max_bytes})+"，请减少本次上传内容。");
         status.innerHTML='<p class="in-progress">正在核对表格…</p>';
-        const p=await post("preview",{domain,files:await Promise.all(batch.map(readFile)),
+        const p=await post("preview",{domain,deduplicate:true,files:await Promise.all(batch.map(readFile)),
           as_of:find("date").value, name:find("name").value.trim()});
         status.replaceChildren();
         preview=p;
@@ -156,7 +158,7 @@
           restore?"确认恢复":"确认切换",`<p>${esc(v.as_of)}　${count(v.count)}</p>`);
         if(!accepted||host.hidden)return;
         const next=await post(restore?"restore":"commit",restore?
-          {domain,base:overview.base,revision:v.revision}:{domain,base:v.base,token:v.token});
+          {domain,base:overview.base,revision:v.revision}:{domain,base:v.base,token:v.token,...XF.importReview.payload(find("review"))});
         overview=next; paint();
         find("form").reset();find("paste-box").open=false;
         lock(false);selectFiles([]);

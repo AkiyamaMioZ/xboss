@@ -95,8 +95,8 @@
     const v = r[c];
     if (c === "amount_cny") return `<td class="r">${fmt.yuan(v)}</td>`;
     if (c === "period") return `<td class="num">${fmt.period(v)}</td>`;
-    if (c === "contract_no") return `<td class="num"><a href="contract.html?no=${encodeURIComponent(v)}">${esc(v)}</a></td>`;
-    if (c === "customer_name") return `<td><a href="customer.html?code=${encodeURIComponent(r.customer_code)}">${esc(v)}</a></td>`;
+    if (c === "contract_no") return `<td class="num"><a href="${esc(XF.salesURL(`contract.html?no=${encodeURIComponent(v)}`))}">${esc(v)}</a></td>`;
+    if (c === "customer_name") return `<td><a href="${esc(XF.salesURL(`customer.html?code=${encodeURIComponent(r.customer_code)}`))}">${esc(v)}</a></td>`;
     return `<td>${esc(v)}</td>`;
   }
 
@@ -133,7 +133,7 @@
     page = p || page;
     const f = collect();
     renderChips(f);
-    history.replaceState(null, "", "detail.html?" + XF.toQuery(Object.assign({}, f, sortState.sort !== "period" || sortState.dir !== "desc" ? sortState : {})));
+    XF.replaceSalesURL("detail.html?" + XF.toQuery(Object.assign({}, f, sortState.sort !== "period" || sortState.dir !== "desc" ? sortState : {})));
     tbl.classList.add("loading");
     let res;
     try {

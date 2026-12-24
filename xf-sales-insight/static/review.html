@@ -49,8 +49,7 @@
       .nav-right { gap:6px; }
     }
     @media (max-width:580px) {
-      .nav-brand svg,.nav-menu > a[href="index.html"],.page-head > .btn { display:none; }
-      .nav-brand .title { display:block; color:#fff; }
+      .nav-brand svg,.nav-menu > a[href="index.html"] { display:none; }
       .nav-item { padding:0 5px; gap:2px; }
       .nav-item .caret { width:9px; }
       .nav-group.active > .nav-item::after { left:5px; right:5px; }
@@ -73,13 +72,13 @@
       .rv-runs { margin-bottom:24px; }
     }
   </style>
+  <link rel="stylesheet" href="css/workspace.css">
 </head>
 <body>
   <main class="page">
     <header class="page-head">
       <div><span class="eyebrow">Feedback Review</span><h1>反馈核验</h1>
         <div class="sub">核对自填解读的事实和口径，查看本机离线偏好学习进度。</div></div>
-      <a href="index.html" class="btn">返回启动台</a>
     </header>
     <section id="stats" class="rv-stats" aria-label="偏好学习进度"></section>
     <details class="rv-runs" id="runs">
@@ -142,7 +141,7 @@
         it.subject.compare === "yoy" ? "同比" : it.subject.compare === "mom" ? "环比" : "",
         ...Object.values(filters)
       ].filter(Boolean).join(" · ");
-      const link = detail && /^detail\.html\?/.test(detail.url) ? `<a href="${esc(detail.url)}">核对合同明细 ↗</a>` : "";
+      const link = detail && /^detail\.html\?/.test(detail.url) ? `<a href="${esc(XF.salesURL(detail.url))}">核对合同明细 ↗</a>` : "";
       return `<article class="rv-item" data-id="${it.id}">
         <h3>${esc(it.question || it.subject.title || "")}</h3>
         <div class="rv-meta">${new Date(it.ts * 1000).toLocaleString("zh-CN")} · 本机用户 ${esc(it.uid.slice(-6))}</div>

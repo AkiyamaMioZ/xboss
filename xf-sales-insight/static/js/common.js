@@ -61,7 +61,6 @@
     {key:"ops", name:"经营发现", items:[
       ["insights.html", "经营发现", "经营月报、风险、个人提醒与跟进"],
       ["overview.html", "销售结果", "销售合同金额、收入趋势与客户排行"],
-      ["index.html?mode=sales", "销售结果驾驶舱", "合同数据推荐与解读"],
       ["analysis.html", "多维分析", "按产品、行业和客户交叉对比"],
       ["detail.html", "明细查询", "按条件查每一笔合同"],
       ["customer.html", "客户洞察", "客户排行与客户画像"],
@@ -72,9 +71,8 @@
       ["sales.html?view=visits", "拜访记录", "按客户查拜访次数、交流纪要和下一步"],
       ["sales.html?view=customers", "客户名录", "查看客户档案和历次跟进"]]},
     {key:"hr", name:"人力资源", items:[
-      ["hr-efficiency.html", "人均效益", "按岗位与业务线核对人均产出、成本和达成率"],
-      ["insights.html?mode=hr", "人效分析", "核对岗位人效达成差距"],
-      ["sources.html#hr", "接入人效数据", "导入人员、岗位预期和月度产出"]]},
+      ["hr-efficiency.html", "人均效益", "按岗位、部门和个人查看产出与达成率"],
+      ["insights.html?mode=hr", "人效分析", "核对岗位人效达成差距"]]},
     {key:"partner", name:"伙伴经营", items:[
       ["pt-cockpit.html", "伙伴经营面板", "伙伴分布、近期变化与提醒"],
       ["insights.html?mode=partner", "伙伴问题", "关系缺口、投入回报与在途商机"],
@@ -82,10 +80,176 @@
       ["pt-people.html", "关键人物", "联系记录与关注事项"],
       ["pt-business.html", "投入与经营", "资源投入、签约和渠道归属"],
       ["pt-watch.html", "动态与名单", "交叉核对名单、商机与最新动态"],
-      ["pt-map.html", "伙伴作战地图", "原表、业务设计与机会点"],
-      ["sources.html#partner", "导入伙伴台账", "预览、确认或恢复版本"]]},
+      ["pt-map.html", "伙伴作战地图", "原表、业务设计与机会点"]]},
     {key:"sources", name:"数据接入", href:"sources.html"}
   ];
+  // 月报视图和合同页共用同一组页签，合同页按独立地址跳转。
+  const salesItems = MENU.find(m => m.key === "ops").items.slice(1);
+  const salesTab = ([href, name]) => [null, name, href];
+  const opsTabs = [
+    ["", "今日推荐"], ["links", "关联发现"], ["library", "问题库"], salesTab(salesItems[0]),
+    ["alerts", "个人提醒"], ["tasks", "跟进清单"], ["data", "经营台账"], ...salesItems.slice(1).map(salesTab)
+  ];
+  const domainTabs = {
+    hr: [["hr-efficiency.html", "岗位人效"], ["hr-efficiency.html?view=dept", "部门人效"],
+         ["hr-efficiency.html?view=person", "个人人效"], ["insights.html?mode=hr", "人效分析"]],
+    partner: MENU.find(m => m.key === "partner").items,
+    sources: [["#tables", "经营表"], ["#hr", "人员台账"], ["hr-data.html", "人效录入"],
+              ["#partner", "伙伴台账"], ["#meetings", "会议纪要"], ["#history", "版本记录"]]
+  };
+  const salesPages = new Set([...salesItems.map(([href]) => href), "module.html", "contract.html"]);
+  const pageName = location.pathname.split("/").pop();
+  function insightURL(fields) {
+    const sp = new URLSearchParams();
+    for (const key of ["mode","period","office","id","revision","source","metric","window","basis","rule","op","value","key","also","topic","q","view"]) {
+      if (fields[key]) sp.set(key,fields[key]);
+    }
+    return "insights.html" + (sp.size ? "?" + sp : "");
+  }
+  // 月报参数只用于返回。禁止把客户、搜索词或整条来源 URL 带到其他页。
+  const originKeys = ["period", "office", "revision", "mode", "id"];
+  function reportOrigin() {
+    if (!salesPages.has(pageName)) return {};
+    let params = new URLSearchParams(location.search);
+    if (!params.has("from_period") && document.referrer) {
+      const ref = new URL(document.referrer);
+      if (ref.origin === location.origin && salesPages.has(ref.pathname.slice(1))) params = ref.searchParams;
+    }
+    const fields = {};
+    for (const key of originKeys) {
+      const value = params.get("from_" + key);
+      if (value && value.length <= 180) fields[key] = value;
+    }
+    if (!opsTabs.some(([mode]) => mode === fields.mode)) delete fields.mode;
+    return fields;
+  }
+  const origin = reportOrigin();
+  function salesURL(url, from = origin) {
+    const dest = new URL(url, location.href);
+    if (dest.origin !== location.origin || !salesPages.has(dest.pathname.slice(1))) return url;
+    for (const k of originKeys) if (from[k]) dest.searchParams.set("from_" + k, from[k]);
+    return dest.pathname.slice(1) + dest.search + dest.hash;
+  }
+  const sharedFilters = ["period_from", "period_to", "bu_lv1", "rep_office"];
+  const breakdownFilters = [...sharedFilters, "product_seg", "sub_industry", "report_item_l2"];
+  const salesFilters = {"overview.html": sharedFilters, "analysis.html": breakdownFilters, "detail.html": breakdownFilters};
+  function routeSales(from = origin) {
+    const filters = salesPages.has(pageName) ? filtersFromURL() : {};
+    for (const a of document.querySelectorAll('.nav-group[data-group="ops"] a, .section-tabs a[data-sales]')) {
+      const href = a.dataset.sales || a.getAttribute("href").split("?")[0];
+      if (!salesPages.has(href)) continue;
+      // 只传递目标页能展示、也能清除的合同筛选。
+      const query = toQuery(Object.fromEntries((salesFilters[href] || []).map(k => [k, filters[k]])));
+      a.setAttribute("href", salesURL(href + (query ? "?" + query : ""), from));
+    }
+  }
+  function replaceSalesURL(url) {
+    history.replaceState(history.state, "", salesURL(url));
+    routeSales();
+  }
+  // 复用各业务页已绑定事件的页签节点。导航高度、展开、键盘和滚动行为只维护一份。
+  function sectionNav(head, label, back, tabs) {
+    const strip = tabs instanceof Element ? tabs : document.createElement("nav");
+    if (Array.isArray(tabs)) {
+      strip.innerHTML = tabs.map(([href, name, current]) =>
+        `<a href="${esc(href)}"${current ? ' aria-current="page"' : ""}${salesPages.has(href) ? ` data-sales="${href}"` : ""}>${esc(name)}</a>`).join("");
+      strip.setAttribute("aria-label", label);
+    }
+    strip.id ||= "section-tabs";
+    strip.classList.add("section-tabs");
+    const bar = strip.closest("#op-nav, #crm-bar") || document.createElement("div");
+    bar.className = "section-nav";
+    bar.innerHTML = `<div class="section-inner">
+      <a class="section-back" href="${esc(back[0])}"><span aria-hidden="true">←</span>返回${esc(back[1])}</a>
+      <button type="button" class="section-more" aria-label="展开全部页签" aria-controls="${strip.id}" aria-expanded="false">${ICON_CARET}</button>
+    </div>`;
+    const more = bar.querySelector(".section-more");
+    more.before(strip);
+    head.after(bar);
+    const selected = () => strip.querySelector('[aria-current="page"]');
+    const reveal = () => {
+      const current = selected();
+      if (bar.classList.contains("expanded") || !current) return;
+      if (current.offsetLeft < strip.scrollLeft || current.offsetLeft + current.offsetWidth > strip.scrollLeft + strip.clientWidth)
+        strip.scrollLeft = current.offsetLeft - (strip.clientWidth - current.offsetWidth) / 2;
+    };
+    const expand = open => {
+      bar.classList.toggle("expanded", open);
+      more.setAttribute("aria-expanded", String(open));
+      more.setAttribute("aria-label", open ? "收起页签" : "展开全部页签");
+      if (open) selected()?.focus({preventScroll:true});
+      else reveal();
+    };
+    more.onclick = () => expand(!bar.classList.contains("expanded"));
+    strip.addEventListener("click", e => {
+      if (bar.classList.contains("expanded") && e.target.closest("a,button")) expand(false);
+    });
+    bar.addEventListener("keydown", e => {
+      if (e.key === "Escape" && bar.classList.contains("expanded")) {
+        e.stopPropagation();
+        expand(false);
+        more.focus();
+      }
+    });
+    for (const type of ["pointerdown", "focusin"]) document.addEventListener(type, e => {
+      if (bar.classList.contains("expanded") && !bar.contains(e.target)) expand(false);
+    });
+    // 经营、CRM 和接入页在原页切换，当前标签可能在加载后才产生。
+    const refresh = () => {
+      if (!bar.clientWidth || bar.classList.contains("expanded")) return;
+      const inner = bar.firstElementChild;
+      const room = inner.clientWidth - inner.firstElementChild.offsetWidth - parseFloat(getComputedStyle(inner).columnGap);
+      bar.classList.toggle("has-more", strip.scrollWidth > room + 1);
+      reveal();
+    };
+    new MutationObserver(refresh).observe(strip, {childList:true, subtree:true, attributes:true, attributeFilter:["aria-current"]});
+    new ResizeObserver(refresh).observe(bar);
+    window.addEventListener("resize", () => {
+      if (bar.classList.contains("expanded")) { expand(false); refresh(); }
+    });
+  }
+  function salesNav(head, active) {
+    const { period, office, revision } = origin;
+    const back = insightURL(origin);
+    document.querySelector('.nav [href="insights.html"]').setAttribute("href", back);
+    const tabs = opsTabs.map(([mode, name, href]) => href ? [href, name, href === active]
+      : [insightURL({ period, office, revision, mode }), name]);
+    sectionNav(head, "经营发现", [back, "经营发现"], tabs);
+    routeSales();
+  }
+  function workspace(group, active) {
+    const main = document.querySelector("main");
+    const head = main?.querySelector(":scope > :is(.screen-head,.page-head,.op-header,.wr-head,.crm-head,.in-head)");
+    if (!head) return;
+    main.classList.add("workspace");
+    head.classList.add("workspace-head");
+    if (salesPages.has(pageName)) return salesNav(head, active);
+    const home = ["index.html", "首页"];
+    const native = main.querySelector("#op-tabs, #crm-tabs, .eff-tabs");
+    if (native) {
+      const back = active === "insights.html?mode=hr" ? ["hr-efficiency.html", "人力资源"]
+        : active === "insights.html?mode=partner" ? ["pt-cockpit.html", "伙伴经营"] : home;
+      return sectionNav(head, group, back, native);
+    }
+    if (group === "sources") {
+      const entry = pageName === "hr-data.html";
+      const links = domainTabs.sources.map(([href, title]) =>
+        [entry && href.startsWith("#") ? "sources.html" + href : href, title, href === pageName]);
+      sectionNav(head, "接入方式", entry ? ["sources.html#hr", "数据接入"] : home, links);
+      main.querySelector(".section-tabs").classList.add("in-tabs");
+      return;
+    }
+    const tabs = domainTabs[group].map(([href, title]) => [href, title, href === pageName]);
+    if (group === "partner") {
+      const back = new URLSearchParams(location.search).has("from_id") ? ["insights.html?mode=partner", "伙伴问题"]
+        : pageName === "pt-cockpit.html" ? home : ["pt-cockpit.html", "伙伴经营"];
+      sectionNav(head, "伙伴经营", back, tabs);
+    } else {
+      // 旧的人才专题仍可从深链接进入，主菜单只保留人效。
+      tabs.push([pageName + location.search, document.querySelector("main h1").textContent, true]);
+      sectionNav(head, "人力资源", ["hr-efficiency.html", "人力资源"], tabs);
+    }
+  }
   function salesSourceLabel(source) {
     return source === "mock" ? "销售合同 · 演示数据" : source === "csv" ? "销售合同 · 外部 CSV" : "销售合同";
   }
@@ -101,12 +265,12 @@
       const short = {ops:"发现",sales:"销售",hr:"人力",partner:"伙伴",sources:"数据"}[m.key];
       return short ? `<span class="nav-full">${m.name}</span><span aria-hidden="true" class="nav-short">${short}</span>` : `<span>${m.name}</span>`;
     };
-    const sales = activeGroup === "ops" && active !== "insights.html";
+    const sales = opts.salesHome || salesPages.has(pageName);
     const nav = document.createElement("header");
     nav.className = "nav" + (opts.overlay ? " nav-overlay" : "") + (sales ? " sales-nav" : "");
     nav.dataset.section = activeGroup;
     nav.innerHTML = `
-      <a class="nav-brand" href="index.html" title="返回经营驾驶舱" aria-label="返回经营驾驶舱">${LOGO}<span class="sep"></span><span class="title">xBoss</span>${sales ? '<span class="sales-back">驾驶舱</span>' : ""}</a>
+      <a class="nav-brand" href="index.html" title="返回经营驾驶舱" aria-label="返回经营驾驶舱">${LOGO}<span class="sep"></span><span class="title">xBoss</span>${opts.salesHome ? '<span class="sales-back">驾驶舱</span>' : ""}</a>
       <nav class="nav-menu" aria-label="主菜单">${MENU.map(m => {
         if (!m.items) return `<a aria-label="${m.name}" class="nav-item${activeGroup === m.key ? " active" : ""}" href="${m.href}"${activeGroup === m.key ? ' aria-current="page"' : ""}>${label(m)}</a>`;
         const cur = m.items.find(([h]) => h === active);
@@ -124,6 +288,7 @@
         ${opts.theme === false ? "" : `<button class="icon-btn" id="theme-btn" type="button" aria-label="切换浅色/深色模式" title="切换浅色/深色模式"></button>`}
       </div>`;
     document.body.prepend(nav);
+    if (!opts.overlay) workspace(activeGroup, active);
     // 手机导航放不下来源标识。把它放在销售页标题旁，合同号等动态标题仍独立更新。
     const heading = sales && !opts.overlay && document.querySelector("main :is(.page-head,.screen-head) h1");
     let pageSource;
@@ -174,9 +339,9 @@
         }
         return;
       }
-      if (activeGroup === "hr" || activeGroup === "partner") {
+      if (activeGroup === "hr" || activeGroup === "partner" || active === "hr-data.html") {
         const source = m.source === "demo" || m.source === "mock" ? "演示数据" : m.source === "empty" ? "未接入" : m.source === "import" ? "已导入" : "核对来源";
-        badge.textContent = (activeGroup === "hr" ? "人力" : "伙伴") + " · " + source;
+        badge.textContent = (activeGroup === "partner" ? "伙伴" : "人力") + " · " + source;
         badge.title = (m.as_of || m.updated_at || m.snapshot || "") + " " + source;
         badge.classList.toggle("live-source", m.source === "import");
         return;
@@ -266,7 +431,7 @@
     SCALAR_KEYS.forEach(k => { const v = sp.get(k); if (v) f[k] = v; });
     return f;
   }
-  function detailURL(filters) { return "detail.html?" + toQuery(filters); }
+  function detailURL(filters) { return salesURL("detail.html?" + toQuery(filters)); }
 
   // ---------------- 格式化 ----------------
   const fmt = {
@@ -413,8 +578,8 @@
     container.innerHTML = `
       <span class="label">会计期</span>
       <div class="seg">${presets.map(p => `<button type="button" data-k="${p.key}">${p.label}</button>`).join("")}</div>
-      <select class="select" data-r="from">${opts}</select><span class="muted">至</span>
-      <select class="select" data-r="to">${opts}</select>`;
+      <select class="select" data-r="from" aria-label="起始会计期">${opts}</select><span class="muted">至</span>
+      <select class="select" data-r="to" aria-label="结束会计期">${opts}</select>`;
     const sf = container.querySelector('[data-r="from"]'), st = container.querySelector('[data-r="to"]');
     function paint(from, to) {
       sf.value = from; st.value = to;
@@ -607,7 +772,8 @@
 
   window.XF = {
     uid, track, post, ctx, noOrphan, tailNW,
-    renderNav, MENU, salesSourceLabel, api, getMeta, toQuery, filtersFromURL, detailURL, fmt, esc, shiftPeriod, delta,
+    renderNav, MENU, opsTabs, domainTabs, insightURL, salesURL, routeSales, replaceSalesURL, salesSourceLabel,
+    api, getMeta, toQuery, filtersFromURL, detailURL, fmt, esc, shiftPeriod, delta,
     readTheme, baseOption, catAxis, valAxis, Charts, colorMap, shades, mixColor, inkOn, nestedRing, periodControl, periodPresets,
     multiSelect, bindSort, downloadCSV, effectiveTheme, setTheme, MULTI_KEYS,
   };

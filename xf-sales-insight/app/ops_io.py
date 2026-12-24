@@ -966,7 +966,7 @@ def _paired_header(top, lower):
     return None
 
 
-def _sheet(report, identity, file, title, records, hidden, options, tables, index):
+def _sheet(report, identity, file, title, records, hidden, options, tables, index, duplicate=None):
     pos, first_unit, bad_title_line = _title_rows(records)
     line, cells = records[pos] if records else (0, [])
     body = records[pos + 1:]
@@ -1047,7 +1047,12 @@ def _sheet(report, identity, file, title, records, hidden, options, tables, inde
         key = (row['period'], row[KEYS[table]])
         if key in index[table]:
             first = index[table][key]
-            _problem(report, sheet, f'同一会计期存在重复记录，首次出现在 {first["sheet"]} 第 {first["row"]} 行',
+            diff = [f['label'] for f in SCHEMA[table]['fields'] if first[f['key']] != row[f['key']]]
+            if not diff and duplicate is not None:
+                duplicate(SCHEMA[table]['label'], ' · '.join(key), first, row)
+                continue
+            detail = '，以下字段冲突，请先修正：' + '、'.join(diff) if diff else '，各字段相同'
+            _problem(report, sheet, f'同一会计期存在重复记录，首次出现在 {first["sheet"]} 第 {first["row"]} 行' + detail,
                      line, _field(table, KEYS[table])[0])
             continue
         tables[table].append(row)
@@ -1144,7 +1149,7 @@ def _roll_forward(history, report, tables, index):
                             kept=retained, changes=changes)
 
 
-def prepare(body, external=False, *, history=None):
+def prepare(body, external=False, *, history=None, duplicate=None):
     """只返回用户所选字段的规范行。预览可见原表前三行，未选列不进入任何版本。"""
     files = body.get('files')
     name = _text(body.get('name') or '', 80)
@@ -1157,7 +1162,7 @@ def prepare(body, external=False, *, history=None):
     demo = False
     for identity, file, title, rows, hidden, synthetic in _inputs(files):
         demo |= synthetic
-        _sheet(report, identity, file, title, rows, hidden, mapping.get(identity, {}), tables, index)
+        _sheet(report, identity, file, title, rows, hidden, mapping.get(identity, {}), tables, index, duplicate)
     if set(mapping) - {s['id'] for s in report['sheets']}:
         raise ValueError('工作表已变化，请重新建立映射')
     if not name:

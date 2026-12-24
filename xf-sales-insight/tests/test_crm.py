@@ -113,7 +113,8 @@ class SalesActivity(unittest.TestCase):
     def test_navigation_keeps_process_and_results_distinct(self):
         for text, expected in [('打开销售分析', 'sales.html'), ('最近要拜访哪些客户？', 'sales.html?view=plans'),
                                ('打开交流纪要', 'sales.html?view=visits'), ('打开销售结果', 'overview.html'),
-                               ('打开人力资源', 'hr-efficiency.html')]:
+                               ('打开人力资源', 'hr-efficiency.html'), ('打开人效录入', 'hr-data.html'),
+                               ('打开人效分析', 'insights.html?mode=hr')]:
             with self.subTest(text=text):
                 result = server.api('POST', 'ops/query', {}, {'text': text})
                 self.assertEqual(result['url'], expected)

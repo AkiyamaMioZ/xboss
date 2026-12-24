@@ -72,7 +72,7 @@
     const issues = d.issues.filter(i => i.stage !== d.closed);
     const closed = d.issues.length - issues.length;
 
-    loopBox.innerHTML = `<div class="loop-h"><b>共同跟进</b><span>待办 ${issues.length} 项 · 已完成 ${closed} 项</span><a href="hr-data.html?tab=history">修订记录 →</a></div>` +
+    loopBox.innerHTML = `<div class="loop-h"><b>共同跟进</b><span>待办 ${issues.length} 项 · 已完成 ${closed} 项</span></div>` +
       d.stages.map((stg, i) => {
         const list = issues.filter(x => x.stage === stg);
         const nxt = d.stages[i + 1] || d.closed;

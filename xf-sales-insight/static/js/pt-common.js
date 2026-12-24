@@ -14,14 +14,14 @@
     const note = document.createElement("div");
     note.className = "pt-filter-note";
     note.innerHTML = `<span>${esc(label)}</span><a href="${esc(reset)}">${esc(clear)} ×</a>`;
-    document.querySelector(".wr-head")?.after(note);
+    document.querySelector(".section-nav")?.after(note);
   }
   function failure(err) {
     const target = document.querySelector(".pt-error") || document.createElement("section");
     target.className = "pt-error err-box"; target.role = "alert";
     target.innerHTML = `<span>${esc(err?.message || "暂时读不到伙伴台账")}</span> <button type="button" class="btn">重新加载</button>`;
     target.querySelector("button").onclick = () => location.reload();
-    document.querySelector(".wr-head")?.after(target);
+    document.querySelector(".section-nav")?.after(target);
   }
   document.addEventListener("DOMContentLoaded", async () => {
     const crumb = document.querySelector(".wr-eyebrow");

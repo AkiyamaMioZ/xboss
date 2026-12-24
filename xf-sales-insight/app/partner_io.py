@@ -283,12 +283,13 @@ def _resolve(name, code, codes, names, demo=False):
     return next(iter(matches)) if len(matches) == 1 else None
 
 
-def prepare(body):
+def prepare(body, *, duplicate=None):
     """Build a normalized, immutable snapshot. Never write during preview."""
     files = body.get('files')
     errors, warnings, sheets = [], [], []
     data = dict(rows=[], templates=[], opps=[], design=[], **{key: [] for key in AUX})
     aux, markers, dates, used = [], set(), set(), set()
+    seen = {}
     batches = list(ops_io._inputs(files))
     sample = SAMPLE.read_bytes()
     originals = {i for i, f in enumerate(files) if base64.b64decode(f['base64']) == sample}
@@ -362,8 +363,16 @@ def prepare(body):
                 until = merged.get((_col(index['seq'] + 1), line), line)
             if group:
                 row.update(group=group, pool='战核')
-            # Supplement sheets can appear before or after the map in a workbook.
+            # 地图允许同一伙伴多行。仅折叠同一张表内所有识别字段均相同的地图行。
             kinds = list(_supplements(row))
+            keyed = all(k in ('resources', 'deals') or (k == 'actions' and row.get('stamp')) for k in kinds)
+            if duplicate is not None and not hinted and row.get('name') and keyed:
+                identity = ('map', title, learning._json({k: v for k, v in row.items() if k not in ('sheet', 'line')}))
+                first = seen.setdefault(identity, row)
+                if first is not row:
+                    duplicate('伙伴地图', row.get('code') or row['name'], first, row)
+                    continue
+            # Supplement sheets can appear before or after the map in a workbook.
             if hinted and hinted not in kinds:
                 kinds.append(hinted)
             for key in kinds:
@@ -416,6 +425,19 @@ def prepare(body):
             continue
         item = {k: v for k, v in row.items() if k in AUX[typ][1] or k in ('sheet', 'line')}
         item['pid'] = pid
+        unique = {'deals': 'contract', 'resources': 'pid', 'actions': 'stamp'}.get(typ)
+        if duplicate is not None and unique and item.get(unique):
+            first = seen.setdefault((typ, item[unique]), item)
+            if first is not item:
+                diff = [k for k in (*AUX[typ][1], 'pid') if first.get(k) != item.get(k)]
+                if diff:
+                    errors.append(dict(message=f'「{row["sheet"]}」业务键重复，与{first["sheet"]}第{first["line"]}行冲突，'
+                                       '请核对' + '、'.join(LABELS.get(k, '归属伙伴') for k in diff),
+                                       row=row['line'], field=AUX[typ][0]))
+                else:
+                    duplicate(AUX[typ][0], item.get('contract') or item.get('stamp') or item.get('code') or item.get('name'),
+                              first, item)
+                continue
         if typ == 'deals':
             if not item.get('contract'):
                 errors.append(dict(message='请填写合同号', row=row['line'], field='合同号'))

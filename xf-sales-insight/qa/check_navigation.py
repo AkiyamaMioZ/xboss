@@ -3,14 +3,15 @@
     XBOSS_BROWSER=/usr/bin/google-chrome python3 -B qa/check_navigation.py
 """
 import os
-from urllib.parse import urlsplit
+import re
+from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
 from harness import demo_server
 
 
-GROUPS = {'ops': 'review.html', 'sales': 'sales.html?view=customers', 'hr': 'sources.html#hr', 'partner': 'sources.html#partner'}
+GROUPS = {'ops': 'review.html', 'sales': 'sales.html?view=customers', 'hr': 'insights.html?mode=hr', 'partner': 'pt-map.html'}
 BOARDS = {'overview.html': 'ops', 'sales.html': 'sales', 'hr-efficiency.html': 'hr',
           'pt-cockpit.html': 'partner', 'insights.html': 'ops'}
 PAGES = ('/?scene=road', '/?mode=sales&scene=space', '/sources.html',
@@ -64,7 +65,8 @@ def keyboard(page):
             check_header(page, *size)
         for group, href in GROUPS.items():
             button, links = group_controls(page, group)
-            expect(links.last).to_have_attribute('href', href)
+            # The reporting period and office can accompany a link back to the report.
+            expect(links.last).to_have_attribute('href', re.compile('^' + re.escape(href) + r'(?:[?&].*)?$'))
             button.press('ArrowDown')
             expect(button).to_have_attribute('aria-expanded', 'true')
             expect(links.first).to_be_focused()
@@ -107,9 +109,74 @@ def touch(page):
         button, links = group_controls(page, group)
         button.tap()
         links.last.tap()
-        page.wait_for_url('**/' + href)
-        expect(page.locator('main h1' if group in ('ops','sales') else f'main #{group}')).to_be_visible()
+        page.wait_for_url('**/' + href + '**')
+        expect(page.locator('.nav')).to_have_attribute('data-section', group)
+        expect(page.locator('#op-reading' if group == 'hr' else 'main')).to_be_visible()
     print('PASS navigation · phone portrait and landscape, bottom hit targets and final links')
+
+
+def workspace_layout(page):
+    """The module header, back button and switcher align across business pages."""
+    for width in (1440, 390):
+        page.set_viewport_size(dict(width=width, height=844))
+        baseline = None
+        for path in ('insights.html', 'overview.html', 'sales.html', 'hr-efficiency.html',
+                     'insights.html?mode=hr', 'pt-cockpit.html', 'sources.html', 'hr-data.html'):
+            page.goto('/' + path)
+            tabs = page.locator('main.workspace > .workspace-head + .section-nav')
+            expect(tabs.locator('[aria-current="page"]')).to_be_in_viewport(ratio=.98)
+            expect(tabs.locator('.section-back')).to_be_in_viewport(ratio=.98)
+            actual = page.evaluate("""() => {
+                const rect = s => document.querySelector(s).getBoundingClientRect();
+                const title = document.querySelector('.workspace-head h1');
+                const bar = rect('.section-nav'), main = rect('main');
+                return [main.x, main.width, parseFloat(getComputedStyle(title).fontSize),
+                        bar.x, bar.height, ...(innerWidth > 1200 ? [bar.y, rect('.section-tabs').x] : [])];
+            }""")
+            if baseline is None:
+                baseline = actual
+            assert all(abs(a-b) < 2 for a, b in zip(baseline, actual)), (path, baseline, actual)
+            if tabs.locator('.section-more').is_visible():
+                tabs.locator('.section-more').click()
+                expect(tabs.locator('.section-more')).to_have_attribute('aria-expanded', 'true')
+                page.keyboard.press('Escape')
+                expect(tabs.locator('.section-more')).to_have_attribute('aria-expanded', 'false')
+    print('PASS shared workspace geometry, selected tabs and compact navigation')
+
+
+def report_navigation(page):
+    loc = page.locator
+    page.goto('/insights.html?mode=library&period=202606&office=上海代表处')
+    expect(loc('.nav-group[data-group=ops] a[href*="mode=sales"]')).to_have_count(0)
+    loc('#op-tabs a[href^="overview.html"]').click()
+    expect(loc('#kpis .kpi').first).to_be_visible()
+    expect(loc('.section-tabs [aria-current]')).to_have_text('销售结果')
+    assert page.evaluate('!document.fullscreenElement && document.documentElement.scrollHeight > innerHeight')
+    page.evaluate('window.scrollTo(0, document.body.scrollHeight)')
+    expect(loc('.section-back')).to_be_in_viewport(ratio=.98)
+    loc('.section-back').click()
+    expect(loc('#op-tabs [aria-current]')).to_have_attribute('href', re.compile('mode=library'))
+    loc('#op-tabs a[href^="overview.html"]').click()
+    loc('#f-office .ms-btn').click()
+    loc('#f-office .ms-list label').filter(has_text='北京代表处').first.click()
+    loc('h1').click()
+    expect(loc('#scope-text')).to_contain_text('北京代表处')
+    for file, title in [('analysis', '多维分析'), ('detail', '明细查询')]:
+        loc(f'.section-tabs [data-sales="{file}.html"]').click()
+        expect(loc('.section-tabs [aria-current]')).to_have_text(title)
+        params = parse_qs(urlsplit(page.url).query)
+        assert params['rep_office'] == ['北京代表处'] and params['from_office'] == ['上海代表处']
+    loc('#tbl a[href^="contract.html"]').first.click()
+    loc('#contract-back').click()
+    expect(loc('#tbl a[href^="contract.html"]').first).to_be_visible()
+    loc('.section-tabs a[href*="mode=tasks"]').click()
+    expect(loc('#op-period')).to_have_value('202606')
+    expect(loc('#op-office')).to_have_value('上海代表处')
+    assert parse_qs(urlsplit(page.url).query)['mode'] == ['tasks']
+    page.goto('/contract.html')
+    loc('#contract-back').click()
+    expect(loc('.section-tabs [aria-current]')).to_have_text('明细查询')
+    print('PASS report tabs, sticky navigation, contract drill and separate reporting scopes')
 
 
 def theme(page):
@@ -162,7 +229,9 @@ def main():
                     touch(page)
                 else:
                     keyboard(page)
+                    workspace_layout(page)
                     page.set_viewport_size(dict(width=1366, height=768))
+                    report_navigation(page)
                     theme(page)
                 assert not errors, errors
                 page.close()

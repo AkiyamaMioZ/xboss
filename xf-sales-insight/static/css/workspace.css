@@ -1,0 +1,232 @@
+/* xBoss 业务页共用版式。首页与独立应用不加载本文件。 */
+:root {
+  --page-gutter:clamp(24px, 4vw, 72px);
+  --section-h:50px;
+  --panel-gap:16px;
+  --panel-radius:9px;
+  --control-h:38px;
+  scroll-padding-top:calc(var(--nav-h) + var(--section-h) + 8px);
+}
+body:not(.lp) main.workspace {
+  width:calc(100% - 2 * var(--page-gutter)); max-width:1552px;
+  margin:0 auto; padding:26px 0 56px; min-width:0;
+}
+@media(min-width:1280px) and (min-aspect-ratio:4/3) and (min-height:600px) {
+  /* 图表与可滚动表格需要明确的可用高度。矮屏允许向下浏览整页。 */
+  body main.workspace.screen {height:max(840px,calc(100dvh - var(--nav-h)));padding-bottom:20px}
+  body.pt-cock main.workspace.screen {height:max(912px,calc(100dvh - var(--nav-h)))}
+}
+body main.workspace .workspace-head {
+  display:flex; position:relative; top:auto; align-items:center; justify-content:space-between;
+  min-height:72px; flex:none; flex-wrap:wrap; gap:14px 22px;
+  margin:0 0 12px; padding:0; z-index:auto; background:none; box-shadow:none;
+}
+.workspace-head > :first-child {min-width:0;max-width:100%}
+body main.workspace .workspace-head h1 {
+  margin:0; font:700 clamp(28px,2.35vw,36px)/1.3 var(--serif); letter-spacing:.01em;
+  color:var(--text); white-space:normal; overflow-wrap:anywhere;
+}
+.workspace-head .eyebrow,.workspace-head .crumbs {display:none}
+.workspace-head :is(.wr-id,.op-identity) {
+  display:flex; flex-direction:column; align-items:flex-start; gap:0; padding:0;
+}
+.workspace .workspace-head .op-identity {padding:0;max-width:min(320px,100%)}
+.workspace-head .wr-eyebrow {order:1}
+.workspace-head .workspace-caption {display:flex;align-items:center;gap:14px;max-width:100%}
+.workspace .workspace-head :is(.sub,.wr-eyebrow,.workspace-caption,.in-local,#crm-source) {
+  color:var(--text-2);font-size:13px;font-weight:400;line-height:20px;
+  min-height:20px;margin:4px 0 0;letter-spacing:normal;
+}
+.workspace .workspace-head .in-local {display:flex;align-items:center}
+.workspace .workspace-head #op-source {display:inline-flex;align-items:center;min-width:0;font-size:13px}
+.workspace-head #op-source i {flex:none}
+.workspace-head #op-model {position:static;flex:none;height:20px;font-size:12px}
+.workspace-head #op-model:empty {display:none}
+.workspace-head #op-ask {margin-inline:auto;z-index:32}
+.workspace-head .wr-meta {margin-left:auto}
+.workspace .workspace-head .title-block {margin:0;row-gap:0}
+.workspace .workspace-head #crm-source button {min-height:20px;line-height:20px}
+.workspace .workspace-head .title-block .hr-focus,.workspace-head .hr-focus button {line-height:20px}
+.workspace-head .sales-heading {align-items:baseline}
+.workspace-head:has(#contract-back) > div {display:flex;flex-direction:column-reverse}
+.workspace-head #jump {max-width:100%}
+.workspace-head #jump input {min-width:0;flex:1 1 auto}
+.workspace .workspace-head :is(.toolbar,.wr-tools,#crm-actions,.crm-actions,.crm-filters,.module-nav) {
+  display:flex;align-items:center;flex-wrap:wrap;gap:9px;min-width:0;max-width:100%;
+}
+.workspace .workspace-head :is(.toolbar,.wr-tools),.workspace .workspace-head #crm-actions {
+  justify-content:flex-end;padding:0;margin:0;border:none;background:none;box-shadow:none;
+}
+.workspace .workspace-head .toolbar {flex:1 1 570px}
+.workspace-head .toolbar .spacer {display:none}
+.workspace-head .toolbar #legend {margin-inline:6px}
+.sales-overview .workspace-head #period-ctl .label {display:none}
+.sales-overview .workspace-head .toolbar {gap:7px}
+.sales-overview .workspace-head .toolbar .seg button {padding-inline:8px}
+.sales-overview .workspace-head .toolbar #to-detail {padding-inline:4px}
+.workspace-head .toolbar #period {margin-inline:6px;font-size:13px}
+.workspace .workspace-head .wr-tools {flex:0 1 auto}
+.workspace .workspace-head :is(.btn,.select,.ms-btn,.input,.in-btn,#crm-actions button,#crm-actions select) {
+  height:var(--control-h);min-height:var(--control-h);font-size:13px;
+  border-radius:7px;box-shadow:none;
+}
+.workspace .workspace-head :is(.btn,.in-btn) {padding-inline:13px;white-space:nowrap}
+.workspace .workspace-head :is(.btn.primary,.btn.dark,#crm-actions .primary) {
+  background:var(--c1);color:var(--surface);border-color:transparent;font-weight:600
+}
+.workspace .workspace-head :is(.btn.primary,.btn.dark,#crm-actions .primary):hover {filter:brightness(1.1)}
+.workspace .workspace-head :is(.seg,.tabs2) {min-height:var(--control-h);align-items:stretch;border-radius:7px}
+.workspace .workspace-head :is(.seg,.tabs2) button {font-size:13px;border-radius:5px}
+.workspace .workspace-head :is([hidden],.hidden),.workspace .section-nav[hidden] {display:none!important}
+
+/* 所有模块在标题下共用一条导航。滚动页面时保留返回入口与当前页签。 */
+.workspace .section-nav {
+  position:sticky;top:var(--nav-h);z-index:30;flex:none;height:var(--section-h);
+  margin:0 0 20px;background:var(--bg);box-shadow:inset 0 -1px var(--border-strong);
+}
+.section-inner {
+  display:flex;align-items:center;gap:clamp(16px,2vw,32px);height:100%;min-width:0
+}
+.workspace .section-inner .section-back,.workspace .section-inner .section-more {
+  display:inline-flex;flex:none;align-items:center;justify-content:center;gap:6px;white-space:nowrap;
+  height:34px;min-height:34px;padding:0 11px;border:1px solid var(--border);border-radius:7px;
+  background:var(--surface);color:var(--text-2);font-size:13px;font-weight:550;line-height:1.2;text-decoration:none;cursor:pointer;
+}
+.workspace .section-inner .section-back {min-width:130px}
+.section-back span {font:18px/1 var(--figures)}
+.workspace .section-inner :is(.section-back,.section-more):hover {color:var(--text);border-color:var(--border-strong)}
+.workspace .section-inner .section-more {display:none;width:34px;padding:0}
+.workspace .has-more .section-more {display:inline-flex}
+.section-more .caret {width:18px;height:18px}
+.workspace .section-nav .section-tabs {
+  display:flex;justify-content:flex-start;position:relative;align-items:center;flex:1 1 0;flex-wrap:nowrap;min-width:0;
+  margin:0;padding:0;height:100%;border:0;gap:clamp(16px,1.9vw,31px);
+  overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:none;
+}
+.section-tabs::-webkit-scrollbar {display:none}
+.workspace .section-nav .section-tabs > :is(a,button),.crm .workspace .section-nav #crm-tabs button {
+  display:flex;align-items:center;justify-content:center;gap:6px;flex:none;position:relative;
+  height:100%;min-height:0;margin:0;padding:0;white-space:nowrap;
+  border:none;border-radius:0;box-shadow:none;background:none;cursor:pointer;
+  text-decoration:none;letter-spacing:normal;color:var(--text-2);font-size:14px;line-height:1.5;font-weight:500
+}
+.workspace .section-tabs > :is(a,button)::after {content:none}
+.workspace .section-nav .section-tabs > :is(a,button):hover,.crm .workspace .section-nav #crm-tabs button:hover {color:var(--text)}
+.workspace .section-nav .section-tabs > [aria-current=page],.crm .workspace .section-nav #crm-tabs button[aria-current=page] {
+  font-weight:700;color:var(--text);box-shadow:inset 0 -2px var(--brand)
+}
+.workspace .section-nav :focus-visible {outline:2px solid var(--brand);outline-offset:-2px}
+.section-tabs small {padding:1px 6px;border-radius:6px;background:var(--surface-3);font:500 11px/17px var(--figures)}
+.workspace .section-nav .section-tabs > a[data-sales="analysis.html"] {margin-left:auto}
+.section-tabs [data-sales="analysis.html"]::before {
+  content:"";position:absolute;left:clamp(-16px,-.95vw,-8px);height:17px;border-left:1px solid var(--border-strong)
+}
+.section-nav.expanded .section-more {margin-left:auto}
+.section-nav.expanded .caret {transform:rotate(180deg)}
+.workspace .section-nav.expanded .section-tabs {
+  position:absolute;inset:100% 0 auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));
+  gap:4px;padding:8px;height:auto;max-height:calc(100dvh - var(--nav-h) - var(--section-h) - 12px);
+  overflow:auto;background:var(--surface);border:1px solid var(--border);border-radius:8px;
+  box-shadow:0 12px 28px #152b2626
+}
+.workspace .section-nav.expanded .section-tabs > :is(a,button),.crm .workspace .section-nav.expanded #crm-tabs button {
+  height:40px;margin:0;border-radius:5px
+}
+.workspace .section-nav.expanded .section-tabs > [aria-current=page],.crm .workspace .section-nav.expanded #crm-tabs button[aria-current=page] {
+  background:var(--brand-soft);box-shadow:none;color:var(--brand-ink)
+}
+.section-nav.expanded .section-tabs :is(a,button):hover {background:var(--surface-3)}
+.section-nav.expanded .section-tabs a::before {display:none}
+.workspace .sticky-col,.insights .workspace #op-queue {top:calc(var(--nav-h) + var(--section-h) + 16px)}
+.insights .workspace :is(.op-reading,.ledger-body) {scroll-margin-top:8px}
+
+/* 指标卡在同一基线上排列，保留各自的趋势、单位和钻取功能。 */
+.workspace :is(.card,.crm-block,.op-reading,.in-panel,.rv-stats,.rv-item) {border-radius:var(--panel-radius)}
+.workspace :is(.board,.crm-grid,.ptmain,.eff-main,.data-main,.module-hero,.split) {gap:var(--panel-gap)}
+.workspace :is(#kpis,.crm-metrics) {
+  gap:12px;margin-bottom:var(--panel-gap);border:none;border-radius:0;background:none;overflow:visible;
+}
+.workspace #kpis > :is(.kpi,.k2,.kc),.crm #crm-body .crm-metrics button {
+  min-height:112px;gap:0;padding:13px clamp(11px,1vw,18px);min-width:0;text-align:left;
+  border:1px solid var(--border);border-radius:var(--panel-radius);background:var(--surface);box-shadow:none;
+}
+.workspace #kpis > :is(.kpi,.k2,.kc):hover,#crm-body .crm-metrics button:hover {border-color:var(--border-strong)}
+.workspace #kpis :is(.k-label,.l b),.workspace .crm-metrics span {color:var(--text-2);font-size:13px;font-weight:550}
+.workspace #kpis :is(.k-num,.k-value,.kc .n),.workspace .crm-metrics strong {
+  color:var(--text);font:600 clamp(27px,2.1vw,34px)/1.2 var(--figures);letter-spacing:-.025em;margin:5px 0 4px
+}
+.workspace .crm-metrics strong {display:inline-block;margin-right:4px}
+.workspace #kpis :is(.k-top,.kc .l,.k2 .k-label),.workspace .crm-metrics span {min-height:20px;line-height:20px}
+.workspace #kpis .kc .l {align-items:center}
+.workspace #kpis .kc .led {top:15px}
+.workspace #kpis .k-top .eyebrow {display:none}
+.workspace #kpis :is(.k-sub,.kc .s,.k-foot,.k-delta),.workspace .crm-metrics small {font-size:12px;line-height:1.5}
+.workspace .card-head h3 {font-size:15px;font-weight:650}
+.workspace .card-head h3::before {display:none}
+.workspace .board .card {padding:14px}
+.workspace .board .card-head {margin-bottom:10px}
+.workspace .board .card-head h3 {font-size:14px}
+
+@media(max-width:1280px) {
+  :root {--page-gutter:clamp(20px,2.6vw,34px);--panel-gap:12px}
+  .workspace .section-nav .section-tabs {gap:18px}
+  .workspace .workspace-head .toolbar {gap:7px}
+  .workspace .workspace-head .toolbar #legend {margin:0}
+  .workspace .workspace-head .wr-tools {flex-shrink:1}
+  .workspace #kpis .kc .l {padding-right:14px}
+  .workspace #kpis .kc .led {font-size:0;gap:0}
+}
+@media(min-width:1061px) and (max-width:1399px) {
+  .sales-overview .workspace .workspace-head .toolbar :is(.ms-btn,.select,.seg button) {font-size:12px}
+  .sales-overview .workspace-head .toolbar .seg button {padding-inline:6px}
+  .sales-overview .workspace-head #fullscreen {padding-inline:9px}
+}
+@media(max-width:1060px) {
+  .workspace .workspace-head :is(.toolbar,.wr-tools) {flex-basis:100%;justify-content:flex-start}
+  .workspace .workspace-head .wr-meta {margin-left:auto}
+  .workspace .workspace-head .op-identity {max-width:26%}
+  .workspace .section-nav .section-tabs {gap:16px}
+  .section-inner {gap:12px}
+  .workspace .section-nav .section-tabs > :is(a,button),.crm .workspace .section-nav #crm-tabs button {font-size:13px}
+}
+@media(max-width:760px) {
+  :root {--page-gutter:16px;--section-h:46px;--panel-gap:12px;--control-h:35px}
+  body:not(.lp) main.workspace {padding-block:16px 92px}
+  body main.workspace .workspace-head {min-height:0;margin-bottom:8px;gap:11px;align-items:center;flex-direction:row}
+  body main.workspace .workspace-head h1 {font-size:26px}
+  .workspace .workspace-head .op-identity {max-width:100%}
+  .workspace .workspace-head #op-ask {flex-basis:100%;order:3}
+  .workspace .workspace-head #op-scope:not(:has(.as-of)) {width:100%}
+  .workspace .workspace-head #op-scope:has(.as-of) {width:auto;margin-left:auto}
+  .workspace .workspace-head :is(.sub,.wr-eyebrow,.workspace-caption,.in-local,#crm-source) {font-size:12px;white-space:normal}
+  .workspace .workspace-head .title-block {width:100%;max-width:100%;margin:0}
+  .workspace .workspace-head .toolbar {flex-basis:100%;justify-content:flex-start}
+  .workspace-head .toolbar:has(#f-bg) :is(#period,#legend) {order:2}
+  .workspace-head .toolbar:has(#f-bg) #export {margin-left:auto}
+  .workspace-head .toolbar #tabs:has([data-tab]) {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));width:100%}
+  .workspace-head .toolbar #tabs [data-tab] {grid-column:span 2;min-height:32px;padding-inline:2px}
+  .workspace-head .toolbar #tabs [data-tab]:nth-child(n+4) {grid-column:span 3}
+  .workspace .workspace-head #crm-actions {width:100%;justify-content:flex-start}
+  .workspace .workspace-head :is(.crm-actions,.crm-filters) {width:100%;gap:7px}
+  .workspace .workspace-head .crm-filters select {flex:1;min-width:0}
+  .workspace .workspace-head .crm-actions button {flex:1;white-space:nowrap}
+  .workspace .workspace-head :is(.btn,.in-btn) {padding-inline:9px}
+  .workspace .workspace-head :is(.seg,.tabs2) button {font-size:12px}
+  .workspace .workspace-head :is(.seg,.tabs2) {max-width:100%}
+  .workspace .workspace-head .module-nav :is(#prev,#next) {max-width:calc(50% - 5px)}
+  .module-nav :is(#prev-name,#next-name) {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .workspace .section-nav {margin-bottom:14px}
+  .section-inner {gap:10px}
+  .workspace .section-inner .section-back {min-width:0;font-size:12px;gap:4px;padding:0 7px}
+  .workspace :is(#kpis,.crm-metrics) {gap:9px}
+  .workspace #kpis > :is(.kpi,.k2,.kc),.crm #crm-body .crm-metrics button {min-height:96px;padding:10px}
+  .workspace #kpis :is(.k-num,.k-value,.kc .n),.workspace .crm-metrics strong {font-size:24px}
+  .workspace #kpis :is(.k-sub,.kc .s,.k-foot,.k-delta),.workspace .crm-metrics small {font-size:11.5px}
+}
+@media(max-width:380px) {
+  :root {--page-gutter:12px}
+  .workspace .workspace-head .seg button {padding-inline:6px}
+}
+@media print {
+  .workspace .section-nav {display:none}
+}

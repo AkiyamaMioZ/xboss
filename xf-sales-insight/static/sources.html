@@ -11,21 +11,17 @@
   <script src="js/agent.js"></script>
   <script src="js/chat.js"></script>
   <script src="js/operations.js"></script>
+  <link rel="stylesheet" href="css/workspace.css">
 </head>
 <body class="intake">
   <main id="main" class="intake-page">
     <header class="in-head">
-      <h1>数据接入</h1>
+      <div>
+        <h1>数据接入</h1>
+        <span class="in-local"><i data-icon="shield"></i>仅在本地处理</span>
+      </div>
       <a href="insights.html" class="in-btn">查看经营发现<i data-icon="arrow"></i></a>
     </header>
-    <nav class="in-tabs" aria-label="接入方式">
-      <a href="#tables"><i data-icon="table"></i>经营表</a>
-      <a href="#hr">人力资源</a>
-      <a href="#partner">伙伴经营</a>
-      <a href="#meetings"><i data-icon="notes"></i>会议纪要</a>
-      <a href="#history"><i data-icon="clock"></i>版本记录</a>
-      <span class="in-local"><i data-icon="shield"></i>仅在本地处理</span>
-    </nav>
 
     <div id="in-notice" role="status"></div>
     <div id="data-error" role="alert"></div>
@@ -193,6 +189,7 @@
       </div>
     </form>
   </dialog>
+  <script src="js/import-review.js"></script>
   <script src="js/domain-intake.js"></script>
   <script src="js/intake.js"></script>
 </body>

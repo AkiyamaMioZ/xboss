@@ -16,7 +16,8 @@ def provide(page, data):
     file = dict(name='核对金额.json', base64=b64encode(json.dumps(data, ensure_ascii=False).encode()).decode())
     report = page.request.post('/api/ops/preview', data={'files': [file]}).json()
     assert report.get('ok'), report.get('errors', report)
-    response = page.request.post('/api/ops/commit', data={'token': report['token']})
+    checks = [g['check'] for g in report['review']['groups'] if g['check']]
+    response = page.request.post('/api/ops/commit', data=dict(token=report['token'], checks=checks, reason='核对测试指标'))
     assert response.ok, response.text()
 
 

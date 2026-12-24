@@ -6,7 +6,7 @@
   const STORE = "xf-chat", PREF = "xf-voice-autosend";
   const MAX_SEND = 10, MAX_KEEP = 40, MAX_ROUNDS = 3;
   const SUGGEST = {
-    "index.html": ["哪些代表处超预算？", "看看逾期应收", "哪个岗位人效达成率最低？", "最近要拜访哪些客户？", "打开销售结果"],
+    "index.html": ["哪些代表处超预算？", "看看逾期应收", "最近要拜访哪些客户？", "打开销售结果"],
     "sales.html": ["最近要拜访哪些客户？", "打开拜访记录", "打开客户名录", "打开伙伴经营", "打开销售结果"],
     "insights.html": ["为什么？下一步怎么查", "上月呢？", "看看投入产出", "本月回款达标了吗？", "打开跟进清单"],
     "sources.html": ["打开经营发现", "打开问题库", "打开销售分析"],
@@ -17,7 +17,7 @@
     "hr-plan.html": ["哪条业务线的收入进度最慢？","打开人员画像"],
     "hr-efficiency.html": ["打开部门人效","打开个人人效","哪个岗位的人效达成率最低？","打开人效分析"],
     "hr-people.html": ["打开人力问题","打开人员盘点表"],
-    "hr-data.html": ["打开人员台账","打开人均效益"],
+    "hr-data.html": ["打开人员台账","打开数据接入"],
     "hr.html": ["看看学历结构", "展开招聘来源", "打开人才盘点"],
     "hr-review.html": ["还缺多少员工盘点评价？", "打开人员盘点表", "回到人才结构"],
     "hr-roster.html": ["打开人才盘点", "打开人员画像"],
@@ -61,7 +61,9 @@
       const mode=page()==="insights.html"?new URLSearchParams(location.search).get("mode"):page()==="sources.html"?location.hash.slice(1):"";
       const hr=mode==="hr" || /^hr[.-]/.test(page()), partner=mode==="partner" || page().startsWith("pt-");
       const operations = page() === "insights.html" || page() === "sources.html" || document.body.classList.contains("dispatch");
-      const welcome=hr ? "可以核对岗位人均产出和人效达成率。"
+      const entry=page()==="hr-data.html" || (page()==="sources.html" && mode==="hr");
+      const welcome=entry ? "完整人员名单在人员台账导入。调整目标、产出或查看修订记录，请到人效录入。"
+        :hr ? "可以核对岗位人均产出和人效达成率。"
         :page()==="sales.html" ? "可以打开拜访提醒、交流纪要和客户名录。收入与合同可在经营发现中查看。"
         :partner ? "可以从伙伴关系、签约归属或到期动作着手，按当前台账核对。"
         :operations ? "可以查预算、项目和应收，也可以核对人力与伙伴。接着问“为什么”查看核查方向。"
@@ -70,7 +72,8 @@
       const chips = el("div", "chat-suggest");
       const scoped=["hr","partner"].includes(mode);
       const recommended=scoped && page()==="insights.html" ? ["下一步怎么查？","打开明细"] : scoped ? [] : SUGGEST[page()] || [];
-      const extra=hr ? ["打开人均效益","哪个岗位人效达成率最低？","打开人力数据接入"]
+      const extra=entry ? ["打开人员台账","打开人效录入"]
+        :hr ? ["打开人均效益","哪个岗位人效达成率最低？"]
         :page()==="sales.html" ? []
         :partner ? [...SUGGEST["pt-cockpit.html"],"哪些伙伴需要核对名单？","打开伙伴问题","打开伙伴数据接入"]
         :DEFAULT_SUGGEST;
@@ -396,7 +399,8 @@
   };
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const mobile = () => window.innerWidth <= 760;
-  const topLimit = () => (document.querySelector(".nav")?.offsetHeight || 0) + 8;
+  const topLimit = () => (document.querySelector(".nav")?.offsetHeight || 0)
+    + (document.querySelector(".section-nav")?.offsetHeight || 0) + 8;
 
   // 软键盘可能只改变可视视口，双指缩放时则保留原来的布局尺寸。
   function availableArea() {

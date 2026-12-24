@@ -200,7 +200,7 @@
     return overview.versions.map((v, i) => {
       const active = v.revision === overview.current.revision;
       return `<article class="in-version">
-        <div><strong>${esc(v.name)}</strong><p>${sourceName(v)}${v.created ? " · " + esc(v.created) : ""}</p>${warnings(v)}${monthSummary(v, true)}</div>
+        <div><strong>${esc(v.name)}</strong><p>${sourceName(v)}${v.created ? " · " + esc(v.created) : ""}</p>${warnings(v)}${monthSummary(v, true)}${XF.importReview.history(v)}</div>
         <div>${esc(range(v))}<p>${v.offices.length} 个代表处</p></div>
         <div class="in-counts">${tables.map(t => `<div><b>${fmt.int(v.counts[t])}</b>${esc(titleOf(t))}</div>`).join("")}</div>
         ${active ? '<span class="in-status">使用中</span>' : `<button class="in-btn" data-do="restore" data-version="${i}">${icon("clock")}恢复</button>`}
@@ -393,7 +393,9 @@
   }
   function finishBatch() {
     const p = draft.preview;
+    const review = byId("batch-review");
     if (byId("suggest-fields")?.getAttribute("aria-busy") === "true") {
+      if (review) review.hidden = true;
       byId("batch-finish").innerHTML = '<span class="in-muted">列名识别中，你仍可手动选择或退出预览。</span>';
       return;
     }
@@ -405,8 +407,14 @@
     const label = dirty ? "调整后请重新核对。" : ready ?
       `共 ${fmt.int(total)} 行 · ${p.offices.length} 个代表处 · ${range(p)}` :
       `请先修正 ${p.error_count} 处问题，再重新核对。`;
+    const needsCheck = ready && p.review?.groups.some(g => g.check);
     byId("batch-finish").innerHTML = `<span class="${ready ? "in-ok" : "in-warn"}">${icon(ready ? "check" : "info")}${esc(label)}</span>
+      ${needsCheck ? '<button class="in-link" type="button" data-do="review-changes">核对关键变更</button>' : ""}
       <button class="in-btn in-primary" data-do="${ready ? "commit" : "recheck"}">${ready ? "采用此版本" : "重新核对"}${icon(ready ? "arrow" : "refresh")}</button>`;
+    if (review) {
+      review.hidden = !ready;
+      XF.importReview.sync(review);
+    }
   }
   function renderBatch() {
     const box = byId("batch");
@@ -434,7 +442,9 @@
           ${esc(s.name)}<span class="${s.error_count ? "in-warn" : ""}">${s.table === "skip" ? "已跳过" : s.error_count ? s.error_count + " 处问题" : fmt.int(s.valid) + " 行"}</span></button>`).join("")}
       </div>
       <div id="sheet-info">${sheetInfo()}</div>
+      <div id="batch-review"></div>
       <div class="in-finish" id="batch-finish"></div>`);
+    XF.importReview.mount(byId("batch-review"), p, "operations");
     const selected = box.querySelector(".in-sheets [aria-pressed=true]");
     if (selected) selected.parentElement.scrollLeft = selected.offsetLeft - selected.parentElement.offsetLeft;
     finishBatch();
@@ -453,7 +463,7 @@
       const files = await Promise.all(draft.files.map(readFile));
       if (!canUpdate()) draft.mode = "replace";
       const p = await XF.post("ops/preview", { files, name: draft.name, mapping: draft.mapping,
-        mode: draft.mode, base: overview.current.revision });
+        mode: draft.mode, base: overview.current.revision, deduplicate:true });
       if (p.demo && draft.mode === "months") draft.mode = "replace";
       if (!p.sheets.length) throw new Error("没有找到工作表，请检查文件。");
       if (p.base !== overview.current.revision) {
@@ -625,7 +635,8 @@
     try {
       const next = restore ?
         await XF.post("ops/restore", { revision: v.revision, base: old.revision }) :
-        await XF.post("ops/commit", { token: v.token, carry: byId("carry-tasks")?.checked === true });
+        await XF.post("ops/commit", { token: v.token, ...XF.importReview.payload(byId("batch-review")),
+          carry: byId("carry-tasks")?.checked === true });
       if (!restore) draft = null;
       if (draft) draft.dirty = true;
       renderOverview(next);
@@ -895,6 +906,7 @@
       case "reset-sheet": delete draft.mapping[currentSheet().id]; return previewBatch();
       case "suggest-fields": return suggestFields(button);
       case "recheck": return previewBatch();
+      case "review-changes": return byId("batch-review").scrollIntoView({block:"start"});
       case "commit": return switchVersion(draft.preview, false);
       case "restore": return switchVersion(overview.versions[Number(version)], true);
     }

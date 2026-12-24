@@ -35,13 +35,11 @@
   document.getElementById("prev-name").textContent = MOD.get(prevId).title;
   document.getElementById("next-name").textContent = MOD.get(nextId).title;
   const go = target => { location.href = MOD.url(target, filters()); };
-  const home = () => { location.href = "overview.html?" + XF.toQuery(filters()); };
+  const home = () => { location.href = document.getElementById("back").href; };
   document.getElementById("prev").addEventListener("click", () => go(prevId));
   document.getElementById("next").addEventListener("click", () => go(nextId));
-  document.getElementById("back").addEventListener("click", e => { e.preventDefault(); home(); });
-  document.getElementById("crumb-home").addEventListener("click", e => { e.preventDefault(); home(); });
   document.addEventListener("keydown", e => {
-    if (e.target.closest("input, textarea, select, .chat-panel, .ms-pop")) return;
+    if (e.target.closest("input, textarea, select, .chat-panel, .ms-pop, .nav, .section-nav")) return;
     if (e.key === "ArrowLeft") go(prevId);
     else if (e.key === "ArrowRight") go(nextId);
     else if (e.key === "Escape" && !document.querySelector(".chat-panel:not(.hidden)")) home();
@@ -94,12 +92,13 @@
 
   // ---------- 加载 ----------
   function syncURL() {
-    history.replaceState(null, "", MOD.url(id, Object.assign(filters(), m.toggle && state.segMode === "pct" ? { seg: "pct" } : {})));
+    XF.replaceSalesURL(MOD.url(id, Object.assign(filters(), m.toggle && state.segMode === "pct" ? { seg: "pct" } : {})));
+    document.getElementById("back").href = document.getElementById("crumb-home").href = XF.salesURL("overview.html?" + XF.toQuery(filters()));
     document.getElementById("to-detail").href = XF.detailURL(filters());
     const a = m.analysis;
     const toA = document.getElementById("to-analysis");
     toA.classList.toggle("hidden", !a);
-    if (a) toA.href = "analysis.html?" + XF.toQuery(Object.assign(filters(), { dim: a.dim, split: a.split || "-" }));
+    if (a) toA.href = XF.salesURL("analysis.html?" + XF.toQuery(Object.assign(filters(), { dim: a.dim, split: a.split || "-" })));
   }
   async function load() {
     document.getElementById("scope-text").textContent =
