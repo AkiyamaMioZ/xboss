@@ -265,7 +265,7 @@ def query(uid, body):
             raise ValueError('请先接入经营表。当前仅有独立的销售合同数据。')
         # A new ledger may be loaded while the sales section is still on its own demo.
         if meta['source'] != 'demo':
-            raise ValueError('销售合同使用独立数据源。请从“销售分析”进入，先核对该页的数据来源。')
+            raise ValueError('销售合同使用独立数据源。请从“经营发现 → 销售结果”进入，先核对该页的数据来源。')
         return {'type': 'sales'}
     if _SALES.search(text) and _OPERATIONS.search(text) and re.search('产品|合同|行业|客户编码|经营单元', text):
         raise ValueError('经营表和销售合同没有统一的关联键。请按代表处看经营指标，或单独查询产品与合同。')
@@ -463,7 +463,7 @@ def chat(body):
              '关联发现': ('insights.html', {'mode': 'links'}),
              '个人提醒': ('insights.html', {'mode': 'alerts'}),
              '跟进清单': ('insights.html', {'mode': 'tasks'}), '驾驶舱': ('index.html', {}),
-             '数据接入': ('sources.html', {}), '销售驾驶舱': ('index.html', {'mode': 'sales'})}
+             '数据接入': ('sources.html', {}), '销售分析': ('sales.html', {})}
     if re.search('打开|回到|进入|切换|去看', text):
         for name in sorted(pages, key=len, reverse=True):
             if name in text:

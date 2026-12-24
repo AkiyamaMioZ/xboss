@@ -6,17 +6,18 @@
   const STORE = "xf-chat", PREF = "xf-voice-autosend";
   const MAX_SEND = 10, MAX_KEEP = 40, MAX_ROUNDS = 3;
   const SUGGEST = {
-    "index.html": ["哪些代表处超预算？", "看看逾期应收", "在岗人数有多少？", "哪些伙伴的高层联系需要跟进？", "打开销售驾驶舱"],
+    "index.html": ["哪些代表处超预算？", "看看逾期应收", "哪个岗位人效达成率最低？", "最近要拜访哪些客户？", "打开销售结果"],
+    "sales.html": ["最近要拜访哪些客户？", "打开拜访记录", "打开客户名录", "打开伙伴经营", "打开销售结果"],
     "insights.html": ["为什么？下一步怎么查", "上月呢？", "看看投入产出", "本月回款达标了吗？", "打开跟进清单"],
-    "sources.html": ["打开经营发现", "打开问题库", "打开销售驾驶舱"],
+    "sources.html": ["打开经营发现", "打开问题库", "打开销售分析"],
     "overview.html": ["北京代表处 2025 年金额是多少", "只看政企BG 2025年", "产品段看占比", "看一下代表处排名"],
     "analysis.html": ["按代表处和产品段看", "换成条形图", "看合同数，前10", "只看互联网BG"],
     "detail.html": ["只看北京代表处今年的 AI服务器", "按金额从高到低", "下一页", "导出"],
     "hr-cockpit.html": ["正式员工和合作人员各有多少？", "哪些团队还缺上级工号？", "打开岗位人效"],
     "hr-plan.html": ["哪条业务线的收入进度最慢？","打开人员画像"],
-    "hr-efficiency.html": ["哪个岗位的人效达成率最低？","打开战略到人"],
+    "hr-efficiency.html": ["打开部门人效","打开个人人效","哪个岗位的人效达成率最低？","打开人效分析"],
     "hr-people.html": ["打开人力问题","打开人员盘点表"],
-    "hr-data.html": ["打开人员台账","打开人力驾驶舱"],
+    "hr-data.html": ["打开人员台账","打开人均效益"],
     "hr.html": ["看看学历结构", "展开招聘来源", "打开人才盘点"],
     "hr-review.html": ["还缺多少员工盘点评价？", "打开人员盘点表", "回到人才结构"],
     "hr-roster.html": ["打开人才盘点", "打开人员画像"],
@@ -60,7 +61,8 @@
       const mode=page()==="insights.html"?new URLSearchParams(location.search).get("mode"):page()==="sources.html"?location.hash.slice(1):"";
       const hr=mode==="hr" || /^hr[.-]/.test(page()), partner=mode==="partner" || page().startsWith("pt-");
       const operations = page() === "insights.html" || page() === "sources.html" || document.body.classList.contains("dispatch");
-      const welcome=hr ? "可以核对在岗人数、岗位人效和盘点进度。人员范围以当前台账为准。"
+      const welcome=hr ? "可以核对岗位人均产出和人效达成率。"
+        :page()==="sales.html" ? "可以打开拜访提醒、交流纪要和客户名录。收入与合同可在经营发现中查看。"
         :partner ? "可以从伙伴关系、签约归属或到期动作着手，按当前台账核对。"
         :operations ? "可以查预算、项目和应收，也可以核对人力与伙伴。接着问“为什么”查看核查方向。"
         :"可以查询报告金额、筛选合同明细，或打开经营页面。";
@@ -68,7 +70,8 @@
       const chips = el("div", "chat-suggest");
       const scoped=["hr","partner"].includes(mode);
       const recommended=scoped && page()==="insights.html" ? ["下一步怎么查？","打开明细"] : scoped ? [] : SUGGEST[page()] || [];
-      const extra=hr ? [...SUGGEST["hr-cockpit.html"],"打开人力问题","哪个岗位人效达成率最低？","打开人力数据接入"]
+      const extra=hr ? ["打开人均效益","哪个岗位人效达成率最低？","打开人力数据接入"]
+        :page()==="sales.html" ? []
         :partner ? [...SUGGEST["pt-cockpit.html"],"哪些伙伴需要核对名单？","打开伙伴问题","打开伙伴数据接入"]
         :DEFAULT_SUGGEST;
       [...new Set(recommended.concat(extra))].slice(0, 6).forEach(s => {

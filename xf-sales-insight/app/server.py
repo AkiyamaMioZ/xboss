@@ -22,6 +22,9 @@ _INPUT_LIMITS = {**{f'api/{domain}/preview': 18 * 1024**2 for domain in ('ops', 
 
 
 def api(method, path, query, body):
+    if path.startswith('crm/'):
+        from . import crm
+        return crm.dispatch(method, path[4:], query, body)
     uid = (query.get('uid') or ['anon'])[0] if method == 'GET' else body.get('uid', 'anon')
     domain, sep, subpath = path.partition('/')
     if sep and domain in domains.NAMES:

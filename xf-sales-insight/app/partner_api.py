@@ -29,6 +29,17 @@ def summary():
     return _model().summary()
 
 
+def activity_totals(demo):
+    """Sales only receives portfolio totals from the corresponding source."""
+    model = _model()
+    if model.demo != demo:
+        return None
+    stats = model.metrics
+    return dict(as_of=model.as_of, total=stats['total'], core=len(stats['core']),
+                actions=stats['d90'] if stats['available']['actions'] else None,
+                due=stats['late'] if stats['available']['actions'] else None)
+
+
 def person_work(emp_id, source):
     model = _model()
     return model.person_work(emp_id) if model.meta['source'] == source else None

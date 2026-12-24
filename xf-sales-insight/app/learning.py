@@ -18,6 +18,22 @@ _SHANGHAI = timezone(timedelta(hours=8))
 _WEIGHTS = {'expose': 0, 'click': 1, 'open': 1, 'ask': 1.5, 'drill': 2,
             'keep': 2, 'go': 1, 'skip': -2, 'dwell': 1}
 _SCHEMA = """
+CREATE TABLE IF NOT EXISTS crm_versions (
+ workspace TEXT PRIMARY KEY, revision INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS crm_prospects (
+ workspace TEXT, customer TEXT, name TEXT NOT NULL, office TEXT NOT NULL,
+ PRIMARY KEY(workspace, customer)
+);
+CREATE TABLE IF NOT EXISTS crm_plans (
+ workspace TEXT, customer TEXT, due TEXT NOT NULL, contact TEXT NOT NULL, purpose TEXT NOT NULL,
+ PRIMARY KEY(workspace, customer)
+);
+CREATE TABLE IF NOT EXISTS crm_visits (
+ id INTEGER PRIMARY KEY, workspace TEXT NOT NULL, customer TEXT NOT NULL, day TEXT NOT NULL,
+ channel TEXT NOT NULL, contact TEXT NOT NULL, notes TEXT NOT NULL, followup TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS crm_history ON crm_visits(workspace, day DESC, id DESC);
 CREATE TABLE IF NOT EXISTS behavior (
  ts INTEGER, day TEXT NOT NULL, uid TEXT NOT NULL, kind TEXT NOT NULL,
  item TEXT NOT NULL, dim TEXT NOT NULL, detail TEXT, weight REAL

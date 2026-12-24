@@ -7,8 +7,8 @@
     partner_watch:"动态与名单",partner_relation:"高层关系",partner_actions:"关键动作",partner_people:"关键人物",
     partner_resources:"资源投入",partner_sales:"合同归属",partner_opps:"在途商机",partner_owners:"负责人覆盖"
   };
-  const entryKeys=[["hr","人力问题","人力"],["partner","伙伴问题","伙伴"]];
-  const tabs=(current,financial)=>entryKeys.map(([key,full,short])=>`<a class="domain-tab" href="${esc(O.carryScope(O.link({mode:key}),financial))}" ${current===key?'aria-current="page"':""}>
+  const entryKeys=[["hr","人效分析","人效"],["partner","伙伴问题","伙伴"]];
+  const tabs=(current,financial)=>'<a href="overview.html"><span class="wide-name">销售结果</span><span class="narrow-name">销售结果</span></a>'+entryKeys.map(([key,full,short])=>`<a class="domain-tab" href="${esc(O.carryScope(O.link({mode:key}),financial))}" ${current===key?'aria-current="page"':""}>
       <span class="wide-name">${full}</span><span class="narrow-name">${short}</span></a>`).join("");
   O.domainTabs=tabs;
   const tone=q=>!q.available?"neutral":q.severity==="good"?"gain":q.severity;
@@ -24,8 +24,9 @@
     document.body.dataset.view="domain";
     O.routeMenus(financial);
     document.querySelectorAll("[data-ic]").forEach(i=>i.outerHTML=icon(i.dataset.ic));
-    document.title=label+"问题 · xBoss";
-    document.querySelector(".op-identity h1").textContent=label+"问题";
+    const title=domain==="hr"?"人效分析":"伙伴问题";
+    document.title=title+" · xBoss";
+    document.querySelector(".op-identity h1").textContent=title;
     $("op-source").href="sources.html#"+domain;
     $("op-source").textContent="查看资料";
     view.hidden=$("op-ask").hidden=false;
@@ -34,7 +35,7 @@
     mainTabs.splice(3,0,tabs(domain,financial));
     $("op-tabs").innerHTML=mainTabs.join("");
     const task=$("op-text");
-    task.placeholder=domain==="hr"?"查在岗人数、岗位人效或盘点进度":"查伙伴关系、签约或名单命中";
+    task.placeholder=domain==="hr"?"查岗位人均产出与达成率":"查伙伴关系、签约或名单命中";
     $("op-ask").onsubmit=async e=>{
       e.preventDefault();
       const txt=task.value.trim(), b=e.target.querySelector("button"), help=$("ask-help");
@@ -85,7 +86,7 @@
       $("op-source").title=name;
       $("op-scope").hidden=false;
       $("op-scope").innerHTML=`<span class="as-of">截至 ${esc(as_of||"未提供")}</span>
-        <a class="op-button" href="${restore(home)}">${domain==="hr"?"人力驾驶舱":"伙伴经营面板"} ${icon("up")}</a>`;
+        <a class="op-button" href="${restore(domain==="hr"?"hr-efficiency.html":home)}">${domain==="hr"?"人均效益":"伙伴经营面板"} ${icon("up")}</a>`;
       if (!q) {
         root.innerHTML=`<section class="op-empty"><h2>还没有可分析的${domainName}数据</h2>
           <a class="op-button primary" href="${intake}">接入台账</a></section>`;
@@ -172,8 +173,12 @@
     async function refresh(fields,{track=true}={}) {
       const token=++renderId;
       try {
-        const result=await O.get("domain/detail",{domain,id:fields.id,revision:fields.revision,include:"related"});
+        const id=fields.id || (domain==="hr"?"hr_efficiency":"");
+        const result=await O.get("domain/detail",{domain,id,revision:fields.revision,include:"related"});
         if(token!==renderId)return;
+        // Old deep links still open their original question and scope.
+        if(domain==="hr")result.items=result.items.filter(x=>x.id===id);
+        result.related=result.related?.filter(x=>x.domain!=="hr" || x.id==="hr_efficiency");
         data=result;
         dispose?.();alert.replaceChildren();draw();
         if (selected) {

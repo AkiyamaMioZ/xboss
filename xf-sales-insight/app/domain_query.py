@@ -105,6 +105,22 @@ def resolve(uid, text, context=None):
         return None
     key = _END.sub('', _OPEN.sub('', raw))
     context = context if isinstance(context, dict) else {}
+    if key in ('销售分析', '销售过程', 'crm', '客户跟进', '销售驾驶舱'):
+        return _navigate('sales.html', '销售分析')
+    if key in ('销售结果', '销售结果分析'):
+        return _navigate('overview.html', '销售结果')
+    if key == '销售结果驾驶舱':
+        return _navigate('index.html?mode=sales', key)
+    if key in ('拜访记录', '客户拜访记录', '交流纪要', '拜访次数', '客户交流纪要'):
+        return _navigate('sales.html?view=visits', '拜访记录与交流纪要')
+    if key in ('拜访提醒', '客户拜访提醒', '最近要拜访哪些客户', '最近有哪些客户要拜访', '近期客户拜访'):
+        return _navigate('sales.html?view=plans', '客户拜访提醒')
+    if key in ('客户名录', '客户列表'):
+        return _navigate('sales.html?view=customers', '客户名录')
+    if key in ('部门人效', '部门人均效益', '分部门人效', '部门效益'):
+        return _navigate('hr-efficiency.html?view=dept', '部门人效')
+    if key in ('个人人效', '个人效益', '个人人均效益', '个人产出'):
+        return _navigate('hr-efficiency.html?view=person', '个人人效')
     if key in _SCENES:
         return _navigate('index.html?scene=' + _SCENES[key] + ('&mode=sales' if context.get('sales') else ''), key)
     if key in _HR_MODULES:

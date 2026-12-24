@@ -7,6 +7,16 @@
   const metaP = HR.getMeta();
   XF.renderNav("hr-efficiency.html", { app: "hr", meta: metaP });
   const sp = new URLSearchParams(location.search);
+  const view=["dept","person"].includes(sp.get("view"))?sp.get("view"):"job";
+  const tabs=document.querySelectorAll(".eff-tabs a");
+  const updateTabs=(bg,line,dept="")=>{
+    for(const tab of tabs){
+      const target=tab.dataset.scope, query=XF.toQuery({view:target==="job"?"":target,bg,line,dept:target==="job"?"":dept});
+      tab.href="hr-efficiency.html"+(query?"?"+query:"");
+      if(target===view)tab.setAttribute("aria-current","page");
+    }
+  };
+  if(view!=="job")return HR.productivity(view,sp,metaP,updateTabs);
   let bg = sp.getAll("bg"), line = sp.getAll("line"), pos = sp.get("pos"), data = null;
   const msBg = XF.multiSelect(document.getElementById("f-bg"), { label: "事业群", options: (await metaP).options.bg, value: bg,
     onChange: v => { bg = v; line = []; if (msLine) msLine.value = []; load(); } });
@@ -19,7 +29,7 @@
       { key: "heads", label: "各岗位总人数", value: U.int(k.heads + k.partners), unit: "人", sub: `正式 ${k.heads} · 合作 ${k.partners}` },
       { key: "labor", label: "人力成本", value: U.wan(k.labor), unit: "", sub: "不足 5 人的分组隐藏成本" },
       { key: "expense", label: "费用", value: U.wan(k.expense), unit: "", sub: "按在岗月份汇总报销" },
-      { key: "revenue", label: "BP 线收入", value: U.wan(k.revenue), unit: "", sub: k.per_head_rev != null ? `人均 ${U.wanNum(k.per_head_rev)} 万元/人·年` : "未填写完整" },
+      { key: "revenue", label: "年化人均收入", value: U.wanNum(k.per_head_rev), unit: "万元/人", sub: k.per_head_rev != null ? `业务线累计收入 ${U.wan(k.revenue)}` : "未填写完整" },
       { key: "roi", label: "投入产出比", value: k.roi != null ? `1 : ${Math.round(k.roi)}` : "—", unit: "", sub: "收入 ÷ 人力与费用合计" },
       { key: "attain", label: "人效达成", value: U.pct(k.attain), unit: "", sub: "按可比较岗位人数加权", status: U.statusOf(k.attain), delta: k.attain != null ? k.attain - 1 : null },
     ].map(U.kpiCard).join("");
@@ -105,7 +115,7 @@
       <td class="r tnum">${l.per_head != null ? U.wanNum(l.per_head) : "—"}</td>
       <td class="r">${!l.accountable || l.mixed ? '<span class="muted">—</span>' : U.ev(U.wanNum(l.expected), { scope: "expect", key: `${r.position}@${l.line}`, field: "expected_per_head", src: l.expected_src, unit: "万元/人·年", label: `${r.position} · ${l.line} · 预期人均产出`, value: l.expected })}</td>
       <td class="r">${l.attain != null ? U.attChip(l.attain) : '<span class="muted">—</span>'}</td>
-      <td class="r"><a href="hr-people.html?${XF.toQuery({ position: [r.position], line: [l.line] })}">看人 →</a></td></tr>`).join("");
+      <td class="r"><a href="hr-efficiency.html?${XF.toQuery({ pos:r.position, line: [l.line] })}">看该线 →</a></td></tr>`).join("");
     bd.innerHTML = `<div class="card-head"><h3>${esc(r.position)} · 各 BP 线</h3><span class="hint">${esc(r.metric || "支撑岗位")} · 人均为年化</span></div>
       <div class="table-wrap"><table class="data eff"><thead><tr><th>BP 线</th><th class="r">人数</th><th class="r">人均产出</th><th class="r">预期人均</th><th class="r">达成</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
   }
@@ -117,6 +127,7 @@
       data.rows.map(r => [r.position, r.metric || "支撑岗位", r.heads, r.partners, r.labor ?? "", r.expense, r.output ?? "", r.per_head ?? "", r.expected ?? "", r.attain != null ? (r.attain * 100).toFixed(1) + "%" : "", r.roi != null ? Math.round(r.roi) : ""]));
   });
   function syncURL() {
+    updateTabs(bg,line);
     const q = Object.assign(bg.length ? { bg } : {}, line.length ? { line } : {}, pos ? { pos } : {});
     XF.ops.replaceDetail("hr-efficiency.html" + (Object.keys(q).length ? "?" + XF.toQuery(q) : ""));
   }

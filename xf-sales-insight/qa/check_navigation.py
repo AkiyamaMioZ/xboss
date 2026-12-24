@@ -10,9 +10,10 @@ from playwright.sync_api import expect, sync_playwright
 from harness import demo_server
 
 
-GROUPS = {'sales': 'review.html', 'hr': 'sources.html#hr', 'partner': 'sources.html#partner'}
-BOARDS = {'overview.html': 'sales', 'hr-cockpit.html': 'hr', 'pt-cockpit.html': 'partner'}
-PAGES = ('/?scene=road', '/?mode=sales&scene=space', '/insights.html', '/sources.html',
+GROUPS = {'ops': 'review.html', 'sales': 'sales.html?view=customers', 'hr': 'sources.html#hr', 'partner': 'sources.html#partner'}
+BOARDS = {'overview.html': 'ops', 'sales.html': 'sales', 'hr-efficiency.html': 'hr',
+          'pt-cockpit.html': 'partner', 'insights.html': 'ops'}
+PAGES = ('/?scene=road', '/?mode=sales&scene=space', '/sources.html',
          *('/' + path for path in BOARDS))
 
 
@@ -83,7 +84,7 @@ def keyboard(page):
             page.keyboard.press('Escape')
             expect(button).to_be_focused()
             expect(button).to_have_attribute('aria-expanded', 'false')
-    print('PASS navigation · all three dropdowns, arrows, wraparound, Escape and focus restoration')
+    print('PASS navigation · all four dropdowns, arrows, wraparound, Escape and focus restoration')
 
 
 def touch(page):
@@ -107,7 +108,7 @@ def touch(page):
         button.tap()
         links.last.tap()
         page.wait_for_url('**/' + href)
-        expect(page.locator('main h1' if group == 'sales' else f'main #{group}')).to_be_visible()
+        expect(page.locator('main h1' if group in ('ops','sales') else f'main #{group}')).to_be_visible()
     print('PASS navigation · phone portrait and landscape, bottom hit targets and final links')
 
 
@@ -126,8 +127,8 @@ def theme(page):
         # The saved choice must also survive a change in system appearance.
         page.emulate_media(color_scheme=name)
         page.emulate_media(color_scheme='light' if name == 'dark' else 'dark')
-        for path in ('sources.html', *BOARDS, 'insights.html'):
-            if path in BOARDS:
+        for path in ('sources.html', *BOARDS):
+            if BOARDS.get(path):
                 group_controls(page, BOARDS[path])[0].click()
             page.locator(f'.nav-menu a[href="{path}"]').click()
             page.wait_for_url(lambda url: urlsplit(url).path == '/' + path)

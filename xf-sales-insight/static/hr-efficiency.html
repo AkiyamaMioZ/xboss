@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>岗位人效 · xBoss 人力资源</title>
+  <title>人均效益 · xBoss 人力资源</title>
   <script>try{var t=new URLSearchParams(location.search).get("theme")||localStorage.getItem("xf-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
   <link rel="icon" href="img/favicon.svg">
   <link rel="stylesheet" href="css/app.css">
@@ -21,7 +21,7 @@
     <div class="screen-head">
       <div class="title-block">
         <span class="eyebrow">Position Productivity</span>
-        <h1>岗位人效</h1>
+        <h1>人均效益</h1>
         <div class="sub" id="scope-text">年化人均产出与预期对照</div>
       </div>
       <div class="toolbar">
@@ -34,7 +34,24 @@
         <a class="btn ghost" href="hr-data.html?tab=expect">批量维护 →</a>
       </div>
     </div>
+    <nav class="eff-tabs" aria-label="人均效益分析维度">
+      <a href="hr-efficiency.html" data-scope="job">岗位人效</a>
+      <a href="hr-efficiency.html?view=dept" data-scope="dept">部门人效</a>
+      <a href="hr-efficiency.html?view=person" data-scope="person">个人人效</a>
+    </nav>
     <section class="k2row" id="kpis" data-module-id="hr_eff_kpi"></section>
+    <section class="card grow fill eff-report" id="eff-report" hidden>
+      <div class="card-head">
+        <h3 id="eff-title"></h3>
+        <div class="tools">
+          <select class="select" id="eff-dept" aria-label="按部门筛选"></select>
+          <select class="select" id="eff-pos" aria-label="按岗位筛选" hidden></select>
+          <input type="search" id="eff-search" maxlength="100" aria-label="搜索姓名或工号" placeholder="姓名或工号" hidden>
+        </div>
+      </div>
+      <div class="table-wrap"><table class="data" id="eff-table"></table></div>
+      <div class="eff-foot"><span id="eff-note"></span><div id="eff-pages"></div></div>
+    </section>
     <section class="eff-main fill">
       <div class="card grow" data-module-id="hr_eff_table">
         <div class="card-head"><h3>岗位人效表</h3><span class="hint" id="tbl-hint">点“产出”“预期人均”可直接修改 · 点行看各 BP 线</span></div>
@@ -49,6 +66,7 @@
       </div>
     </section>
   </main>
+  <script src="js/hr-productivity.js"></script>
   <script src="js/hr-efficiency.js"></script>
 </body>
 </html>

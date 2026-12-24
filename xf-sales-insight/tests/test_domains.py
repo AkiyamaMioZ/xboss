@@ -43,7 +43,10 @@ class SharedIntake(unittest.TestCase):
             result = server.api('GET', path, {'include':['domains']}, {})['domains']
             self.assertEqual(set(result), {'hr', 'partner'})
             for section in result.values():
-                self.assertEqual(3, len(section['items']))
+                if section['domain'] == 'hr':
+                    self.assertEqual(['hr_efficiency'], [r['id'] for r in section['items']])
+                else:
+                    self.assertEqual(3, len(section['items']))
                 for item in section['items']:
                     self.assertEqual(set(item), {'id','title','summary','url','severity','focus'})
                     self.assertNotIn('href', item)
@@ -101,6 +104,10 @@ class SharedIntake(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '版本'):
             self.get('domain/detail', domain='partner', revision=demo['revision'])
         active_pt = self.post('commit', **second)
+        # Only the main application's imported summary is visible from a local CRM ledger.
+        totals = server.api('GET', 'crm/partners', {'workspace': ['local']}, {})['summary']
+        self.assertEqual(totals, dict(as_of='2026-12-19', total=2, core=0, actions=None, due=None))
+        self.assertIsNone(server.api('GET', 'crm/partners', {'workspace': ['demo']}, {})['summary'])
         owners = self.get('domain/detail',domain='partner',id='partner_owners')
         self.assertEqual(2,owners['count'])
         self.assertIn('1 家', owners['question']['summary'])
@@ -108,7 +115,7 @@ class SharedIntake(unittest.TestCase):
         self.assertNotIn('经办甲', str(self.get('domains')))
         self.assertNotIn('海棠科技', str(self.get('feed', include='domains')['domains']))
         self.assertNotIn('0001', str(owners['question']['chart']))
-        self.assertEqual(['hr_headcount'],[x['id'] for x in domains.recommendations(self.uid)['hr']['items']])
+        self.assertEqual([], domains.recommendations(self.uid)['hr']['items'])
         self.assertEqual('empty', self.get('domain/explain', domain='hr', id='hr_plan',
                                            revision=self.get('domains', domain='hr')['revision'])['state'])
         self.post('restore', domain='hr',base=active_hr['base'],revision=hr['current']['revision'])
@@ -149,7 +156,7 @@ class SharedIntake(unittest.TestCase):
         self.assertIn('工号', self.get('template.csv',domain='hr').decode('utf-8-sig'))
 
     def test_watch_is_scoped_and_mute_removes_home_recommendation(self):
-        item = {'domain':'hr','id':'hr_headcount','revision':self.get('domains',domain='hr')['revision']}
+        item = {'domain':'hr','id':'hr_efficiency','revision':self.get('domains',domain='hr')['revision']}
         self.post('domain/focus',**item,state='watch')
         self.assertEqual(item['id'],domains.recommendations(self.uid)['hr']['items'][0]['id'])
         self.assertEqual('',domains.detail('observer',item)['question']['focus'])
@@ -230,7 +237,7 @@ class SharedIntake(unittest.TestCase):
         self.assertIn('版本',chat('为什么',dict(page,revision='old'))['reply'])
 
     def test_local_navigation_and_model_aggregates(self):
-        for text,href in [('看看人力','hr-cockpit.html'),('打开伙伴关系','pt-relation.html'),
+        for text,href in [('看看人力','hr-efficiency.html'),('打开伙伴关系','pt-relation.html'),
                           ('展开招聘来源','hr-module.html?id=recruit_mix'),('打开伙伴数据接入','sources.html#partner'),
                           ('切换到钓鱼','index.html?scene=lake'),('星际航行','index.html?scene=space')]:
             self.assertEqual(href,self.post('query',text=text)['url'])

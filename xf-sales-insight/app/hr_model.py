@@ -366,6 +366,63 @@ class Workforce:
         return dict(lines=lines, detail=detail, flow=[dict(step=a, title=b, value=c, label=d, sub=e)
                     for a,b,c,d,e in flow], period=self.period, base=self.state.base)
 
+    def productivity(self, query):
+        """Department totals and individual performance use the same roster and personal edits."""
+        view = query.get('view', ['dept'])[0]
+        if view not in ('dept', 'person'):
+            raise ValueError('请选择部门或个人')
+        lines = {s['line'] for s in self.selected(query)}
+        roster = [p for p in self.people if p['bp_line'] in lines]
+        departments = _group(roster, lambda p: (p['bg'], p['dept']))
+        selected = query.get('dept', [])
+        rows = []
+        for (bg, dept), group in sorted(departments.items()):
+            if selected and dept not in selected:
+                continue
+            measures = []
+            for p in group:
+                goal = self.goals[p['emp_id']]
+                excluded = '团队口径' if goal['cadre'] else '支撑岗位' if goal['support'] else ''
+                months = len(p['active'])
+                actual = None if excluded else goal['output']
+                item = dict(metric=p.get('metric') or p['position'] + '产出', months=months,
+                            output=actual, annual=_ratio(actual, months / 12),
+                            target=None if excluded else goal['target'],
+                            progress_target=None if excluded else goal['progress_target'],
+                            attain=None if excluded else goal['attain'], excluded=excluded)
+                if not excluded:
+                    measures.append(item)
+                if view == 'person':
+                    rows.append(dict(item, bg=bg, dept=dept, line=p['bp_line'], position=p['position'],
+                                     emp_id=p['emp_id'], name=p['name'], emp_type=p['emp_type']))
+            if view == 'person':
+                continue
+            # A shared BP line does not establish the revenue attributable to each department.
+            keys = {p['bp_line'] for p in group}
+            shared = any(self.line_departments[k] > 1 for k in keys)
+            revenue = None if shared else _total(self.line_stats[k]['actual_rev'] for k in keys)
+            months = sum(len(p['active']) for p in group)
+            parts = []
+            for metric, items in sorted(_group(measures, lambda r: r['metric']).items()):
+                output = _total(r['output'] for r in items)
+                target = _total(r['progress_target'] for r in items)
+                parts.append(dict(metric=metric, count=len(items), output=output, progress_target=target,
+                                  annual=_ratio(output, sum(r['months'] for r in items) / 12),
+                                  attain=_ratio(output, target)))
+            comparable = [r['attain'] for r in measures if r['attain'] is not None]
+            rows.append(dict(dept=dept, bg=bg, count=len(group), accountable=len(measures),
+                             reported=sum(r['output'] is not None for r in measures),
+                             comparable=len(comparable), met=sum(v >= 1 for v in comparable),
+                             revenue=revenue, annual=_ratio(revenue, months / 12), shared=shared, parts=parts))
+        return dict(rows=rows, period=self.period, base=self.state.base,
+                    departments=sorted({dept for _, dept in departments}),
+                    lines=[s['line'] for s in self.line_stats.values()
+                           if not query.get('bg') or s['bg'] in query['bg']])
+
+    @cached_property
+    def line_departments(self):
+        return {line: len({p['dept'] for p in group}) for line, group in self.by_line.items()}
+
     def efficiency(self, query):
         chosen = self.selected(query)
         scope = [s['line'] for s in chosen]
@@ -655,7 +712,7 @@ def view(state, path, query):
         return model.meta
     if path in ('people', 'agg', 'kpi'):
         return dict(model.structure(path, query), base=state.base)
-    if path in ('cockpit', 'plan', 'efficiency'):
+    if path in ('cockpit', 'plan', 'efficiency', 'productivity'):
         return getattr(model, path)(query)
     if path == 'editable':
         return dict(rows=model.editable(query.get('scope', ['line'])[0]), base=state.base)

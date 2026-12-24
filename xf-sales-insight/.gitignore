@@ -5,3 +5,4 @@ data/*.sqlite*
 .env
 config.local.json
 .venv/
+!/static/sales-contracts-template.csv

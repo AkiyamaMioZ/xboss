@@ -47,9 +47,9 @@
     chime.setAttribute("aria-label","推送提示音");
     document.querySelector('[for="hud-sound"]').textContent="推送提示音";
   } else {
-    document.title="销售驾驶舱 · xBoss";
+    document.title="销售结果驾驶舱 · 经营发现 · xBoss";
     $("topic").placeholder="问销售合同、产品或客户…";
-    $("topic").setAttribute("aria-label","向销售驾驶舱提问");
+    $("topic").setAttribute("aria-label","向销售结果驾驶舱提问");
     // 仅接入合同 CSV 时，默认首页就是销售驾驶舱。避免返回链接又跳到这里。
     XF.getMeta().then(meta=>{
       if (meta.source!=="csv") return;

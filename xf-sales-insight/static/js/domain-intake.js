@@ -3,9 +3,9 @@
   "use strict";
   const {esc, get, post} = XF.ops;
   const config = {
-    hr: {title:"人员台账", label:"人力资源", unit:"人", page:"hr-cockpit.html", other:"伙伴与经营",
-      template:"template.xlsx", tip:"先填在岗人员，工号按文本保存。其余六张表按需补充，可使用化名。",
-      extra:"以工号匹配伙伴负责人。姓名相同的人员不会自动合并。", link:"hr-data.html", more:"维护目标与产出",
+    hr: {title:"人员台账", label:"人均效益", unit:"人", page:"hr-efficiency.html", other:"伙伴与经营",
+      template:"template.xlsx", tip:"在岗人员必填工号、姓名、部门、岗位。工号按文本保存。核对人效请补充产出口径、个人年度目标、个人累计产出或月度记录。",
+      extra:"计算人效需补充岗位预期和月度产出。以工号匹配伙伴负责人。", link:"hr-data.html?tab=expect", more:"维护目标与产出",
       placeholder:"工号　姓名　部门　岗位"},
     partner: {title:"伙伴台账", label:"伙伴经营", unit:"家", page:"pt-cockpit.html", other:"人力与经营",
       template:"template.xlsx", tip:"上传伙伴作战地图，或从一张含伙伴名称的表开始。",
@@ -51,7 +51,7 @@
                 <label>基准日<input type="date" data-part="date" aria-label="${d.title}基准日"></label>
               </div>
               <div class="in-row">
-                <span class="in-muted">先核对行列、日期和范围，确认后才会切换版本。</span>
+                <span class="in-muted">预览不改变数据。确认后整批替换本台账，请一并上传需保留的附表。旧版可从版本记录恢复。</span>
                 <button data-part="check" class="in-btn in-primary" type="submit" disabled>预览数据 ${icon("arrow")}</button>
               </div>
             </fieldset>

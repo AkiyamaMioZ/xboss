@@ -84,13 +84,14 @@
             </span>
           </div>
           <div class="in-footnote">
-            <i data-icon="info"></i><span><span id="data-limit">可同时选择多份文件。</span>核对后可整批导入或按月更新。销售明细单独保留。</span>
+            <i data-icon="info"></i><span><span id="data-limit">可同时选择多份文件。</span>默认整批替换。已有自有经营数据时可选「按月更新」，只替换本批涉及的表和月份。重报请提供该表整月数据。</span>
           </div>
         </section>
         <aside id="current" class="in-panel in-current" aria-label="当前经营数据"></aside>
         <section class="in-panel in-guide">
           <div class="in-row"><h2>工作表说明</h2><span class="in-muted">可按需导入其中一张或多张</span></div>
           <div id="schema"></div>
+          <p class="in-muted">销售合同单独通过 XBOSS_SALES_CSV 指定完整文件。<a class="in-link" href="/sales-contracts-template.csv" download>下载合同 CSV 模板</a></p>
         </section>
       </div>
       <section id="batch" class="in-panel" aria-label="预览经营表" tabindex="-1" hidden></section>

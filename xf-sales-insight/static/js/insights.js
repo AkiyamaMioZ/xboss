@@ -45,9 +45,9 @@
   function empty() {
     $("op-nav").hidden=$("op-scope").hidden=$("op-ask").hidden=true;
     section.innerHTML=`<div class="op-empty problem">${icon("table")}<h2>先接入经营数据</h2>
-      <p>已接入的外部销售合同可在销售分析查看。导入月度经营、应收或项目表后，这里会显示相应的发现。</p>
+      <p>已接入的销售合同可在销售结果中查看。导入月度经营、应收或项目表后，这里会显示相应的发现。</p>
       <div><a class="op-button primary" href="sources.html">接入数据</a>
-      <a class="op-button" href="index.html?mode=sales">销售驾驶舱</a></div></div>`;
+      <a class="op-button" href="overview.html">销售结果</a></div></div>`;
   }
   function header() {
     const {current,office,period,tasks}=feed;

@@ -58,25 +58,23 @@
   // 经营、合同、人力和伙伴使用独立的资料版本。
   const MENU = [
     {key:"home", name:"驾驶舱", href:"index.html"},
-    {key:"ops", name:"经营发现", href:"insights.html"},
-    {key:"sales", name:"销售分析", items:[
-      ["index.html?mode=sales", "销售驾驶舱", "查看销售合同的报告金额与推荐"],
-      ["overview.html", "销售总览", "销售合同金额与趋势"],
+    {key:"ops", name:"经营发现", items:[
+      ["insights.html", "经营发现", "经营月报、风险、个人提醒与跟进"],
+      ["overview.html", "销售结果", "销售合同金额、收入趋势与客户排行"],
+      ["index.html?mode=sales", "销售结果驾驶舱", "合同数据推荐与解读"],
       ["analysis.html", "多维分析", "按产品、行业和客户交叉对比"],
       ["detail.html", "明细查询", "按条件查每一笔合同"],
       ["customer.html", "客户洞察", "客户排行与客户画像"],
-      ["review.html", "反馈核验", "核验销售分析反馈"]]},
+      ["review.html", "反馈核验", "核验销售结果解读反馈"]]},
+    {key:"sales", name:"销售分析", items:[
+      ["sales.html", "过程总览", "拜访进度、交流趋势与伙伴运营概况"],
+      ["sales.html?view=plans", "拜访提醒", "查看逾期和近期计划，安排下次拜访"],
+      ["sales.html?view=visits", "拜访记录", "按客户查拜访次数、交流纪要和下一步"],
+      ["sales.html?view=customers", "客户名录", "查看客户档案和历次跟进"]]},
     {key:"hr", name:"人力资源", items:[
-      ["hr-cockpit.html", "人力驾驶舱", "组织、干部与员工的协同事项"],
-      ["insights.html?mode=hr", "人力问题", "从人数、配置和人效看组织"],
-      ["hr-plan.html", "战略到人", "对照业务目标、编制与实际进度"],
-      ["hr-efficiency.html", "岗位人效", "按岗位看投入与产出"],
-      ["hr-people.html", "人员画像", "目标、履历与团队"],
-      ["hr.html", "人才结构", "按部门、岗位、司龄和学历下钻"],
-      ["hr-review.html", "人才盘点", "核对绩效与潜力九宫格"],
-      ["hr-roster.html", "人员盘点表", "按团队与梯队查看名单"],
-      ["hr-data.html", "数据维护", "维护目标与产出，查看修订记录"],
-      ["sources.html#hr", "导入人员台账", "预览、确认或恢复版本"]]},
+      ["hr-efficiency.html", "人均效益", "按岗位与业务线核对人均产出、成本和达成率"],
+      ["insights.html?mode=hr", "人效分析", "核对岗位人效达成差距"],
+      ["sources.html#hr", "接入人效数据", "导入人员、岗位预期和月度产出"]]},
     {key:"partner", name:"伙伴经营", items:[
       ["pt-cockpit.html", "伙伴经营面板", "伙伴分布、近期变化与提醒"],
       ["insights.html?mode=partner", "伙伴问题", "关系缺口、投入回报与在途商机"],
@@ -98,12 +96,12 @@
    *  active：当前页面文件名；app：sales | hr | partner（专题等不在菜单里的页面用来决定高亮哪个分组）；
    *  overlay：启动台用的透明顶栏；theme=false 时不显示主题切换；meta 为返回 {updated_at, source} 的 Promise */
   function renderNav(active, opts = {}) {
-    const activeGroup = (MENU.find(m => m.href === active || m.items?.some(([h]) => h === active)) || {key:opts.app || "sales"}).key;
+    const activeGroup = (MENU.find(m => m.href === active || m.items?.some(([h]) => h === active)) || {key:opts.app || "ops"}).key;
     const label = m => {
       const short = {ops:"发现",sales:"销售",hr:"人力",partner:"伙伴",sources:"数据"}[m.key];
       return short ? `<span class="nav-full">${m.name}</span><span aria-hidden="true" class="nav-short">${short}</span>` : `<span>${m.name}</span>`;
     };
-    const sales = activeGroup === "sales" && (!opts.app || opts.app === "sales");
+    const sales = activeGroup === "ops" && active !== "insights.html";
     const nav = document.createElement("header");
     nav.className = "nav" + (opts.overlay ? " nav-overlay" : "") + (sales ? " sales-nav" : "");
     nav.dataset.section = activeGroup;
@@ -161,6 +159,11 @@
       const badge = nav.querySelector("#nav-source");
       if (!badge) return;
       if (m.updated_at) nav.querySelector("#nav-updated").textContent = `数据更新 ${m.updated_at}`;
+      if (activeGroup === "sales") {
+        badge.textContent = m.workspace === "demo" ? "客户 · 演示数据" : "客户 · 本机台账";
+        badge.classList.toggle("live-source", m.workspace === "local");
+        return;
+      }
       if (sales) {
         const label = salesSourceLabel(m.source);
         nav.classList.toggle("external-sales", m.source === "csv");

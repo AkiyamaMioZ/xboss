@@ -43,6 +43,52 @@ def layout(page, width, height):
     assert not problems, (page.url, width, height, problems)
 
 
+def customer_activity(page, external):
+    loc = page.locator
+    page.goto('/sales.html')
+    if external:
+        expect(loc('#crm-source')).to_contain_text('外部客户名录')
+        expect(loc('.crm-metrics .visits strong')).to_have_text('0')
+        expect(loc('[data-do=switch]')).to_have_count(0)
+        loc('#crm-tabs [data-view=customers]').click()
+        expect(loc('.customer-row')).to_have_count(1)
+        expect(loc('.customer-row')).to_contain_text('外部合同客户')
+        return
+    expect(loc('.partner-grid strong')).to_have_count(4)
+    loc('[data-do=switch]').click()
+    expect(loc('#crm-body .crm-empty [data-do=customer]')).to_be_visible()
+    loc('#crm-actions [data-do=customer]').click()
+    loc('#crm-form [name=name]').fill('本机测试客户')
+    submit = loc('#crm-form [type=submit]')
+    submit.click()
+    loc('.crm-profile [data-do=plan]').click()
+    loc('[name=contact]').fill('杨工')
+    due = loc('[name=due]')
+    due.fill(due.get_attribute('min'))
+    loc('[name=purpose]').fill('确认试用')
+    submit.click()
+    expect(loc('.crm-metrics .calendar strong')).to_have_text('1')
+    loc('[data-do=finish]').click()
+    loc('[name=channel]').select_option('电话沟通')
+    expect(loc('[name=complete]')).not_to_be_checked()
+    loc('[name=notes]').fill('电话确认')
+    submit.click()
+    expect(loc('.visit-row')).to_have_count(1)
+    expect(loc('.crm-metrics .visits strong')).to_have_text('0')
+    loc('[data-do=finish]').click()
+    loc('[name=notes]').fill('已完成现场试用')
+    submit.click()
+    expect(loc('.crm-metrics .calendar strong')).to_have_text('0')
+    page.reload()
+    expect(loc('.crm-metrics .visits strong')).to_have_text('1')
+    expect(loc('.visit-row')).to_have_count(2)
+    loc('[data-do=switch]').click()
+    expect(loc('.partner-grid')).to_be_visible()
+    loc('#crm-tabs [data-view=customers]').click()
+    loc('#crm-search').fill('本机测试客户')
+    expect(loc('.customer-row')).to_have_count(0)
+
+
 def walk(page, external, touch):
     loc = page.locator
     label = '销售合同 · 外部 CSV' if external else '销售合同 · 演示数据'
@@ -56,7 +102,7 @@ def walk(page, external, touch):
         el.tap() if touch else el.click()
 
     def enter(href):
-        press('.nav-group[data-group=sales] > button')
+        press('.nav-group[data-group=ops] > button')
         press(f'.nav-drop a[href="{href}"]')
 
     def home():
@@ -67,7 +113,7 @@ def walk(page, external, touch):
         expect(loc('#figures')).not_to_be_visible()
 
     def sales():
-        expect(page).to_have_title('销售驾驶舱 · xBoss')
+        expect(page).to_have_title('销售结果驾驶舱 · 经营发现 · xBoss')
         expect(loc('.sales-nav .nav-group.active a[aria-current=page]')).to_have_attribute('href', 'index.html?mode=sales')
         expect(loc('#topic')).to_have_attribute('placeholder', '问销售合同、产品或客户…')
         expect(loc('.measure-source')).to_have_text(label+' · '+period)
@@ -100,7 +146,7 @@ def walk(page, external, touch):
     detail.close()
     press('.drill [data-a=close]')
     enter('overview.html')
-    expect(loc('h1')).to_have_text('销售总览')
+    expect(loc('h1')).to_have_text('销售结果')
     expect(loc('#kpis')).not_to_be_empty()
     expect(loc('.sales-source:visible,#nav-source:visible')).to_have_text(label)
     for size in sizes:
@@ -150,7 +196,10 @@ def test(external):
                               reduced_motion='reduce')
                     context.set_default_timeout(9000)
                     context.on('weberror', lambda event: errors.append(str(event.error)))
-                    walk(context.new_page(), external, touch)
+                    page = context.new_page()
+                    if not touch:
+                        customer_activity(page, external)
+                    walk(page, external, touch)
                     context.close()
                 assert not errors, errors
             finally:

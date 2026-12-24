@@ -753,6 +753,8 @@ body:not(.lp) .nav-item.active,body:not(.lp) .nav-group.active>.nav-item {font-w
 body:not(.lp) .nav .nav-group.active>.nav-item::after,body:not(.lp) .nav .nav-item.active::after {background:var(--brand)}
 body:not(.lp) .nav-cur {display:none}
 .nav .nav-short {display:none}
+/* Keep the expanded menu above the assistant when switching to a narrow viewport. */
+.nav:has(.nav-group.open) {z-index:71}
 .nav .nav-drop {max-height:calc(100dvh - var(--nav-h) - 14px);overflow:auto;overscroll-behavior:contain;text-align:left}
 body:not(.lp) .nav-drop {background:var(--surface);border-color:var(--border);box-shadow:0 17px 40px #152b261c,0 4px 10px #152b260b;border-radius:9px}
 body:not(.lp) .nav-drop a {color:var(--text);padding:9px 14px;line-height:1.5}

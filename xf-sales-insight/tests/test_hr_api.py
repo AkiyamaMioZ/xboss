@@ -51,6 +51,46 @@ class HR(unittest.TestCase):
     def save(self, path, **body):
         return self.post(path, base=self.get('sources')['base'], **body)
 
+    def test_department_drill_is_scoped_and_has_no_personal_data_in_summary(self):
+        departments = self.get('productivity', view='dept')
+        self.assertEqual(sum(r['count'] for r in departments['rows']), 443)
+        self.assertNotIn('emp_id', str(departments))
+        self.assertNotIn('H0001', str(departments))
+        for row in departments['rows']:
+            people = self.get('productivity', view='person', bg=row['bg'], dept=row['dept'])['rows']
+            self.assertEqual(row['count'], len(people))
+            self.assertEqual(row['met'], sum(p['attain'] is not None and p['attain'] >= 1 for p in people))
+            self.assertEqual(row['accountable'], sum(not p['excluded'] for p in people))
+            self.assertTrue(all('labor' not in p and 'salary' not in p for p in people))
+        scoped = self.get('productivity', view='dept', line='渠道业务部')['rows']
+        self.assertEqual([r['dept'] for r in scoped], ['生态合作部'])
+        self.assertEqual(self.get('productivity', view='person', dept='未列部门')['rows'], [])
+
+    def test_department_revenue_and_personal_goals_use_distinct_denominators(self):
+        text = ('工号,姓名,部门,岗位,入职日期,产出口径,个人年度目标,个人累计产出,累计收入\n'
+                '001,甲,业务部,经理,2026-01-01,签单,120,30,90\n'
+                '002,乙,业务部,专员,2026-02-01,回款,240,10,90')
+        self.commit(self.preview(upload('在岗.csv', text)))
+        row = self.get('productivity')['rows'][0]
+        self.assertEqual((row['annual'], row['revenue'], row['met']), (360, 90, 1))
+        self.assertEqual({p['metric']:p['annual'] for p in row['parts']}, {'签单':180, '回款':120})
+        person = self.get('productivity', view='person')['rows'][1]
+        self.assertEqual((person['months'],person['progress_target'],person['attain']), (1,40,.25))
+        self.save('edit', scope='person', key='002', field='output_ytd', value=50)
+        self.assertEqual(self.get('productivity')['rows'][0]['met'], 2)
+
+    def test_shared_line_is_not_allocated_to_departments_and_missing_is_not_zero(self):
+        text = ('工号,姓名,部门,岗位,BP线,累计收入,个人累计产出,个人年度目标\n'
+                '001,甲,东部,顾问,共同业务,100,,120\n'
+                '002,乙,西部,顾问,共同业务,100,0,120')
+        self.commit(self.preview(upload('在岗.csv', text)))
+        rows = self.get('productivity', dept='东部')['rows']
+        self.assertTrue(rows[0]['shared'])
+        self.assertIsNone(rows[0]['annual'])
+        self.assertIsNone(rows[0]['parts'][0]['annual'])
+        self.assertEqual(rows[0]['comparable'], 0)
+        self.assertEqual(self.get('productivity', view='person', dept='西部')['rows'][0]['attain'], 0)
+
     def test_demo_reconciles_to_fictional_sales_by_line_and_period(self):
         self.assertEqual(self.get('meta')['source'], 'demo')
         kpi = self.get('kpi')

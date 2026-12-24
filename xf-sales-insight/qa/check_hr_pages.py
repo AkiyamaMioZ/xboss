@@ -80,8 +80,10 @@ def desktop_routes(page):
         expect(page.locator('.chat-input textarea')).to_be_visible()
         page.keyboard.press('Escape')
     page.locator('.nav-group[data-group=hr] > button').click()
-    page.locator('.nav-group[data-group=hr] a[href="hr-cockpit.html"]').click()
+    page.locator('.nav-group[data-group=hr] a[href="hr-efficiency.html"]').click()
     opened(page)
+    expect(page.locator('#tbl [data-pos]').first).to_be_visible()
+    go(page, 'hr-cockpit')
     expect(page.locator('.mx-cell')).to_have_count(9)
     expect(page.locator('#hr-questions')).to_have_attribute('href','insights.html?mode=hr')
     print('All nine HR routes, question entry and navigation passed.', flush=True)
@@ -107,9 +109,9 @@ def overview(page):
     page.locator('#detail a[href^="hr-efficiency"]').click()
     opened(page)
     assert parse_qs(urlsplit(page.url).query)['line'] == ['渠道业务部']
-    page.locator('#breakdown a[href^="hr-people"]').first.click()
+    page.locator('#breakdown a[href^="hr-efficiency"]').first.click()
     opened(page)
-    expect(page.locator('#pane .pf')).to_be_visible()
+    expect(page.locator('#breakdown table tr a')).to_have_count(1)
     assert parse_qs(urlsplit(page.url).query)['line'] == ['渠道业务部']
     print('Issue progression, reload and business-unit drill passed.', flush=True)
 
@@ -393,7 +395,7 @@ def questions(page):
     go(page,'hr-cockpit')
     page.locator('#hr-questions').click()
     page.wait_for_url('**/insights.html?mode=hr**')
-    expect(page.locator('main')).to_contain_text('哪条业务线的收入进度最慢')
+    expect(page.locator('main')).to_contain_text('哪个岗位的人效达成率最低')
     go(page,'hr-people','?emp=H0001')
     page.locator('#nav-agent').click()
     field = page.locator('.chat-input textarea')

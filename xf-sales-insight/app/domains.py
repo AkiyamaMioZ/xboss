@@ -10,16 +10,16 @@ NAMES = {'hr': '人力资源', 'partner': '伙伴经营'}
 MODULES = ['operations', 'sales', *NAMES]
 PAGES = {
     'hr': {
-        'hr-cockpit.html': ('人力驾驶舱', '人力资源', '人力经营', '人力', 'HR', 'HR看板', '人力看板'),
+        'hr-efficiency.html': ('人均效益', '岗位人效', '岗位效率', '人均产出', '人力资源', '人力经营', '人力', 'HR', 'HR看板', '人力看板'),
+        'hr-cockpit.html': ('人力驾驶舱',),
         'hr-plan.html': ('战略到人', '组织规划', '编制预算'),
-        'hr-efficiency.html': ('岗位人效', '岗位效率', '人均产出'),
         'hr-people.html': ('人员画像', '员工画像'),
         'hr-review.html': ('人才盘点', '九宫格', '绩效潜力'),
         'hr.html': ('人才结构', '员工结构', '人员结构'),
         'hr-module.html': ('人力专题', '部门人数'),
         'hr-roster.html': ('人员盘点表', '员工名单', '人员名单', '花名册'),
         'hr-data.html': ('人力数据维护', '数据维护', 'HR数据维护'),
-        'insights.html?mode=hr': ('人力问题', '人力分析', 'HR分析', '人力发现', '人力问题分析', 'HR问题'),
+        'insights.html?mode=hr': ('人效分析', '人力问题', '人力分析', 'HR分析', '人力发现', '人力问题分析', 'HR问题'),
         'sources.html#hr': ('导入人力', '接入人力', '人员台账', '人力数据接入', 'HR数据接入'),
     },
     'partner': {
@@ -132,7 +132,8 @@ def recommendations(uid):
     result = {}
     for key, group in discover(None, learning._user(uid))['domains'].items():
         items = [{field: item[field] for field in ('id', 'title', 'summary', 'url', 'severity', 'focus')}
-                 for item in group['items'] if item['available'] and item['focus'] != 'mute'][:3]
+                 for item in group['items'] if item['available'] and item['focus'] != 'mute'
+                 and (key != 'hr' or item['id'] == 'hr_efficiency')][:3]
         meta = {field: group[field] for field in
                 ('domain', 'label', 'source', 'as_of', 'revision', 'url', 'count', 'error') if field in group}
         result[key] = dict(meta, items=items)

@@ -117,7 +117,7 @@
       <header class="drill-head">
         <div class="drill-tools">
           <button data-a="back" aria-label="返回上一级">${icon("back")}返回</button>
-          <span class="drill-tag">销售分析</span>
+          <span class="drill-tag">销售结果</span>
           <button data-a="facts" class="drill-sources" aria-expanded="false" aria-controls="drill-facts" hidden>${icon("book")}数据出处</button>
           <a class="drill-open" target="_blank" rel="noopener" hidden data-a="detail">合同明细${icon("out")}</a>
           <button data-a="close" aria-label="关闭分析" title="关闭（Esc）">${icon("x")}</button>
