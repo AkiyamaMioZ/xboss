@@ -4,11 +4,13 @@
   const {esc, get, post} = XF.ops;
   const config = {
     hr: {title:"人员台账", unit:"人", other:"伙伴与经营",
-      template:"template.xlsx", tip:"在岗人员必填工号、姓名、部门、岗位。工号按文本保存。核对人效请补充产出口径、个人年度目标、个人累计产出或月度记录。",
+      template:"template.xlsx", tip:"在岗人员表必填工号、姓名、部门、岗位，每人一行，最多 10,000 人。",
+      rules:"工号按文本保存，基准日用 YYYY-MM-DD。主表填写个人年度目标、个人累计销售额、产出口径和个人累计产出。月度记录按工号和月份（YYYYMM）填客户拜访次数、报销金额，每人每月一行。金额默认用万元，确认为零请填 0。",
       extra:"计算人效需补充岗位预期和月度产出。以工号匹配伙伴负责人。",
       placeholder:"工号　姓名　部门　岗位"},
     partner: {title:"伙伴台账", unit:"家", other:"人力与经营",
-      template:"template.xlsx", tip:"上传伙伴作战地图，或从一张含伙伴名称的表开始。",
+      template:"template.xlsx", tip:"伙伴地图必填伙伴名称，最多 5,000 家。不同企业同名时请分别填写唯一的伙伴编码。",
+      rules:"用负责人工号关联人员台账，工号和编码按文本保存。一家伙伴有多位负责人时分行填写，沿用相同伙伴编码。合同号请勿重复。",
       extra:"负责人按工号与人员台账核对。合同号用于核对销售归属。",
       placeholder:"伙伴名称　伙伴类别　负责人工号"}
   };
@@ -33,7 +35,6 @@
               <a class="in-link" href="/api/ops/${d.template}?domain=${domain}&demo=1" download>${icon("download")}示例数据</a>
             </div>
           </div>
-          <p class="in-muted">${d.tip}</p>
           <form data-part="form" autocomplete="off">
             <fieldset data-part="fields" disabled>
               <input data-part="file" aria-label="选择${d.title}文件" type="file" hidden multiple>
@@ -41,6 +42,14 @@
                 ${icon("upload")}<b>将文件拖到这里，或点击选择</b><small data-part="formats">正在读取格式…</small>
               </button>
               <div data-part="files" class="in-actions"></div>
+              <section class="upload-rules" aria-label="${d.title}上传要求">
+                <h3>上传要求</h3>
+                <dl>
+                  <dt>文件</dt><dd>每批最多 12 份，合计最多 50,000 行。表格首行保留表头，每个工作表放一张表，建议将公式转为值。</dd>
+                  <dt>必填列</dt><dd>${d.tip}</dd>
+                  <dt>填写说明</dt><dd>${d.rules}</dd>
+                </dl>
+              </section>
               <details data-part="paste-box">
                 <summary class="in-link">直接粘贴表格</summary>
                 <textarea data-part="paste" spellcheck="false" rows="5" placeholder="${d.placeholder}" aria-label="粘贴${d.title}"></textarea>

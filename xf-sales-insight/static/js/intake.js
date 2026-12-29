@@ -42,7 +42,8 @@
   let overview, activeYear, draft, dataBusy = false;
   let noteFile, note, noteBusy = false, savedBusy = false;
   let gaps = new Map();
-  const tab = () => ["#hr", "#partner", "#meetings", "#history"].includes(location.hash) ? location.hash.slice(1) : "tables";
+  const sections = ["tables", "hr", "partner", ...(XF.compact?["poc"]:[]), "meetings", "history"];
+  const tab = () => sections.includes(location.hash.slice(1)) ? location.hash.slice(1) : "tables";
   const busy = message => `<span class="in-progress" role="status"><i></i>${esc(message)}</span>`;
   const opt = (value, label, match) => `<option value="${esc(value)}"${value === match ? " selected" : ""}>${esc(label)}</option>`;
   const titleOf = t => overview.schema[t].label;
@@ -82,12 +83,13 @@
   function route() {
     const here = tab();
     if (here !== "tables" && pasteDialog.open) pasteDialog.close();
-    for (const id of ["tables", "hr", "partner", "meetings", "history"]) {
+    for (const id of sections) {
       byId(id).hidden = id !== here;
       document.querySelector(`.in-tabs a[href="#${id}"]`).setAttribute("aria-current", id === here ? "page" : "false");
     }
     notice();
     byId("data-error").hidden = !["history", "tables"].includes(here);
+    if (here==="poc") XF.pocIntake(byId(here));
     if (["hr", "partner"].includes(here)) {
       XF.domainIntake(byId(here), {confirmAction, readFile, fileInput, pasteKind, jsonRows, markdownRows, icon, size});
     }
@@ -214,7 +216,7 @@
     availability(data.current);
     byId("schema").innerHTML = schemaInfo();
     byId("versions").innerHTML = historyInfo();
-    byId("data-limit").textContent = `每批最多 ${data.limits.files} 份，合计不超过 ${data.limits.bytes / 1048576} MB。`;
+    byId("data-limit").textContent = `每批最多 ${data.limits.files} 份，合计不超过 ${data.limits.bytes / 1048576} MB、${fmt.int(data.limits.rows)} 行。`;
     byId("data-drop").disabled = false;
     byId("paste-open").disabled = false;
     if (draft?.preview && !dataBusy && draft.preview.base !== data.current.revision) {

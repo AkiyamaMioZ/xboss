@@ -28,7 +28,8 @@ _LABELS = {
     'perf_prev': '上期绩效', 'perf_old': '上上期绩效 前两期绩效',
     'potential': '潜力分 潜力评分 潜力 盘点潜力分',
     'mlt_eval': '中长期评价', 'eval_3y': '3年评估 三年评估',
-    'target': '个人年度目标 年度目标 个人目标', 'output_ytd': '个人累计产出 实际产出 个人产出 累计产出',
+    'target': '个人年度目标 年度目标 个人目标 目标金额', 'output_ytd': '个人累计产出 实际产出 个人产出 累计产出',
+    'sales_ytd': '个人累计销售额 个人销售额 累计销售额 销售额',
     'expected_per_head': '岗位预期人均产出 预期人均产出 岗位预期', 'metric': '产出口径 考核指标',
     'target_rev': '年度收入目标 BP线年度目标', 'actual_rev': '累计收入 实际收入 BP线累计收入',
     'hc_plan': 'HC预算 编制 计划编制 编制预算', 'cost_budget': '人力与费用预算',
@@ -49,13 +50,13 @@ for _index, _key in enumerate(MONTH_REVENUE, 1):
     _LABELS[_key] = f'{_index}月收入 {_index:02}月收入 当年{_index}月收入'
 PEOPLE = ('emp_id name dept position emp_type bg bp_line min_dept division job_family role cadre_title '
           'mgr_id deputy_id reserve_id age hire tenure work_years grade edu recruit_type recruit_scene perf_old perf_prev perf '
-          'potential mlt_eval eval_3y target output_ytd metric values_score engagement collab_360').split()
+          'potential mlt_eval eval_3y target output_ytd metric values_score engagement collab_360 sales_ytd').split()
 LINE = ['target_rev', 'actual_rev', 'hc_plan', 'cost_budget']
 JOB = ['expected_per_head', 'labor']
 MONTH = 'output expense visits opportunities attendance leave trip overtime'.split()
 MASTER = PEOPLE + LINE + ['expected_per_head', 'as_of']
 CORE = ['emp_id', 'name', 'dept', 'position']
-MONEY = {'target', 'output_ytd', 'target_rev', 'actual_rev', 'cost_budget', 'labor', 'expected_per_head', 'output', 'expense', *MONTH_REVENUE}
+MONEY = {'target', 'output_ytd', 'sales_ytd', 'target_rev', 'actual_rev', 'cost_budget', 'labor', 'expected_per_head', 'output', 'expense', *MONTH_REVENUE}
 FORMATS = ['xlsx', 'csv', 'tsv', 'txt', 'json']
 _DEFS = {
     'people': ('在岗人员', MASTER, CORE, '一人一行。年度目标和个人累计产出以万元为单位。'),
@@ -88,6 +89,7 @@ def fields():
     notes = dict(REQUIRED, as_of='同批使用同一个 YYYY-MM-DD',
                  emp_type='正式或合作，缺省为正式', bp_line='缺省按部门归组',
                  mgr_id='与在岗工号匹配', target='人民币万元', output_ytd='截至基准日，人民币万元',
+                 sales_ytd='年初至基准日，人民币万元。与个人累计产出分开填报。',
                  potential='只接收已确认的 0–100 分', perf='A、B+、B、C、D')
     return [dict(key=k, label=label(k), required=k in CORE, note=v) for k, v in notes.items()]
 

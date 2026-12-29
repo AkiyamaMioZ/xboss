@@ -293,6 +293,24 @@ class Portfolio:
                     partners=[_pick(p, 'pid', 'name', 'pool', 'code') for p in self.partners.values()],
                     workbook=self.meta['name'], imported_at=self.meta.get('created', ''), kinds=act.KINDS)
 
+    def directory_view(self):
+        """精简版只返回伙伴基本资料和负责人。未匹配的原工号仍可核对。"""
+        rows = []
+        for p in self.partners.values():
+            owners = {}
+            for row in p['rows']:
+                code, recorded = row.get('owner_id', ''), row.get('owner', '')
+                if not (code or recorded):
+                    continue
+                person = self.directory.get(code)
+                key = (code, '' if person else recorded)
+                owners[key] = dict(code=code, name=person['name'] if person else recorded,
+                                   dept=person.get('dept', '') if person else '',
+                                   position=person.get('position', '') if person else '', matched=bool(person))
+            rows.append(dict(_pick(p, 'pid', 'name', 'aliases', 'code', 'pool', 'tier_label', 'industry'),
+                             regions=p['table'].get('regions', ''), owners=list(owners.values())))
+        return dict(rows=rows, source=self.meta['source'], as_of=self.as_of, name=self.meta['name'])
+
     @cached_property
     def relation_rows(self):
         rows = []

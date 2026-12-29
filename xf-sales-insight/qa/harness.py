@@ -8,12 +8,18 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 
 
+def full_layout(page):
+    """Select the original workspace for tests exercising its additional tabs."""
+    page.add_init_script("if (!localStorage.getItem('xboss-layout')) localStorage.setItem('xboss-layout', 'full')")
+
+
 @contextmanager
 def demo_server(*, fixture=None, live_model=False):
     with TemporaryDirectory(prefix='xboss-sales-') as tmp:
         os.environ['XBOSS_LEARNING_DB'] = str(Path(tmp) / 'feedback.sqlite')
         if not live_model:
             os.environ['XBOSS_MODEL'] = ''
+            os.environ['XBOSS_CRM_API_BASE'] = ''
         os.environ.pop('XBOSS_SALES_CSV', None)
         if fixture is not None:
             os.environ['XBOSS_SALES_CSV'] = str(fixture)

@@ -240,7 +240,8 @@ def _snapshot(path, revision):
             tables = {t: [dict(r) for r in cx.execute(
                 f'SELECT row,sheet,{",".join(cols)} FROM ops_{t} WHERE revision=? ORDER BY rowid',
                 (revision,))] for t, cols in COLUMNS.items()}
-    return {**{k: meta[k] for k in ('revision', 'name', 'source', 'latest', 'periods', 'offices')}, **tables}
+    return {**{k: meta[k] for k in ('revision', 'name', 'source', 'latest', 'periods', 'offices')},
+            'forecast_series': meta.get('forecast_series', revision), **tables}
 
 
 def snapshot():
@@ -379,6 +380,9 @@ def commit(body):
     with learning._db(True) as cx:
         if _active(cx) != entry['base'] or demo and _default() == _EMPTY:
             raise ValueError('当前数据版本已变更，请重新预览后再提交')
+        if entry['update']:
+            prior = _metadata(cx, entry['base'][0])
+            meta['forecast_series'] = prior.get('forecast_series', prior['revision'])
         if body.get('carry') is True:
             if not entry['pending'] or entry['pending'] != _pending(cx, uid, entry['base'][0], entry['update']):
                 raise ValueError('可保留的跟进已变更，请重新预览并确认')

@@ -122,3 +122,26 @@
   .crm-pair{grid-template-columns:1fr}
   .list-filters :is(input,select){padding-inline:7px!important}
 }
+.deal-view,#deal-output {display:grid;gap:16px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.deal-view .crm-block {padding-bottom:16px;overflow:hidden}
+.deal-view .crm-block>header {flex-wrap:wrap}
+.deal-view .crm-block>header>div {display:flex;gap:8px;flex-wrap:wrap}
+.deal-view p,.deal-product :is(span,small) {color:var(--text-2);font-size:13px;line-height:1.7;margin:8px 0 0}
+.deal-view p:empty {display:none}
+.deal-view .deal-hero {background:linear-gradient(110deg,var(--tint),var(--surface) 82%)}
+.deal-view #deal-model {color:var(--accent)}
+.deal-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.deal-product {display:flex;flex-direction:column;align-items:flex-start;border-radius:8px;padding:16px;background:var(--surface-2)}
+.deal-product strong {font-size:26px;margin-top:6px;font-variant-numeric:tabular-nums;color:var(--accent)}
+.deal-product small {margin:0}
+.deal-view .mini-table {min-width:840px}
+.deal-view .mini-table td:first-child {max-width:240px}
+.deal-view .mini-table button {display:block}
+.deal-view summary {white-space:nowrap}
+.deal-view #deal-search {max-width:100%}
+@media(max-width:720px){
+  .deal-grid {grid-template-columns:1fr;gap:8px}
+  .deal-product {padding:12px;display:grid;grid-template-columns:1fr auto}
+  .deal-product strong {font-size:21px;margin:0}
+  .deal-product :is(small,span) {grid-column:1/-1;margin:2px 0}
+}

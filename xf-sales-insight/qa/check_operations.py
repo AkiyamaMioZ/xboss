@@ -4,7 +4,7 @@ import re
 from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
-from harness import demo_server
+from harness import demo_server, full_layout
 
 
 def fits(page):
@@ -309,12 +309,14 @@ def main():
         errors=[]
         try:
             page=browser.new_page(base_url=url,viewport={'width':1440,'height':900})
+            full_layout(page)
             page.on('pageerror',lambda e:errors.append(str(e)))
             page.set_default_timeout(5500)
             for test in (cockpit,evidence,projects,links_and_changes,feedback,model_queue):
                 test(page)
             page.close()
             page=browser.new_page(base_url=url,viewport={'width':390,'height':844},has_touch=True,is_mobile=True)
+            full_layout(page)
             page.on('pageerror',lambda e:errors.append(str(e)))
             page.set_default_timeout(5500)
             mobile(page)

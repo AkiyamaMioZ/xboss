@@ -15,6 +15,9 @@ def dispatch(method, path, query, body, uid):
             return domains.dispatch(name, method, path, query, body, uid)
     if method == 'GET':
         fields = {key: v[0] for key, v in query.items() if v}
+        if path in ('forecast', 'forecast/review'):
+            from . import forecast_review
+            return forecast_review.report(fields) if path == 'forecast' else forecast_review.review(fields)
         if path == 'domains':
             return domains.discover(fields.get('domain'), uid)
         if path == 'domain/explain':
@@ -64,6 +67,9 @@ def dispatch(method, path, query, body, uid):
             return operations.entity(fields)
     else:
         body = dict(body, uid=uid)
+        if path in ('forecast/save', 'forecast/analyze'):
+            from . import forecast_review
+            return forecast_review.save(body) if path == 'forecast/save' else forecast_review.analyze(body)
         if path == 'review/preview':
             return ops_review.preview(uid, body)
         if path == 'review/apply':

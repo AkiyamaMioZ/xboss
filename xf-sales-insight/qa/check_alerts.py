@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
-from harness import demo_server
+from harness import demo_server, full_layout
 
 
 CARD = '#route-items [data-personal-alert]'
@@ -348,6 +348,7 @@ def main():
                 p = browser.new_page(base_url=url, viewport=size, reduced_motion='reduce',
                                      has_touch=touch, is_mobile=touch)
                 p.set_default_timeout(8000)
+                full_layout(p)
                 p.on('pageerror', lambda e: errors.append(str(e)))
                 p.on('response', lambda r: errors.append((r.status, r.url)) if r.status >= 400 else None)
 

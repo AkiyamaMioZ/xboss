@@ -12,6 +12,7 @@
   <script src="js/chat.js"></script>
   <script src="js/operations.js"></script>
   <link rel="stylesheet" href="css/workspace.css">
+  <link rel="stylesheet" href="css/poc.css">
 </head>
 <body class="intake">
   <main id="main" class="intake-page">
@@ -25,6 +26,7 @@
 
     <div id="in-notice" role="status"></div>
     <div id="data-error" role="alert"></div>
+    <section id="poc" aria-label="POC 台账" hidden></section>
     <section id="tables" aria-label="经营表" hidden>
       <input id="data-files" type="file" multiple accept=".xlsx,.csv,.tsv,.txt,.json" aria-label="选择经营表" hidden>
       <div class="in-grid" id="data-start">
@@ -79,15 +81,25 @@
               </span>
             </span>
           </div>
+          <section class="upload-rules" aria-label="经营表上传要求">
+            <h3>上传要求</h3>
+            <dl>
+              <dt>文件</dt><dd><span id="data-limit"></span>首行放表头，每个工作表放一张表，建议去掉合计行、合并单元格并将公式转为值。</dd>
+              <dt>经营月报</dt><dd>会计期、代表处和至少一项当月金额，例如收入、回款或费用。</dd>
+              <dt>项目表</dt><dd>会计期、代表处、固定码。编码按文本保存，保留前导零。</dd>
+              <dt>应收表</dt><dd>会计期、代表处、单据号、应收原值、累计已收、到期日。尚未收款填 0。</dd>
+              <dt>填表示例</dt><dd>会计期填 202601 或 2026-01。金额默认用元，使用万元时可将列名写为「收入（万元）」。</dd>
+            </dl>
+          </section>
           <div class="in-footnote">
-            <i data-icon="info"></i><span><span id="data-limit">可同时选择多份文件。</span>默认整批替换。已有自有经营数据时可选「按月更新」，只替换本批涉及的表和月份。重报请提供该表整月数据。</span>
+            <i data-icon="info"></i><span>默认整批替换。已有自有经营数据时可选「按月更新」，只替换本批涉及的表和月份。重报请提供该表整月数据。</span>
           </div>
         </section>
         <aside id="current" class="in-panel in-current" aria-label="当前经营数据"></aside>
         <section class="in-panel in-guide">
           <div class="in-row"><h2>工作表说明</h2><span class="in-muted">可按需导入其中一张或多张</span></div>
           <div id="schema"></div>
-          <p class="in-muted">销售合同单独通过 XBOSS_SALES_CSV 指定完整文件。<a class="in-link" href="/sales-contracts-template.csv" download>下载合同 CSV 模板</a></p>
+          <p class="in-muted">销售结果使用独立的合同数据。请用 XBOSS_SALES_CSV 指定完整的 UTF-8 CSV 文件，模板各列均必填，合同号唯一，会计期用 YYYYMM，报告金额用人民币元，最多两位小数。<a class="in-link" href="/sales-contracts-template.csv" download>下载合同 CSV 模板</a></p>
         </section>
       </div>
       <section id="batch" class="in-panel" aria-label="预览经营表" tabindex="-1" hidden></section>
@@ -105,6 +117,7 @@
               <span id="model" class="in-muted" role="status"></span>
             </div>
             <form id="note-form" autocomplete="off">
+              <p class="in-muted">每次上传一份 DOCX、MD 或 TXT 文件，最大 6 MB，也可直接粘贴正文。正文最多 80,000 字，请使用可复制的文字。</p>
               <div class="in-form-grid">
                 <label>会议标题<input id="note-title" maxlength="80" placeholder="选填，例如月度经营例会"></label>
                 <label>会议日期（可自动识别）<input type="date" id="note-date" title="未填时从标题、文件名或正文开头识别，识别不到则用北京时间当天"></label>
@@ -191,6 +204,8 @@
   </dialog>
   <script src="js/import-review.js"></script>
   <script src="js/domain-intake.js"></script>
+  <script src="js/poc-form.js"></script>
+  <script src="js/poc-intake.js"></script>
   <script src="js/intake.js"></script>
 </body>
 </html>

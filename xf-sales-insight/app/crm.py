@@ -2,7 +2,7 @@
 from datetime import date, timedelta
 from uuid import uuid4
 
-from . import analytics, learning, partner_api
+from . import analytics, learning, partner_api, crm_deals
 
 CHANNELS = ('现场拜访', '线上会议', '电话沟通')
 
@@ -70,7 +70,7 @@ def _seed(cx, customers, today):
                        (customer, day(due), contact, topics[i % len(topics)][1]))
 
 
-def _change(cx, action, workspace, customers, body, today):
+def _change(cx, action, workspace, customers, body, today, refs):
     if action == 'customer':
         name = _field(body, 'name', 120, True)
         office = _field(body, 'office', 60)
@@ -83,6 +83,9 @@ def _change(cx, action, workspace, customers, body, today):
     key = body.get('customer')
     if not isinstance(key, str) or key not in customers:
         raise ValueError('请选择当前台账中的客户')
+    if action == 'deal':
+        crm_deals.save(cx, workspace, key, body, today, refs)
+        return key
     contact = _field(body, 'contact', 80, action != 'cancel')
     if action == 'visit':
         day = _day(body, 'day')
@@ -100,9 +103,11 @@ def _change(cx, action, workspace, customers, body, today):
                                  'WHERE workspace=? AND customer=? AND id=?', (*fields, record))
             if not updated.rowcount:
                 raise ValueError('未找到原始交流记录')
+            crm_deals.link(cx, workspace, key, record, body, refs)
             return key
-        cx.execute('INSERT INTO crm_visits(day,channel,contact,notes,followup,workspace,customer) '
-                   'VALUES(?,?,?,?,?,?,?)', fields)
+        record = cx.execute('INSERT INTO crm_visits(day,channel,contact,notes,followup,workspace,customer) '
+                            'VALUES(?,?,?,?,?,?,?)', fields)
+        crm_deals.link(cx, workspace, key, record.lastrowid, body, refs)
         # Backfilling a visit, a phone call or editing minutes never closes a plan implicitly.
         if body.get('complete') is True:
             if channel != CHANNELS[0]:
@@ -129,23 +134,42 @@ def _change(cx, action, workspace, customers, body, today):
 
 
 def dispatch(method, action, query, body):
-    routes = {'GET': ('workspace', 'partners'), 'POST': ('customer', 'plan', 'visit', 'cancel')}
+    routes = {'GET': ('workspace', 'partners', 'references', 'poc', 'poc/summary'),
+              'POST': ('customer', 'plan', 'visit', 'cancel', 'deal', 'discovery', 'demo-deals',
+                       'poc/preview', 'poc/commit', 'poc/analyze')}
     if action not in routes.get(method, ()):
         raise LookupError('无此销售视图')
     source = analytics._data()
     requested = (query.get('workspace') or [''])[0] if method == 'GET' else body.get('workspace')
     workspace = requested or ('demo' if source.source == 'mock' else 'local')
+    if action == 'poc/summary' and workspace == 'demo' and source.source != 'mock':
+        return dict(rows=[], employees={}, partners={}, alerts=[], workspace=workspace, unavailable=True)
     if workspace not in ('demo', 'local') or workspace == 'demo' and source.source != 'mock':
         raise ValueError('销售数据来源已变更，请刷新销售分析')
+    if action.startswith('poc'):
+        from . import poc
+        data = dispatch('GET', 'workspace', {'workspace': [workspace]}, {})
+        return poc.dispatch(action, data, query, body)
     if action == 'partners' and method == 'GET':
         return {'summary': partner_api.activity_totals(workspace == 'demo')}
+    if action == 'references':
+        from . import crm_discovery
+        return dict(crm_deals.references(workspace), products=crm_deals.PRODUCTS, model=crm_discovery.provider())
+    if action == 'discovery':
+        from . import crm_discovery
+        data = dispatch('GET', 'workspace', {'workspace': [workspace]}, {})
+        if body.get('revision') != data['revision']:
+            raise ValueError('交流数据已变化，请刷新后分析')
+        return crm_discovery.analyze(data, body)
 
     today = learning._now().date()
     customers = _directory(source, workspace)
+    refs = crm_deals.references(workspace) if (workspace == 'demo' or body.get('emp_id') or body.get('partner')) else {}
     with learning._db(True) as cx:
         first = cx.execute('INSERT OR IGNORE INTO crm_versions VALUES(?,0)', (workspace,))
         if workspace == 'demo' and first.rowcount:
             _seed(cx, customers, today)
+            crm_deals.seed(cx, customers, today, list(refs['partners']), list(refs['employees']))
         version = cx.execute('SELECT revision FROM crm_versions WHERE workspace=?', (workspace,)).fetchone()[0]
         revision = f'{source.revision}:{workspace}:{version}'
         for r in cx.execute('SELECT * FROM crm_prospects WHERE workspace=?', (workspace,)):
@@ -153,7 +177,18 @@ def dispatch(method, action, query, body):
         if method == 'POST':
             if body.get('revision') != revision:
                 raise ValueError('台账已更新，请刷新后核对再保存')
-            key = _change(cx, action, workspace, customers, body, today)
+            if action == 'demo-deals':
+                if (workspace != 'demo' or body.get('confirmed') is not True or
+                        cx.execute("SELECT 1 FROM crm_deals WHERE workspace='demo'").fetchone()):
+                    raise ValueError('只允许在没有商机记录的演示台账中确认载入一次')
+                crm_deals.seed(cx, customers, today, list(refs['partners']), list(refs['employees']))
+                key = ''
+            else:
+                if action == 'deal' and body.get('outcome') == 'won' and source.source == 'csv':
+                    rows = source.query('customer_code', {'contract_no': _field(body,'contract',120,True)})
+                    if rows and 'c:'+rows[0]['customer_code'] != body.get('customer'):
+                        raise ValueError('合同号已在销售台账中绑定其他客户，请核对客户编码')
+                key = _change(cx, action, workspace, customers, body, today, refs)
             cx.execute('UPDATE crm_versions SET revision=revision+1 WHERE workspace=?', (workspace,))
             return {'customer': key}
         for r in cx.execute('SELECT * FROM crm_plans WHERE workspace=?', (workspace,)):
@@ -162,9 +197,13 @@ def dispatch(method, action, query, body):
                 customers[r['customer']]['plan'] = dict(due=r['due'], contact=r['contact'],
                                                        purpose=r['purpose'], days=(due - today).days)
         visits = [dict(r) for r in cx.execute(
-            'SELECT id,customer,day,channel,contact,notes,followup FROM crm_visits '
+            "SELECT id,customer,day,channel,contact,notes,followup,coalesce(emp_id,'') AS emp_id,coalesce(deal,'') AS deal "
+            'FROM crm_visits v LEFT JOIN crm_links l ON v.id=l.visit '
             'WHERE workspace=? ORDER BY day DESC,id DESC', (workspace,)) if r['customer'] in customers]
+        deals = [dict(r) for r in cx.execute('SELECT code,customer,partner,product,outcome,closed,contract '
+                                             'FROM crm_deals WHERE workspace=? ORDER BY rowid DESC', (workspace,))
+                 if r['customer'] in customers]
     return dict(today=today.isoformat(), workspace=workspace, revision=revision,
                 source='manual' if workspace == 'local' and source.source == 'mock' else source.source,
                 demo_available=source.source == 'mock', channels=CHANNELS,
-                customers=[dict(id=k, **v) for k, v in customers.items()], visits=visits)
+                customers=[dict(id=k, **v) for k, v in customers.items()], visits=visits, deals=deals)

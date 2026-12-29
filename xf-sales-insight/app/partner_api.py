@@ -59,6 +59,7 @@ def dispatch(method, path, query, body, uid):
         fields = {k: v[0] for k, v in query.items() if v}
         views = {
             'meta': lambda: model.metadata,
+            'directory': model.directory_view,
             'summary': model.summary,
             'cockpit': model.cockpit,
             'relations': lambda: model.relations(query),

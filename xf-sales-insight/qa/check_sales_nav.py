@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from playwright.sync_api import expect, sync_playwright
 
 from check_sources import publish
-from harness import demo_server
+from harness import demo_server, full_layout
 
 
 def import_months(api):
@@ -207,6 +207,7 @@ def test(external):
                     context.set_default_timeout(9000)
                     context.on('weberror', lambda event: errors.append(str(event.error)))
                     page = context.new_page()
+                    full_layout(page)
                     if not touch:
                         customer_activity(page, external)
                     walk(page, external, touch)

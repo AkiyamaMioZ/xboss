@@ -1,5 +1,6 @@
 /* 同一版台账的伙伴分布、六个经营维度与跟进提醒。条目及图中节点均可查看原始记录。 */
 (async function () {
+  if (XF.compact) return XF.compactTables.partners();
   const { esc } = XF;
   XF.renderNav("pt-cockpit.html", { app: "partner", meta: PT.getMeta().then(m => ({ updated_at: m.as_of, source: m.source })) });
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;

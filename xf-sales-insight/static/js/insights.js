@@ -18,6 +18,10 @@
     O.readDomain(params());
     return;
   }
+  if (XF.compact) {
+    document.querySelector(".op-identity h1").textContent = "问题发现";
+    document.title = "问题发现 · 经营发现 · xBoss";
+  }
   const route=(fields={})=>O.link({...scope(feed),...fields});
   const btn=(action,text,ic,extra="")=>`<button type="button" class="op-button ${extra}" data-do="${action}">${ic?icon(ic):""}<span>${esc(text)}</span></button>`;
   const href=(data,html,cls="",key="")=>`<a href="${esc(route(data))}" class="${cls}" data-route="${esc(key)}">${html}</a>`;
@@ -89,7 +93,7 @@
     if(reset) window.scrollTo({top:0,behavior:"instant"});
     const id=++request;
     let view=params();
-    if (!XF.opsTabs.some(([mode])=>mode===(view.mode||""))) view.mode="";
+    if (![...XF.allOpsTabs,...XF.opsTabs].some(([mode])=>mode===(view.mode||""))) view.mode="";
     view.mode ||= "";
     question=null;related=[];detailAI={};discovered=null;
     $("ask-help").hidden=true;
@@ -100,10 +104,26 @@
       const f=reuse?feed:await O.get("feed",next);
       if (id!==request)return;
       page=view;feed=f;
+      if(XF.compact){
+        const title=page.mode==="forecast"?"经营预测":"问题发现";
+        document.querySelector(".op-identity h1").textContent=title;
+        document.title=title+" · 经营发现 · xBoss";
+        $("op-report").hidden=$("op-model").hidden=page.mode==="forecast";
+        document.querySelector('.nav-group[data-group="ops"] .nav-cur').textContent=title;
+      }
       if(!f.period) {empty();return;}
       byId=new Map(feed.questions.map(q=>[q.id,q]));
       if(!reuse)briefing={};
       header();
+      if (page.mode==="forecast") {
+        section.innerHTML='<div class="op-loading">正在按月回测…</div>';
+        const forecast=await O.get("forecast",scope(feed));
+        if(id===request){
+          XF.drawForecast(section,forecast);
+          if(XF.compact && forecast.period===forecast.latest)showPocSignals(f,forecast);
+        }
+        return;
+      }
       if (page.mode==="library") {
         libraryTopic=page.topic||"";libraryText=page.q||"";libraryFilter=page.source||"";
         drawLibrary();
@@ -123,6 +143,7 @@
           section.innerHTML=`<div class="focus-layout"><aside id="op-queue" aria-label="推荐问题"></aside>
             <article class="op-reading" id="op-reading"><div class="op-loading">正在计算当前问题…</div></article></div>`;
           drawQueue();
+          if(XF.compact && f.period===f.current.latest)showPocSignals(f);
         }
       }
       if(!reuse || !briefing.state || briefing.state==="pending") brief();
@@ -204,7 +225,7 @@
   function drawQueue() {
     if (!feed.topics.includes(activeTab)) activeTab="全部";
     const ids=feed.ordered.filter(k=>activeTab==="全部" || byId.get(k).topic===activeTab);
-    const list=ids.slice(0,12);
+    const list=ids.slice(0,XF.compact?6:12);
     if (ids.includes(page.id)&&!list.includes(page.id))list.push(page.id);
     const queue=$("op-queue"), newly=feed.questions.filter(q=>q.transition==="new").length;
     queue.innerHTML=`<div class="queue-wrap">
@@ -220,7 +241,7 @@
           "queue-entry"+(k===page.id?" chosen":""),k);
       }).join("") || '<p class="quiet compact">这个范围暂时没有可推荐的问题。</p>'}</div>
       ${href({mode:"library",topic:activeTab==="全部"?"":activeTab},`查看问题库 · ${feed.available} 题可算 ${icon("arrow")}`,"queue-more")}
-      </div><div class="spotlight" id="spotlight"></div>`;
+      </div>${XF.compact?"":'<div class="spotlight" id="spotlight"></div>'}`;
     $("queue-filter").onchange=e=>{activeTab=e.target.value;drawQueue();};
     for(const el of queue.querySelectorAll(".queue-entry")){
       XF.noOrphan(el.querySelector("strong"));
@@ -233,6 +254,37 @@
       box.scrollTop=chosen.offsetTop>box.clientHeight-chosen.clientHeight?chosen.offsetTop:0;
       box.scrollLeft=chosen.offsetLeft;
     }
+  }
+  async function showPocSignals(f,forecast){
+    const slot=document.createElement("section");
+    slot.className="card fc-section pc-signal";slot.hidden=true;
+    if(forecast)$("fc-future")?.append(slot);
+    else section.prepend(slot);
+    const workspace=O.demo(f)?"demo":"local";
+    try{
+      const s=await XF.api("crm/poc/summary",{workspace,office:f.office});
+      if(!slot.isConnected||!s.rows.length)return;
+      const link="sales.html?view=poc&crm_space="+workspace;
+      let text="";
+      if(forecast){
+        const live=s.rows.filter(r=>r.outcome==="open");
+        if(!live.length)return;
+        text=forecast.future.map(m=>{
+          const eligible=live.filter(r=>r.weighted!=null&&r.sign.slice(0,7).replace("-","")===m);
+          const v=eligible.reduce((sum,r)=>sum+r.weighted,0)/1e6;
+          return `<span><b>${m.slice(0,4)}-${m.slice(4)}</b>　${eligible.length?v.toLocaleString("zh-CN",{maximumFractionDigits:4})+" 万元 · "+eligible.length+" 笔":"暂无符合条件的商机"}</span>`;
+        }).join("");
+        text=`<div class="pc-months">${text}</div><p>按当前 CRM 登记的预计签约月，将商机金额乘以人工填写的验证后成交概率。仅含技术通过、客户认可、预算批准且足额、资金落实并在有效采购窗口内的在跟商机。单独展示，不叠加到历史预测或保存的预测中。</p>`;
+      }else{
+        if(!s.alerts.length)return;
+        const counts=new Map();
+        for(const a of s.alerts)for(const k of a.flags)counts.set(k,(counts.get(k)||0)+1);
+        text="<p>"+[...counts].sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k,n])=>esc(k)+" "+n+" 项").join("　·　")+"</p>";
+      }
+      slot.innerHTML=`<div class="fc-caption"><h3>${forecast?"POC 订货情景":"POC 待核查 · "+s.alerts.length+" 项"}</h3>
+        <a href="${link}">查看 POC 管理 ↗</a></div>${text}`;
+      slot.hidden=false;
+    }catch{slot.remove();}
   }
   function focusButton(q) {
     return `<button class="op-button focus-button" data-do="watch" data-id="${q.id}" aria-pressed="${q.focus==="watch"}" title="关注后会提高推荐顺序">
@@ -280,6 +332,7 @@
       ${btn("task",t?"编辑跟进":"加入跟进",t?"edit":"plus","soft")}</section>`;
   }
   function recommendations() {
+    if (XF.compact) return "";
     return `<section class="op-panel related-panel"><div class="sub-heading"><h3>接着看</h3>
       ${href({mode:"library",topic:question.topic},"同类问题 "+icon("arrow"),"text-link")}</div>
       <div class="related-links">${related.map(r=>href({id:r.id},
@@ -305,7 +358,7 @@
       <div class="reading-lead">
         <div><div id="generated-question"></div>
           <h2>${O.headline(q.headline)}</h2><p class="finding">${esc(q.summary)}</p></div>
-        ${O.art(q.topic)}
+        ${XF.compact?"":O.art(q.topic)}
       </div>
       ${q.transition && old?href({period:old.period,id:q.id},`<strong>${changeName[q.transition]}</strong><span>上月　${esc(q.prior)}</span>${icon("right")}`,"month-compare",q.id):""}
       <div class="reason-line">
@@ -705,6 +758,14 @@
   }
   function changeScope() {
     if(!feed)return;
+    if(page.mode==="forecast"){
+      const url=new URL(location.href);
+      url.searchParams.set("period",$("op-period").value);
+      if($("op-office").value)url.searchParams.set("office",$("op-office").value);
+      else url.searchParams.delete("office");
+      url.searchParams.delete("fc_target");
+      visit(url.href);return;
+    }
     visit({...contextFields(),mode:page.mode,period:$("op-period").value,office:$("op-office").value,id:page.mode?"":page.id,
       topic:page.mode==="library"?libraryTopic:"",source:["data","library","links"].includes(page.mode)?page.source:"",
 q:page.mode==="library"?libraryText:""});

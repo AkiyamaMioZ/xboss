@@ -10,7 +10,7 @@ from zipfile import ZipFile
 
 from playwright.sync_api import sync_playwright, expect
 
-from harness import demo_server
+from harness import demo_server, full_layout
 
 PAGES = {
     'cockpit': '#radar svg .node',
@@ -343,6 +343,7 @@ if __name__ == '__main__':
         chrome = os.environ.get('XBOSS_CHROME') or shutil.which('google-chrome') or shutil.which('chromium')
         browser = pw.chromium.launch(headless=True, executable_path=chrome, args=['--disable-gpu'])
         p = browser.new_page(base_url=url, accept_downloads=True)
+        full_layout(p)
         try:
             run(p)
         except Exception:

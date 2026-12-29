@@ -4,11 +4,12 @@
   const {esc,api,post}=XF, $=id=>document.getElementById(id);
   const panel=$("crm-body"), popup=$("crm-dialog"), period=$("crm-days"), office=$("crm-office");
   const tabs={home:"过程总览",plans:"拜访提醒",visits:"拜访记录",customers:"客户名录"};
+  if(XF.compact)Object.assign(tabs,{poc:"POC 管理",discovery:"交流关联发现"});
   const filters={plans:["全部计划","已逾期","今天","未来 7 天","稍后"],
     visits:["全部方式","现场拜访","线上会议","电话沟通"],customers:["全部客户","已有计划","暂无计划","未曾交流"]};
   const url=new URL(location.href);
   let view=Object.hasOwn(tabs,url.searchParams.get("view")) ? url.searchParams.get("view") : "home";
-  let data,people,partner,query="",filter=0,offset=0,timer,loading=false;
+  let data,people,partner,refs,query="",filter=0,offset=0,timer,loading=false;
   const size=12;
   const dayLabel=s=>s.slice(5).replace("-","/");
   const dayOffset=n=>new Date(Date.parse(data.today)+86400000*n).toISOString().slice(0,10);
@@ -39,12 +40,16 @@
     timer=setTimeout(()=>$("crm-status").hidden=true,3200);
   }
   function sourcePreference(){
+    const space=new URL(location.href).searchParams.get("crm_space");
+    if(["local","demo"].includes(space))return space;
     try{return localStorage.getItem("xb-crm-workspace")==="local"?"local":"";}catch{return "";}
   }
   function route(target,index=0,push=true){
     view=target;filter=index;query="";offset=0;
     if(push){
       const link=new URL(location.href);
+      link.searchParams.delete("poc");
+      link.searchParams.delete("poc_code");
       if(view==="home")link.searchParams.delete("view");else link.searchParams.set("view",view);
       history.pushState({filter},"",link);
     }
@@ -71,6 +76,7 @@
     try {
       const previous=data?.workspace;
       data=await task;
+      if(XF.compact)refs=await api("crm/references",{workspace:data.workspace}).catch(()=>null);
       bindRows(data);
       const demo=data.workspace==="demo", badge=$("nav-source");
       badge.textContent=demo?"客户 · 演示数据":"客户 · 本机台账";
@@ -86,7 +92,7 @@
       partner=undefined;
       render();
       const snapshot=data;
-      api("crm/partners",{workspace:data.workspace}).then(r=>{if(data===snapshot)partner=r.summary;})
+      if(!XF.compact)api("crm/partners",{workspace:data.workspace}).then(r=>{if(data===snapshot)partner=r.summary;})
         .catch(()=>{if(data===snapshot)partner=false;})
         .finally(()=>{if(data===snapshot&&$("partner-summary"))$("partner-summary").innerHTML=summary();});
     }catch(e){
@@ -146,6 +152,7 @@
       return `<article class="visit-row"><div class="record-line">
         ${profile?"":host(c,false)}<span class="method">${r.channel}</span><span>${esc(r.contact)}</span>
         <time>${r.day}</time><button class="text" data-do="edit" data-id="${r.id}">编辑</button></div>
+        ${XF.compact&&(r.deal||r.emp_id)?`<small>${esc([r.deal&&"商机 "+r.deal,r.emp_id&&"拜访人 "+(refs?.employees[r.emp_id]||"")+" "+r.emp_id].filter(Boolean).join(" · "))}</small>`:""}
         <p class="minutes">${esc(r.notes)}</p>${r.followup?`<p class="next">下一步　${esc(r.followup)}</p>`:""}</article>`;
     }).join("");
   }
@@ -191,7 +198,7 @@
       });
       draw=planRows;
     }else if(view==="visits"){
-      rows=records.filter(r=>(!filter||r.channel===filters.visits[filter])&&match(people.get(r.customer),r.contact,r.notes,r.followup));
+      rows=records.filter(r=>(!filter||r.channel===filters.visits[filter])&&match(people.get(r.customer),r.contact,r.notes,r.followup,r.deal,r.emp_id,refs?.employees[r.emp_id]));
       draw=recordsList;
     }else{
       rows=clients.filter(c=>[true,!!c.plan,!c.plan,!c.history.length][filter]&&match(c,c.plan?.contact,...c.history.map(r=>r.contact)));
@@ -216,7 +223,18 @@
     $("crm-tabs").innerHTML=Object.entries(tabs).map(([k,label])=>
       `<button data-view="${k}" ${view===k?'aria-current="page"':""}>${label}</button>`).join("");
     period.hidden=!["home","visits"].includes(view);
-    const partnerCard=view==="home"?section("伙伴运营概况",`<div id="partner-summary">${summary()}</div>`,'<a href="pt-cockpit.html">伙伴经营 ↗</a>','partner-summary'):"";
+    if(view==="poc"){
+      $("crm-info").textContent="按代表处展示全部 POC。商机与签单按商机编号去重，人天和设备按每轮验证累计。";
+      XF.poc.render({panel,data,refs,people,office:office.value,dialog,popup,load,notice,recordsList});
+      return;
+    }
+    if(view==="discovery"){
+      $("crm-info").textContent="按当前代表处的全部关联记录计算。成交和失单由人工登记，未关联商机的交流不参加成交分析。";
+      XF.deals.render({panel,data,refs,people,office:office.value,dialog,popup,load,notice,recordsList});
+      return;
+    }
+    $("crm-info").textContent="按北京时间统计。现场拜访计入拜访次数，电话和线上会议只计入交流。提醒按计划日期排列，未来 7 天含今天。";
+    const partnerCard=!XF.compact&&view==="home"?section("伙伴运营概况",`<div id="partner-summary">${summary()}</div>`,'<a href="pt-cockpit.html">伙伴经营 ↗</a>','partner-summary'):"";
     if(!people.size){
       panel.innerHTML=empty('本机客户名录为空。先新增客户，就可以安排拜访、记录交流。<br><button class="primary" data-do="customer">新增客户</button>')+partnerCard;
     }else if(view==="home"){
@@ -239,7 +257,7 @@
       panel.innerHTML=section({visits:"拜访记录与交流纪要",plans:"客户拜访计划",customers:"客户跟进情况"}[view],
         `<div class="list-filters"><input type="search" id="crm-search" maxlength="120" value="${esc(query)}" aria-label="搜索客户和交流" placeholder="${view==="visits"?"客户、联系人或纪要":"客户名称、编码或联系人"}">
           <select id="crm-filter" aria-label="筛选列表">${options(filters[view])}</select></div>
-          <div id="crm-list"></div><footer id="crm-pages"></footer>`,'<small id="crm-count"></small>');
+        <div id="crm-list"></div><footer id="crm-pages"></footer>`,(view==="visits"&&XF.compact?more("discovery","分析关联"):"")+'<small id="crm-count"></small>');
       $("crm-filter").selectedIndex=filter;
       $("crm-filter").onchange=e=>{filter=e.target.selectedIndex;offset=0;list();};
       $("crm-search").oninput=e=>{query=e.target.value;offset=0;list();};
@@ -278,6 +296,7 @@
           `<label>交流日期<input name="day" type="date" min="1900-01-01" max="${data.today}" value="${record?.day||data.today}" required></label>`}</div>
         ${plan?`<label>拜访事项<textarea name="purpose" required maxlength="400" rows="3" placeholder="本次要确认什么？"></textarea></label>`:
           `<label>交流方式<select name="channel">${options(data.channels)}</select></label>
+          ${XF.compact&&refs?'<div class="crm-pair"><label>我方人员<select name="emp_id"></select></label><label>关联商机<select name="deal"></select></label></div><small>在「交流关联发现」中建商机。人员仅列同来源台账，未匹配时可先留空。</small>':""}
           <label>交流纪要<textarea name="notes" rows="4" required maxlength="3000" placeholder="客户需求、讨论结论和待确认事项">${esc(record?.notes)}</textarea></label>
           <label>下一步<textarea name="followup" rows="2" maxlength="400" placeholder="跟进事项（选填）">${esc(record?.followup)}</textarea></label>
           ${record?"":`<label class="check" hidden><input name="complete" type="checkbox">本次已完成原拜访计划</label>
@@ -289,6 +308,15 @@
     </form>`);
     const form=$("crm-form"),el=form.elements;
     const current=()=>c||people.get(el.customer?.value);
+    function links(){
+      if(!el.emp_id)return;
+      const staff=Object.entries(refs.employees).map(([k,v])=>[k,v+" · "+k]);
+      if(record?.emp_id&&!Object.hasOwn(refs.employees,record.emp_id))staff.unshift([record.emp_id,record.emp_id+" · 原工号"]);
+      const deals=data.deals.filter(d=>d.customer===current()?.id).map(d=>[d.code,d.code+" · "+d.product]);
+      const choices=items=>'<option value="">未关联</option>'+items.map(([k,v])=>`<option value="${esc(k)}">${esc(v)}</option>`).join("");
+      el.emp_id.innerHTML=choices(staff);el.deal.innerHTML=choices(deals);
+      el.emp_id.value=record?.emp_id||"";el.deal.value=record?.deal||"";
+    }
     function checkCompletion() {
       if(!el.complete)return;
       const enabled=!!current()?.plan&&el.channel.value==="现场拜访";
@@ -296,6 +324,7 @@
       if(!enabled)el.complete.checked=false;
     }
     function populate() {
+      links();
       const customer=current(),p=customer?.plan;
       $("plan-status").textContent=p?`当前计划　${p.due} · ${p.contact} · ${p.purpose}`:"";
       el.contact.value=p?.contact||customer?.history[0]?.contact||"";
@@ -309,7 +338,7 @@
       }
     }
     if(!newCustomer&&!record)populate();
-    if(record)el.channel.value=record.channel;
+    if(record){el.channel.value=record.channel;links();}
     if(el.customer)el.customer.onchange=populate;
     if(visit&&!record){
       el.channel.onchange=checkCompletion;
@@ -322,6 +351,11 @@
       const payload=Object.fromEntries(new FormData(form));
       if(!newCustomer)payload.customer=current().id;
       if(record)payload.id=record.id;
+      if(el.emp_id)payload.hr_base=refs.hr_base;
+      if(record&&el.emp_id&&(payload.emp_id!==record.emp_id||payload.deal!==record.deal)){
+        if(!confirm("修改人员或商机归属会改变个人拜访和成交分析，确认保存？"))return;
+        payload.confirmed=true;
+      }
       if(el.complete)payload.complete=el.complete.checked;
       payload.revision=data.revision;
       payload.workspace=data.workspace;
@@ -355,6 +389,9 @@
     if(key==="retry"){load();return;}
     if(key==="switch"){
       const space=data.workspace==="demo"?"local":"demo";
+      const url=new URL(location.href);
+      url.searchParams.delete("crm_space");url.searchParams.delete("poc_code");
+      history.replaceState(history.state,"",url);
       try{localStorage.setItem("xb-crm-workspace",space);}catch{}
       query="";offset=0;filter=0;
       load(space);return;

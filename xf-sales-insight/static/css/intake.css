@@ -516,3 +516,12 @@
  .domain-fields {grid-template-columns:1fr;gap:12px}
  .domain-fields input,.domain-intake textarea {font-size:16px}
 }
+.upload-rules {margin:16px 0;padding:14px 16px;border-radius:8px;background:var(--surface-2);border:1px solid var(--border)}
+.upload-rules h3 {margin:0 0 9px;font-size:14px;font-weight:600}
+.upload-rules dl {margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:7px 16px;font-size:13px;line-height:1.65}
+.upload-rules dt {font-weight:550}
+.upload-rules dd {margin:0;color:var(--text-2)}
+@media(max-width:540px) {
+  .upload-rules {padding:12px}
+  .upload-rules dl {gap:6px 10px}
+}

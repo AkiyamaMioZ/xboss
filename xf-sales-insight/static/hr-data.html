@@ -62,6 +62,7 @@
               <button type="button" role="radio" data-src="crawl" aria-checked="false">系统采集</button></div>
             <button class="btn ghost" id="tpl" type="button">下载模板（含当前值）</button>
           </div>
+          <p class="muted">请按所选范围下载模板。上传 UTF-8 编码的 CSV、TXT 或从 Excel 粘贴数据，首行保留表头。按 BP 线、岗位与 BP 线组合或工号匹配，工号按文本保存。金额用万元，空值跳过。预览并确认差异后才会写入。</p>
           <textarea id="imp-text" spellcheck="false" aria-label="粘贴的数据" placeholder="从 Excel 复制整块（含表头）粘贴到这里，或选择 CSV 文件"></textarea>
           <div class="row"><label class="btn" for="imp-file" style="cursor:pointer">选择 CSV 文件</label><input type="file" id="imp-file" accept=".csv,.txt" class="sr-only"><span class="muted" id="imp-fname" style="font-size:12px"></span>
             <span class="spacer" style="flex:1"></span><button class="btn" id="preview" type="button">预览差异</button></div>
@@ -73,7 +74,7 @@
               <a class="btn ghost" href="sources.html#hr">预览并接入台账 →</a></div>
           </section>
           <details style="margin-top:12px"><summary class="muted" style="font-size:12px;cursor:pointer">通过本机接口更新</summary>
-            <p class="muted" style="font-size:12px;line-height:1.6">向 <code>/api/hr/import</code> 发送 JSON。先带 <code>"dry_run": true</code> 预览，核对后传入返回的 <code>base</code>，将 dry_run 改为 false 提交。</p>
+            <p class="muted" style="font-size:12px;line-height:1.6">向 <code>/api/hr/import</code> 发送 JSON。先带 <code>"dry_run": true</code> 预览，核对并确认后传入返回的 <code>base</code> 和 <code>confirmation</code>，保持数据不变，将 dry_run 改为 false 提交。</p>
             <pre style="font-size:11.5px;background:var(--surface-2);padding:8px;border-radius:8px;overflow:auto">{"scope": "person", "source": "crawl", "dry_run": true,
  "rows": [{"key": "H0001", "field": "output_ytd", "value": 1234.5}]}</pre></details>
           <details style="margin-top:8px"><summary class="muted" style="font-size:12px;cursor:pointer">单表 CSV 模板</summary>

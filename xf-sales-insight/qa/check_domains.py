@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlsplit
 from zipfile import ZipFile
 
 from playwright.sync_api import expect, sync_playwright
-from harness import demo_server
+from harness import demo_server, full_layout
 
 
 def get(page, path, **params):
@@ -310,6 +310,7 @@ def main():
             errors=[]
             page=browser.new_page(base_url=url,viewport=dict(width=1440,height=920),color_scheme='light',reduced_motion='reduce')
             page.set_default_timeout(9000)
+            full_layout(page)
             page.on('pageerror',lambda e:errors.append(str(e)))
             questions(page)
             reading_events(page)

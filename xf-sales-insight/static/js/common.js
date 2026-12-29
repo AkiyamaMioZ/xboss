@@ -56,7 +56,43 @@
   const ICON_SUN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>`;
   const ICON_MOON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>`;
   // 经营、合同、人力和伙伴使用独立的资料版本。
-  const MENU = [
+  // 只记住浏览器里的版式偏好，两个版本始终读取同一份台账。
+  const pageName = location.pathname.split("/").pop();
+  const layoutKey = "xboss-layout";
+  const layoutURL = new URL(location.href);
+  const requested = layoutURL.searchParams.get("layout");
+  const explicit = ["compact","full"].includes(requested);
+  let compact = requested !== "full";
+  try {
+    if (explicit) {
+      localStorage.setItem(layoutKey,requested);
+      layoutURL.searchParams.delete("layout");
+      history.replaceState(history.state, "", layoutURL);
+    } else compact = localStorage.getItem(layoutKey) !== "full";
+  } catch { /* 禁用存储时仍能在当前页切换 */ }
+  if (pageName && pageName !== "index.html") document.documentElement.dataset.layout = compact ? "compact" : "full";
+  function switchLayout() {
+    const pending = pageName === "sources.html" && (document.querySelector("#batch:not([hidden]), [data-part=publish], [data-part=files]:not(:empty), #note-file-info:not([hidden])") ||
+        [...document.querySelectorAll("main textarea,main input[type=file],#note-title")].some(el=>el.value));
+    const edits = pageName === "hr-data.html" && (document.querySelector("#imp-text")?.value || document.querySelector("#save:not(.hidden), .cell.dirty"));
+    if ((pending || edits) && !confirm("切换版式会清空未提交的内容，确定切换吗？")) return;
+    let target = new URL(location.href);
+    if (compact && pageName === "pt-cockpit.html") target.searchParams.delete("view");
+    if (!compact) {
+      const mode = target.searchParams.get("mode");
+      if (pageName.startsWith("pt-") || mode === "partner") target = new URL("pt-cockpit.html",location.href);
+      else if ((pageName.startsWith("hr") && pageName !== "hr-data.html" && pageName !== "hr-efficiency.html") || mode === "hr")
+        target = new URL("hr-efficiency.html",location.href);
+      else if (pageName === "insights.html" && mode) target = new URL("insights.html",location.href);
+      else if (salesPages.has(pageName) && pageName !== "overview.html") target = new URL("overview.html",location.href);
+    }
+    if (compact && target.searchParams.get("mode")==="forecast") target.searchParams.delete("mode");
+    if (compact && pageName==="sales.html" && ["poc","discovery"].includes(target.searchParams.get("view"))) target.searchParams.set("view","visits");
+    if (compact && pageName==="sources.html" && target.hash==="#poc") target.hash="#tables";
+    target.searchParams.set("layout", compact ? "full" : "compact");
+    location.assign(target);
+  }
+  const fullMenu = [
     {key:"home", name:"驾驶舱", href:"index.html"},
     {key:"ops", name:"经营发现", items:[
       ["insights.html", "经营发现", "经营月报、风险、个人提醒与跟进"],
@@ -83,22 +119,37 @@
       ["pt-map.html", "伙伴作战地图", "原表、业务设计与机会点"]]},
     {key:"sources", name:"数据接入", href:"sources.html"}
   ];
-  // 月报视图和合同页共用同一组页签，合同页按独立地址跳转。
-  const salesItems = MENU.find(m => m.key === "ops").items.slice(1);
+  const compactItems = {
+    ops: [["overview.html","销售结果","合同金额、趋势、代表处及客户排名"],
+          ["insights.html","问题发现","经营异常、核查建议及原始依据"],
+          ["insights.html?mode=forecast","经营预测","未来三个月的收入、订货、回款与费用"]],
+    sales: [["sales.html","过程总览","拜访计划、交流纪要和跟进趋势"],
+            ...fullMenu.find(m=>m.key==="sales").items.slice(1),
+            ["sales.html?view=poc","POC 管理","验证目标、资源投入、客户验收与商业转化"],
+            ["sales.html?view=discovery","交流关联发现","成交前拜访、纪要关键词和商机成交概率"]],
+    hr: [["hr-efficiency.html","人均效益","年化人均收入与各岗位人均产出"],
+         ["hr-efficiency.html?view=dept","部门平均效益","按部门核对人均收入和产出分项"],
+         ["hr-efficiency.html?view=person","个人效益","销售额、目标、客户拜访与报销明细"]],
+    partner: [["pt-cockpit.html","伙伴信息","按名称、编码和行业查找伙伴"],
+              ["pt-cockpit.html?view=owners","负责人对应","按负责人核对所负责的伙伴和未匹配记录"]]
+  };
+  const MENU = compact ? fullMenu.map(m=>compactItems[m.key] ? {...m,items:compactItems[m.key]} : m) : fullMenu;
+  // 保留原始路由集合，让合同明细、问题库及驾驶舱深链接继续可用。
+  const salesItems = fullMenu.find(m => m.key === "ops").items.slice(1);
   const salesTab = ([href, name]) => [null, name, href];
-  const opsTabs = [
+  const allOpsTabs = [
     ["", "今日推荐"], ["links", "关联发现"], ["library", "问题库"], salesTab(salesItems[0]),
     ["alerts", "个人提醒"], ["tasks", "跟进清单"], ["data", "经营台账"], ...salesItems.slice(1).map(salesTab)
   ];
+  const opsTabs = compact ? [salesTab(salesItems[0]), ["", "问题发现"], ["forecast","经营预测"]] : allOpsTabs;
   const domainTabs = {
-    hr: [["hr-efficiency.html", "岗位人效"], ["hr-efficiency.html?view=dept", "部门人效"],
+    hr: compact ? compactItems.hr : [["hr-efficiency.html", "岗位人效"], ["hr-efficiency.html?view=dept", "部门人效"],
          ["hr-efficiency.html?view=person", "个人人效"], ["insights.html?mode=hr", "人效分析"]],
     partner: MENU.find(m => m.key === "partner").items,
     sources: [["#tables", "经营表"], ["#hr", "人员台账"], ["hr-data.html", "人效录入"],
-              ["#partner", "伙伴台账"], ["#meetings", "会议纪要"], ["#history", "版本记录"]]
+              ["#partner", "伙伴台账"], ...(compact?[["#poc","POC 台账"]]:[]), ["#meetings", "会议纪要"], ["#history", "版本记录"]]
   };
   const salesPages = new Set([...salesItems.map(([href]) => href), "module.html", "contract.html"]);
-  const pageName = location.pathname.split("/").pop();
   function insightURL(fields) {
     const sp = new URLSearchParams();
     for (const key of ["mode","period","office","id","revision","source","metric","window","basis","rule","op","value","key","also","topic","q","view"]) {
@@ -120,7 +171,7 @@
       const value = params.get("from_" + key);
       if (value && value.length <= 180) fields[key] = value;
     }
-    if (!opsTabs.some(([mode]) => mode === fields.mode)) delete fields.mode;
+    if (![...allOpsTabs,...opsTabs].some(([mode]) => mode === fields.mode)) delete fields.mode;
     return fields;
   }
   const origin = reportOrigin();
@@ -162,8 +213,13 @@
     bar.innerHTML = `<div class="section-inner">
       <a class="section-back" href="${esc(back[0])}"><span aria-hidden="true">←</span>返回${esc(back[1])}</a>
       <button type="button" class="section-more" aria-label="展开全部页签" aria-controls="${strip.id}" aria-expanded="false">${ICON_CARET}</button>
+      <button type="button" class="layout-switch" aria-label="切换到${compact?"完整版":"精简版"}" title="切换到${compact?"完整版":"精简版"}">
+        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M2 8h16M8 8v9"/></svg>
+        <span>${compact?"完整版":"精简版"}</span></button>
     </div>`;
     const more = bar.querySelector(".section-more");
+    const toggle = bar.querySelector(".layout-switch");
+    toggle.onclick = switchLayout;
     more.before(strip);
     head.after(bar);
     const selected = () => strip.querySelector('[aria-current="page"]');
@@ -198,7 +254,7 @@
     const refresh = () => {
       if (!bar.clientWidth || bar.classList.contains("expanded")) return;
       const inner = bar.firstElementChild;
-      const room = inner.clientWidth - inner.firstElementChild.offsetWidth - parseFloat(getComputedStyle(inner).columnGap);
+      const room = inner.clientWidth - inner.firstElementChild.offsetWidth - toggle.offsetWidth - 2*parseFloat(getComputedStyle(inner).columnGap);
       bar.classList.toggle("has-more", strip.scrollWidth > room + 1);
       reveal();
     };
@@ -214,7 +270,9 @@
     document.querySelector('.nav [href="insights.html"]').setAttribute("href", back);
     const tabs = opsTabs.map(([mode, name, href]) => href ? [href, name, href === active]
       : [insightURL({ period, office, revision, mode }), name]);
-    sectionNav(head, "经营发现", [back, "经营发现"], tabs);
+    const parent = !compact || Object.keys(origin).length ? [back, "经营发现"] :
+      pageName==="overview.html" ? ["index.html","首页"] : ["overview.html","销售结果"];
+    sectionNav(head, "经营发现", parent, tabs);
     routeSales();
   }
   function workspace(group, active) {
@@ -239,7 +297,7 @@
       main.querySelector(".section-tabs").classList.add("in-tabs");
       return;
     }
-    const tabs = domainTabs[group].map(([href, title]) => [href, title, href === pageName]);
+    const tabs = domainTabs[group].map(([href, title]) => [href, title, href === (compact ? active : pageName)]);
     if (group === "partner") {
       const back = new URLSearchParams(location.search).has("from_id") ? ["insights.html?mode=partner", "伙伴问题"]
         : pageName === "pt-cockpit.html" ? home : ["pt-cockpit.html", "伙伴经营"];
@@ -260,7 +318,8 @@
    *  active：当前页面文件名；app：sales | hr | partner（专题等不在菜单里的页面用来决定高亮哪个分组）；
    *  overlay：启动台用的透明顶栏；theme=false 时不显示主题切换；meta 为返回 {updated_at, source} 的 Promise */
   function renderNav(active, opts = {}) {
-    const activeGroup = (MENU.find(m => m.href === active || m.items?.some(([h]) => h === active)) || {key:opts.app || "ops"}).key;
+    const activeGroup = (MENU.find(m => m.href === active || m.items?.some(([h]) => h === active)) ||
+      fullMenu.find(m => m.items?.some(([h]) => h === active)) || {key:opts.app || "ops"}).key;
     const label = m => {
       const short = {ops:"发现",sales:"销售",hr:"人力",partner:"伙伴",sources:"数据"}[m.key];
       return short ? `<span class="nav-full">${m.name}</span><span aria-hidden="true" class="nav-short">${short}</span>` : `<span>${m.name}</span>`;
@@ -772,7 +831,7 @@
 
   window.XF = {
     uid, track, post, ctx, noOrphan, tailNW,
-    renderNav, MENU, opsTabs, domainTabs, insightURL, salesURL, routeSales, replaceSalesURL, salesSourceLabel,
+    renderNav, MENU, compact, opsTabs, allOpsTabs, domainTabs, insightURL, salesURL, routeSales, replaceSalesURL, salesSourceLabel,
     api, getMeta, toQuery, filtersFromURL, detailURL, fmt, esc, shiftPeriod, delta,
     readTheme, baseOption, catAxis, valAxis, Charts, colorMap, shades, mixColor, inkOn, nestedRing, periodControl, periodPresets,
     multiSelect, bindSort, downloadCSV, effectiveTheme, setTheme, MULTI_KEYS,

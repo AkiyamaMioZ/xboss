@@ -8,7 +8,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from playwright.sync_api import expect, sync_playwright
 
-from harness import demo_server
+from harness import demo_server, full_layout
 
 # 故意使用相同月份和代表处。切换版本时仅凭期间或地名无法发现串表。
 MONTH, PREVIOUS = '202703', '202702'
@@ -324,6 +324,7 @@ if __name__ == '__main__':
         browser = pw.chromium.launch(executable_path=os.getenv('XBOSS_BROWSER') or None)
         try:
             page = browser.new_page(base_url=url, reduced_motion='reduce', viewport={'width': 1440, 'height': 900})
+            full_layout(page)
             page.set_default_timeout(12000)
             errors = []
             page.on('pageerror', lambda e: errors.append((page.url, str(e), e.stack)))

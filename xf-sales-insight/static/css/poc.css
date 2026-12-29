@@ -1,0 +1,70 @@
+.pc-root{--pc-soft:color-mix(in srgb,var(--c1) 9%,var(--surface))}
+.pc-toolbar,.pc-switch,.pc-actions,.pc-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pc-toolbar,.pc-row{justify-content:space-between}
+.pc-switch{padding:4px;gap:3px;background:var(--surface-3);border-radius:9px}
+.crm #crm-body .pc-switch button,.crm #crm-body .pc-bar{color:var(--text-2);background:transparent;border:none;font-size:14px}
+.crm #crm-body .pc-switch button[aria-pressed=true]{background:var(--c1);color:var(--surface);font-weight:600}
+.pc-root .mini-stats{grid-template-columns:repeat(5,minmax(0,1fr));margin:0}
+.pc-root .mini-stats strong{font-size:clamp(21px,1.8vw,30px)}
+.pc-root .mini-stats .card{padding:16px}
+.pc-root .pc-actions a{margin-right:6px}
+.pc-root .mini-table small,.pc-row small{display:block}
+.pc-root .mini-table td{min-width:92px}
+.pc-root .mini-table td:first-child{min-width:130px}
+.pc-root .mini-table .pc-tag{margin:0}
+.pc-split{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(295px,1fr);gap:16px}
+.pc-row{border-top:1px solid var(--border);padding:10px 0;font-size:14px;gap:5px}
+.pc-row b{font-weight:550;margin-left:6px}
+.pc-tag{display:inline-block;background:var(--pc-soft);color:var(--c1);border-radius:5px;padding:4px 8px;font-size:12px;margin:3px}
+.pc-tag.alert,.pc-warn{color:var(--brand-ink)}
+.pc-tag.alert{background:var(--brand-soft)}
+.crm #crm-body .pc-bar{display:grid;align-items:center;grid-template-columns:72px 1fr 28px;width:100%;gap:12px;padding:6px 2px;text-align:left}
+.crm #crm-body .pc-bar:enabled:hover{background:var(--surface-2)}
+.pc-bar b{text-align:right;font:600 15px var(--figures)}
+.pc-bar i{display:block;height:7px;background:var(--surface-3);border-radius:5px}
+.pc-bar i i{background:var(--c1)}
+#pc-pager{padding-top:12px;justify-content:flex-end}
+#pc-ai-result:not(:empty){padding:14px;border-radius:8px;background:var(--surface-2);margin-top:12px}
+#pc-ai-result b{color:var(--c1)}
+#crm-dialog:has(.poc-editor){width:min(810px,96vw);padding-bottom:0}
+#crm-dialog:has(.poc-editor)>header{z-index:2}
+.poc-editor footer{position:sticky;bottom:0;background:var(--surface);padding:15px 0;border-top:1px solid var(--border)}
+.poc-editor footer button{flex:none}
+#crm-form.poc-editor label{min-width:0;align-content:start}
+.pc-group{margin-top:15px;border-top:1px solid var(--border)}
+.pc-group>summary,.poc-confirm summary{padding:14px 0;font-size:15px;font-weight:600;cursor:pointer}
+.pc-group>summary small{margin-left:8px}
+.pc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.pc-wide{grid-column:1/-1}
+.pc-group small+.pc-grid,.pc-group button[data-add]{margin-top:10px}
+.pc-line{padding:14px;border-radius:10px;border:1px solid var(--border);margin:10px 0}
+.poc-confirm{font-size:14px;line-height:1.65;overflow-wrap:anywhere}
+.pc-diff{display:grid;grid-template-columns:1fr 1fr 1.4fr;margin:12px 0;font-size:13px}
+.pc-diff>*{padding:8px 10px;border-bottom:1px solid var(--border);white-space:pre-wrap}
+.pc-diff b{background:var(--surface-2)}
+.pc-diff span:nth-child(3n){color:var(--c1)}
+#poc .in-panel {display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+#poc .in-panel p {line-height:1.7;margin:4px 0;font-size:14px}
+#poc .in-panel summary {cursor:pointer}
+#poc .in-actions {flex-wrap:wrap;gap:12px}
+#poc input {max-width:100%}
+#pc-commit {justify-self:end}
+#pc-commit[hidden] {display:none}
+#pc-message {color:var(--brand-ink)}
+@media(max-width:1000px){
+ .pc-root .mini-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .pc-split{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:650px){
+ .pc-root .mini-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .pc-root .mini-stats .card{padding:12px}
+ .pc-root .mini-stats .card:last-child{grid-column:1/-1}
+ .pc-switch{width:100%;flex-wrap:nowrap}
+ .crm #crm-body .pc-switch button{padding:6px 1px;font-size:12px;flex:auto}
+ .crm #crm-body .pc-actions button{padding-inline:8px}
+ .pc-actions{gap:6px}
+ .pc-grid{grid-template-columns:minmax(0,1fr)}
+ .poc-editor footer{flex-wrap:wrap;gap:5px}
+ .poc-editor #crm-error:not(:empty){width:100%}
+ .pc-diff>*{padding:7px 3px}
+}

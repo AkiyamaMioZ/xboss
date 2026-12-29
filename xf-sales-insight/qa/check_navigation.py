@@ -214,6 +214,67 @@ def theme(page):
     print('PASS themes · system appearance and manual choice across insights, intake, sales, HR and partners')
 
 
+def compact_layout(page, mobile):
+    """Verify the initial layout, then switch to the full workspace for legacy routes."""
+    page.set_viewport_size(dict(width=390 if mobile else 1440, height=844))
+    loc = page.locator
+    page.goto('/overview.html')
+    expect(loc('.section-tabs a')).to_have_text(['销售结果', '问题发现', '经营预测'])
+    expect(loc('#board .card')).to_have_count(4)
+    loc('.section-tabs a').last.click()
+    expect(loc('#fc-results')).to_be_visible()
+    loc('[data-fc=history]').click()
+    expect(loc('.fc-pair').first).to_be_visible()
+    target = loc('.fc-pair').last.get_attribute('data-drill')
+    loc('.fc-pair').last.click()
+    expect(loc('#fc-target')).to_have_value(target)
+    expect(loc('#fc-ai')).to_be_visible()
+    loc('[data-fc=future]').click()
+    expect(loc('#fc-table strong')).to_have_count(3)
+    loc('.section-tabs a').nth(1).click()
+    expect(loc('.reading-lead')).to_be_visible()
+    expect(loc('#spotlight')).to_have_count(0)
+    page.goto('/sales.html')
+    expect(loc('.crm-metrics')).to_be_visible()
+    expect(loc('#partner-summary')).to_have_count(0)
+    loc('#crm-tabs [data-view=poc]').click()
+    expect(loc('.pc-row').first).to_be_visible()
+    loc('[data-pc=tab][data-key=ledger]').click()
+    loc('[data-pc=edit]').first.click()
+    expect(loc('.poc-editor')).to_be_visible()
+    loc('#pc-back').click()
+    loc('[data-pc=tab][data-key=discovery]').click()
+    expect(loc('#pc-dimension')).to_be_visible()
+    loc('#crm-tabs [data-view=discovery]').click()
+    expect(loc('.deal-product').first).to_be_visible()
+    expect(loc('#live-search')).to_be_visible()
+    page.goto('/pt-cockpit.html')
+    expect(loc('.mini-owner').first).to_be_visible()
+    loc('.section-tabs a').last.click()
+    loc('#mini-status').select_option('linked')
+    expect(loc('.mini-flag.good').first).to_be_visible()
+    loc('.layout-switch').click()
+    expect(loc('#room .fx').first).to_be_visible()
+    loc('.layout-switch').click()
+    expect(loc('.mini-owner').first).to_be_visible()
+    page.goto('/hr-efficiency.html')
+    expect(loc('.section-tabs a')).to_have_text(['人均效益', '部门平均效益', '个人效益'])
+    loc('.section-tabs a').last.click()
+    expect(loc('#person-search')).to_be_visible()
+    loc('.section-tabs a').nth(1).click()
+    loc('.mini-expand').first.click()
+    expect(loc('.mini-parts:visible')).to_have_count(1)
+    for tab in ('tables', 'hr', 'partner', 'poc'):
+        page.goto('/sources.html#' + tab)
+        expect(loc('#' + tab + ' .upload-rules')).to_be_visible()
+        expect(loc('.layout-switch')).to_be_in_viewport()
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
+    loc('.layout-switch').click()
+    expect(loc('html')).to_have_attribute('data-layout', 'full')
+    page.goto('/overview.html')
+    expect(loc('#board .card')).to_have_count(12)
+
+
 def main():
     with demo_server() as url, sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv('XBOSS_BROWSER') or None)
@@ -225,6 +286,7 @@ def main():
                 errors = []
                 page.on('pageerror', lambda exc: errors.append(exc.stack or str(exc)))
                 page.on('response', lambda r: errors.append(f'{r.status} {r.url}') if r.status >= 400 else None)
+                compact_layout(page, mobile)
                 if mobile:
                     touch(page)
                 else:

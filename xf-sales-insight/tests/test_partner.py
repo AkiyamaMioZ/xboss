@@ -75,6 +75,22 @@ class Partner(unittest.TestCase):
                               '设备升级', '服务', yuan])
         os.environ['XBOSS_SALES_CSV'] = str(path)
 
+    def test_directory_links_only_by_employee_code_and_same_source(self):
+        data = ('伙伴编码,伙伴名称,负责人,负责人工号\n'
+                '011,四时科技,甲,0001\n011,四时科技,乙,0002\n'
+                '012,清远集成,甲,0012\n013,青和,甲,\n014,青叶,,\n')
+        self.commit(self.preview(upload('地图.csv', data)))
+        self.assertFalse(any(o['matched'] for p in self.get('directory')['rows'] for o in p['owners']))
+        self.hr_import()
+        by_code = {p['code']: p['owners'] for p in self.get('directory')['rows']}
+        self.assertEqual({o['code'] for o in by_code['011'] if o['matched']}, {'0001', '0002'})
+        self.assertEqual({o['dept'] for o in by_code['011']}, {'生态部'})
+        self.assertEqual(by_code['012'][0]['code'], '0012')
+        for code in ('012', '013'):
+            self.assertFalse(by_code[code][0]['matched'])
+            self.assertEqual(by_code[code][0]['dept'], '')
+        self.assertEqual(by_code['014'], [])
+
     def test_demo_map_sheet_groups_and_contract_accounting(self):
         meta = self.get('meta')
         self.assertEqual((meta['source'], meta['count'], meta['as_of']), ('demo', 265, '2026-11-30'))

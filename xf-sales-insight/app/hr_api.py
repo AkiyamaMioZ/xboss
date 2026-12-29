@@ -40,6 +40,9 @@ def dispatch(method, path, query, body, uid):
             return summary()
         if path == 'edits':
             return hr_store.history(query)
+        if path == 'personal':
+            from . import personal
+            return personal.report(hr_store.read(), query)
         from . import hr_model
         return hr_model.view(hr_store.read(), path, query)
     if method == 'POST':

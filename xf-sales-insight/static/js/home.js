@@ -1,4 +1,4 @@
-/* 首页大屏：KPI + 12 个模块卡片（定义见 modules.js）。
+/* 销售结果页。精简版展示四张图，完整版展示 modules.js 中的全部卡片。
  * 横屏宽屏下一屏铺满；点击卡片标题、空白处或 ↗ 进入二级专题页；点击图元下钻到明细。 */
 (async function () {
   const { api, fmt, esc, Charts, delta } = XF;
@@ -46,7 +46,8 @@
   // ---------- 模块卡片 ----------
   const ICON_EXPAND = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.5h4v4M13.5 2.5 8.5 7.5M6.5 13.5h-4v-4M2.5 13.5l5-5"/></svg>`;
   const board = document.getElementById("board");
-  const cards = MOD.layout.map(([id, span]) => {
+  const layout = XF.compact ? [["trend_monthly",7],["office_ranking",5],["product_seg_stack",7],["customer_top10",5]] : MOD.layout;
+  const cards = layout.map(([id, span]) => {
     const m = MOD.get(id);
     const card = document.createElement("article");
     card.className = `card mod span-${span}`;

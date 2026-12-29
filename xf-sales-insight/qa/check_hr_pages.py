@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
-from harness import demo_server
+from harness import demo_server, full_layout
 
 PAGES = ('hr-cockpit', 'hr-plan', 'hr-efficiency', 'hr-people', 'hr', 'hr-module',
          'hr-review', 'hr-roster', 'hr-data')
@@ -481,6 +481,7 @@ def run():
                                     color_scheme=theme,is_mobile=w<500,has_touch=w<500)
             page.set_default_timeout(6000)
             faults = []
+            full_layout(page)
             page.on('pageerror',lambda e: faults.append(str(e)))
             page.on('response',lambda r: faults.append(f'{r.status} {r.url}') if r.status >= 400 else None)
             page.on('console', lambda m: faults.append(m.text) if m.type=='error' else None)

@@ -30,6 +30,57 @@ class SalesActivity(unittest.TestCase):
         self.post('plan', customer=key, contact='杨工', purpose='确认试用', due='2026-12-31')
         return key
 
+    def test_deal_confirmation_identity_and_chronology(self):
+        key = self.plan()
+        deal = dict(customer=key, product='服务器', code='A01', outcome='won', contract='X007', closed='2026-12-24')
+        with self.assertRaises(ValueError):
+            self.post('deal', **deal)
+        self.post('deal', **deal, confirmed=True)
+        with self.assertRaises(ValueError):
+            self.post('deal', **dict(deal, code='A02'), confirmed=True)
+        visit = dict(customer=key, contact='甲', deal='A01', channel='现场拜访', notes='预算已批')
+        for dt in ('2026-12-01','2026-12-24','2026-12-25'):
+            self.post('visit', **visit, day=dt)
+        other = self.post('customer', name='同项不同人')['customer']
+        with self.assertRaises(ValueError):
+            self.post('visit', **dict(visit,customer=other), day='2026-12-23')
+        with self.assertRaises(ValueError):
+            self.post('visit', **visit, day='2026-12-23', emp_id='H0001')
+        self.post('deal', customer=key, code='A03', product='服务器', outcome='open')
+        self.post('visit', **dict(visit,deal='A03'), day='2026-12-23')
+        result = self.post('discovery')
+        self.assertEqual(result['products'][0]['average'], 1)
+        self.assertEqual(result['excluded'], 2)
+        self.assertNotIn('probability', result['live'][0]['estimate'])
+        self.assertEqual(len(self.get()['visits']), 4)
+
+    def test_discovery_checks_phrases_and_keeps_outcomes_out_of_model(self):
+        data = self.get('demo')
+        with patch.dict('os.environ', XBOSS_CRM_API_BASE=''), patch('app.local_ai.generate',
+                return_value={'terms':['采购要求','虚构词','已成交','<script>',0]}) as model:
+            analysis = self.post('discovery', data, model=True)
+        self.assertEqual(analysis['extracted'], ['采购要求'])
+        payload = str(model.call_args.args[1])
+        self.assertNotIn('演示联系人', payload)
+        self.assertNotIn('outcome', payload)
+        self.assertTrue(all(0<d['estimate']['probability']<1 for d in analysis['live']))
+        self.assertEqual(analysis['closed'],48)
+        self.assertEqual(len(analysis['live']),8)
+        self.assertEqual(self.get()['deals'], [])
+        with patch.dict('os.environ', XBOSS_CRM_API_BASE='https://example.invalid/v1',
+                        XBOSS_CRM_API_KEY='unused', XBOSS_CRM_MODEL='test'):
+            with self.assertRaisesRegex(ValueError,'确认'):
+                self.post('discovery', data, model=True)
+
+    def test_latest_evidence_uses_corresponding_historical_window(self):
+        from app.crm_discovery import _estimate
+        past = [dict(product='服务器', signals=[[],[],[],['预算已批'],['暂停']], code=str(i),
+                     outcome='won' if i < 8 else 'lost') for i in range(16)]
+        live = dict(product='服务器', signals=[['预算不足'],[],[],['预算已批']])
+        self.assertEqual(_estimate(live, past)['n'], 16)
+        live['signals'][-1]=['暂停']
+        self.assertNotIn('probability', _estimate(live, past))
+
     def test_demo_does_not_leak_or_reseed_on_new_day(self):
         demo = self.get('demo')
         self.assertTrue(demo['visits'])
@@ -43,6 +94,56 @@ class SalesActivity(unittest.TestCase):
         self.assertEqual(self.get()['customers'][0]['plan']['days'], -1)
         self.assertEqual(self.get('demo')['visits'], demo['visits'])
         self.assertEqual(self.get('demo')['revision'], demo['revision'])
+
+    def test_reassignment_requires_confirmation_and_model_api_verifies_output(self):
+        import json
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from threading import Thread
+        from app import local_ai
+
+        snapshot = self.get('demo')
+        r = next(r for r in snapshot['visits'] if r['deal'])
+        with self.assertRaisesRegex(ValueError, '确认'):
+            self.post('visit', snapshot, **dict(r, deal=''))
+        self.assertEqual(self.get('demo')['revision'], snapshot['revision'])
+        requests = []
+
+        class Fixture(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def reply(self, result):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(json.dumps(result).encode())
+
+            def do_GET(self):
+                self.reply({'data':[{'id':'fixture'}]})
+
+            def do_POST(self):
+                requests.append((self.path, json.loads(self.rfile.read(int(self.headers['Content-Length'])))))
+                content = json.dumps({'terms':['正式报价','不存在的短语']})
+                self.reply({'choices':[{'message':{'content':content}}]})
+
+        with ThreadingHTTPServer(('127.0.0.1',0), Fixture) as srv:
+            thread = Thread(target=srv.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with patch.dict('os.environ', XBOSS_CRM_API_BASE=''), patch.multiple(
+                        local_ai, MODEL='fixture', BASE=f'http://127.0.0.1:{srv.server_port}/v1/', _pause=0, _status=None):
+                    result = self.post('discovery', snapshot, model=True)
+            finally:
+                srv.shutdown()
+                thread.join()
+        self.assertEqual(requests[0][0], '/v1/chat/completions')
+        self.assertNotIn('DEMO-', str(requests))
+        self.assertEqual(result['state'], 'model')
+        self.assertEqual(result['extracted'], ['正式报价'])
+
+    def test_no_demo_deals_in_local_workspace(self):
+        with self.assertRaises(ValueError):
+            self.post('demo-deals',confirmed=True)
+        self.assertFalse(self.get()['deals'])
 
     def test_visit_edit_and_cancel_are_separate(self):
         key = self.plan()

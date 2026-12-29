@@ -34,6 +34,32 @@ CREATE TABLE IF NOT EXISTS crm_visits (
  channel TEXT NOT NULL, contact TEXT NOT NULL, notes TEXT NOT NULL, followup TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS crm_history ON crm_visits(workspace, day DESC, id DESC);
+CREATE TABLE IF NOT EXISTS crm_deals (
+ workspace TEXT NOT NULL, code TEXT NOT NULL, customer TEXT NOT NULL, partner TEXT NOT NULL,
+ product TEXT NOT NULL, outcome TEXT NOT NULL, closed TEXT NOT NULL, contract TEXT NOT NULL,
+ PRIMARY KEY(workspace,code)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS crm_order ON crm_deals(workspace,contract) WHERE contract!='';
+CREATE TABLE IF NOT EXISTS crm_links (
+ visit INTEGER PRIMARY KEY REFERENCES crm_visits(id), emp_id TEXT NOT NULL, deal TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS crm_deal_visits ON crm_links(deal);
+CREATE TABLE IF NOT EXISTS crm_poc_terms (
+ workspace TEXT NOT NULL, deal TEXT NOT NULL, terms TEXT NOT NULL,
+ PRIMARY KEY(workspace,deal), FOREIGN KEY(workspace,deal) REFERENCES crm_deals(workspace,code)
+);
+CREATE TABLE IF NOT EXISTS crm_pocs (
+ workspace TEXT NOT NULL, code TEXT NOT NULL, deal TEXT NOT NULL, record TEXT NOT NULL,
+ PRIMARY KEY(workspace,code), FOREIGN KEY(workspace,deal) REFERENCES crm_poc_terms(workspace,deal)
+);
+CREATE TABLE IF NOT EXISTS crm_poc_changes (
+ id INTEGER PRIMARY KEY, workspace TEXT NOT NULL, code TEXT NOT NULL,
+ changed TEXT NOT NULL, previous TEXT NOT NULL, saved TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ops_forecasts (
+ series TEXT NOT NULL, office TEXT NOT NULL, origin TEXT NOT NULL, revision TEXT NOT NULL,
+ saved_at TEXT NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(series, office, origin)
+);
 CREATE TABLE IF NOT EXISTS behavior (
  ts INTEGER, day TEXT NOT NULL, uid TEXT NOT NULL, kind TEXT NOT NULL,
  item TEXT NOT NULL, dim TEXT NOT NULL, detail TEXT, weight REAL

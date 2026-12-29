@@ -51,6 +51,29 @@ class HR(unittest.TestCase):
     def save(self, path, **body):
         return self.post(path, base=self.get('sources')['base'], **body)
 
+    def test_personal_sales_expenses_and_crm_backfill_by_employee_month(self):
+        staff = ('工号,姓名,部门,岗位,个人年度目标,个人累计产出,产出口径,销售额（万元）\n'
+                 '0001,甲,客户部,顾问,200,100,回款额,33.12\n'
+                 '0002,甲,客户部,顾问,190,110,回款额,\n'
+                 '0003,乙,客户部,客户经理,180,120,签单额,\n')
+        monthly = '工号,月份,客户拜访次数,报销金额（万元）\n0001,202601,0,0.01\n0001,202602,,0.05\n'
+        self.commit(self.preview(upload('人员.csv', staff), upload('月度记录.csv', monthly)))
+        with learning._db(True) as cx:
+            for workspace, day, channel in [('local','2026-01-02','现场拜访'),('local','2026-02-02','现场拜访'),
+                                            ('local','2026-02-04','电话沟通'),('demo','2026-02-02','现场拜访'),
+                                            ('local','2026-03-02','现场拜访')]:
+                r = cx.execute("INSERT INTO crm_visits VALUES(NULL,?,'c:123',?,?,'甲','交流','')", (workspace,day,channel))
+                cx.execute("INSERT INTO crm_links VALUES(?,'0001','')", (r.lastrowid,))
+        people = {p['emp_id']:p for p in self.get('personal')['rows']}
+        self.assertEqual(people['0001']['sales'], 33.12)
+        self.assertEqual(people['0001']['target'], 200)
+        self.assertEqual(people['0001']['expense'], .06)
+        self.assertEqual(people['0001']['visits'], 1)
+        self.assertEqual([r['source'] for r in people['0001']['details']], ['月报','CRM'])
+        self.assertIsNone(people['0002']['sales'])
+        self.assertIsNone(people['0002']['visits'])
+        self.assertEqual(people['0003']['sales'], 120)
+
     def test_department_drill_is_scoped_and_has_no_personal_data_in_summary(self):
         departments = self.get('productivity', view='dept')
         self.assertEqual(sum(r['count'] for r in departments['rows']), 443)

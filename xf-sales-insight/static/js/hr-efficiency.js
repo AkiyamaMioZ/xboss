@@ -1,5 +1,6 @@
 /* 岗位人效仅展示已确认的值，所有修订都在数据接入中进行。 */
 (async function () {
+  if (XF.compact) return XF.compactTables.productivity();
   const { esc } = XF;
   const U = HRUI;
   const metaP = HR.getMeta();

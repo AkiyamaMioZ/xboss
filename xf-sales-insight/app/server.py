@@ -17,6 +17,7 @@ STATIC = Path(__file__).resolve().parents[1] / 'static'
 XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 _INPUT_LIMITS = {**{f'api/{domain}/preview': 18 * 1024**2 for domain in ('ops', *domains.NAMES)},
                  'api/hr/import': 8 * 1024**2,
+                 'api/crm/poc/preview': 2 * 1024**2,
                  'api/ops/meeting/preview': 9 * 1024**2,
                  'api/ops/review/preview': 5 * 1024**2}
 
@@ -158,7 +159,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         try:
             self.dispatch()
-        except (ConnectionResetError, BrokenPipeError):
+        except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
             pass
         except (ValueError, TypeError, OverflowError) as exc:
             self.reply({'error': str(exc)}, HTTPStatus.BAD_REQUEST)
