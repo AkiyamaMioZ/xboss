@@ -11,7 +11,7 @@
   function pocCell(p,staff){
     if(!p)return "—";
     const amount=p.known?(staff?numDays(p.days)+" 人天":(p.cost/1e6).toLocaleString("zh-CN",{maximumFractionDigits:4})+" 万元"):"投入未报";
-    return cell(p.n+" 轮 · "+amount,p.deals+" 笔关联 · "+p.won+" / "+(p.won+p.lost)+" 笔结案成交");
+    return cell(p.n+" 个项目 · "+amount,p.deals+" 笔关联 · "+p.won+" / "+(p.won+p.lost)+" 笔结案成交");
   }
   const numDays=v=>(v/100).toLocaleString("zh-CN",{maximumFractionDigits:2});
   const cell = (text, sub) => `<strong>${esc(text)}</strong>${sub?`<small>${esc(sub)}</small>`:""}`;
@@ -152,7 +152,7 @@
         ${d.departments.map(v=>`<option>${esc(v)}</option>`).join("")}</select>
       <select class="select" id="person-sort" aria-label="排序"><option value="sales">按销售额</option><option value="visits">按拜访次数</option>
         <option value="target">按年度目标</option><option value="expense">按报销金额</option></select>`;
-    $("mini-note").textContent+=poc&&!poc.unavailable?" POC 为工号关联的当前累计轮次和已报人天，包含负责人和参与人，同一轮只计一次，不计入销售额。":" 暂无同来源 POC 数据。";
+    $("mini-note").textContent+=poc&&!poc.unavailable?" POC 按工号统计参与项目数和已报人天，包含负责人和参与人，同一项目只计一次，不计入销售额。":" 暂无同来源 POC 数据。";
     const search=$("person-search"),dept=$("person-dept"),sort=$("person-sort");
     if(d.departments.includes(params.get("dept")))dept.value=params.get("dept");
     const cash=v=>v==null?"—":Number(v).toLocaleString("zh-CN",{maximumFractionDigits:6});

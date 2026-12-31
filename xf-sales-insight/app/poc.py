@@ -6,7 +6,7 @@ import secrets
 import threading
 import time
 
-from . import analysis_model, crm_deals, hr_store, learning, poc_fields as fields, poc_metrics as metrics
+from . import analysis_model, crm_deals, hr_store, learning, poc_fields as fields, poc_metrics as metrics, poc_tasks
 
 _PENDING = OrderedDict()
 _LOCK = threading.Lock()
@@ -15,23 +15,34 @@ _LOCK = threading.Lock()
 def _stored(cx, space, deals):
     records = {}
     profiles = {}
+    accounts = {r['customer']:json.loads(r['profile']) for r in cx.execute(
+        'SELECT customer,profile FROM crm_poc_accounts WHERE workspace=?',(space,))}
     for row in cx.execute('SELECT deal,terms FROM crm_poc_terms WHERE workspace=?', (space,)):
         if row['deal'] in deals:
             t = json.loads(row['terms'])
             d = deals[row['deal']]
+            t.update(accounts.get(d['customer'],{}))
             if t.pop('_contract', '') != d['contract'] or d['outcome'] != 'won':
                 t['won_amount'] = ''
             if d['outcome'] != 'lost':
                 t['loss'] = ''
-            profiles[row['deal']] = t
+            profiles[row['deal']] = fields.clean(t, fields.TERMS)
     for row in cx.execute('SELECT * FROM crm_pocs WHERE workspace=? ORDER BY rowid DESC', (space,)):
         if row['deal'] in profiles:
-            records[row['code']] = dict(json.loads(row['record']), terms=profiles[row['deal']])
-    return records, profiles
+            raw = json.loads(row['record'])
+            # Older databases lack these fields. Read without rewriting historical decisions.
+            records[row['code']] = dict(run=fields.clean(raw['run'], fields.RUN), terms=profiles[row['deal']],
+                                         **{g:[fields.clean(v,spec) for v in raw.get(g, [])]
+                                            for g,spec in fields.LINES.items()})
+    return records, profiles, accounts
 
 
-def _write(cx, space, obj, deal):
+def _write(cx, space, obj, deal, sync=False):
     r = obj['run']
+    if sync:
+        profile = {k:obj['terms'][k] for k in fields.ACCOUNT}
+        cx.execute('INSERT OR REPLACE INTO crm_poc_accounts VALUES(?,?,?)',
+                   (space,deal['customer'],learning._json(profile)))
     profile = dict(obj['terms'], _contract=deal['contract'])
     cx.execute("""INSERT INTO crm_poc_terms VALUES(?,?,?) ON CONFLICT(workspace,deal)
                   DO UPDATE SET terms=excluded.terms""", (space, r['deal'], learning._json(profile)))
@@ -63,7 +74,7 @@ def _changes(old, obj):
     return diff
 
 
-def _preview(data, body, deals, records, profiles, customers):
+def _preview(data, body, deals, records, profiles, customers, accounts):
     batch = 'csv' in body
     values = fields.csv_rows(body['csv']) if batch else [body.get('record')]
     edit = body.get('edit') is True and not batch
@@ -78,21 +89,45 @@ def _preview(data, body, deals, records, profiles, customers):
         if not deal:
             raise ValueError(code+' 请关联当前台账已有的商机编号')
         key = deal['code']
+        if batch:
+            name = raw.pop('check').get('customer')
+            if name and name != customers[deal['customer']]['name']:
+                raise ValueError(code+' 客户名称与机会点编码不匹配，请核对 CRM 台账')
         old = records.get(code)
         if old and old['run']['deal'] != key:
             raise ValueError(code+' 已绑定其他商机，不能改绑')
         if edit and not old or not edit and old and not batch:
             raise ValueError('POC 编号已存在或记录已变更，请到台账核对')
         shared = profiles.get(key)
+        customer = deal['customer']
+        account = accounts.get(customer)
+        if batch and account and not shared:
+            raw['terms'] = {**account, **raw['terms']}
         if batch and shared:
             raw['terms'] = {**shared, **raw['terms']}
         try:
             obj = fields.parse(raw, deal, data['today'])
+            poc_tasks.validate(obj,old,data['today'])
             info = metrics.calculate(obj, data['today'])
         except ValueError as e:
             raise ValueError(code+' '+str(e)) from e
         if shared and shared != obj['terms'] and not edit:
             raise ValueError(code+' 与已有商机共用信息冲突，请在原 POC 中核实后修改')
+        profile = {k:obj['terms'][k] for k in fields.ACCOUNT}
+        if account and profile != account and not edit:
+            raise ValueError(code+' 客户资料与现有项目冲突，请先核对该客户的行业、区域与等级')
+        # Never collapse differing historical account snapshots on an unrelated edit.
+        sync = bool(old and any(old['terms'][k]!=v for k,v in profile.items()))
+        if not old and not account:
+            sync = not any(deals[k]['customer']==customer and any(t[a]!=v for a,v in profile.items())
+                           for k,t in profiles.items())
+            if not sync and not shared:
+                raise ValueError(code+' 同一客户存在不同资料，请先在原项目核对客户等级、行业和区域')
+        affected = []
+        if sync:
+            accounts[customer] = profile
+            affected = [oid for oid,o in records.items() if deals[o['run']['deal']]['customer']==customer
+                        and o['run']['deal']!=key and any(o['terms'][k]!=v for k,v in profile.items())]
         profiles[key] = obj['terms']
         if old == obj:
             skipped.append(code)
@@ -104,7 +139,7 @@ def _preview(data, body, deals, records, profiles, customers):
         if (r['decision']=='同意投入' and info['flags'] and not r['reason']
                 and (not old or old['run']['decision']!='同意投入' or old['run']['stage']!=r['stage'])):
             raise ValueError(code+' 存在'+ '、'.join(info['flags'])+'，如继续投入请填写决策依据或例外说明')
-        items.append((old, obj))
+        items.append((old, obj, sync))
         peers, economics = 0, None
         if not batch:
             other = [o for oid,o in records.items() if oid != code and o['run']['deal'] == key]
@@ -115,7 +150,7 @@ def _preview(data, body, deals, records, profiles, customers):
                 peers = len(other)
         summaries.append(dict(code=code, deal=key, customer=customers[deal['customer']]['name'],
                               stage=r['stage'], changes=_changes(old or {}, obj),
-                              peers=peers, economics=economics, **info))
+                              peers=peers, affected=affected, economics=economics, **info))
     if new_ids and (new_ids - refs['employees'].keys() or body.get('hr_base') != refs['hr_base']):
         raise ValueError('工号未匹配到同来源人员台账或名录已变化，请重新核对')
     token = ''
@@ -143,9 +178,9 @@ def _commit(data, body, deals):
         _version(cx, data)
         if base is not None and hr_store._active(cx)[1] != base:
             raise ValueError('人员台账已更新，请重新预览')
-        for old, obj in items:
+        for old, obj, sync in items:
             r = obj['run']
-            _write(cx, space, obj, deals[r['deal']])
+            _write(cx, space, obj, deals[r['deal']],sync)
             cx.execute('INSERT INTO crm_poc_changes(workspace,code,changed,previous,saved) VALUES(?,?,?,?,?)',
                        (space, r['code'], learning._now().isoformat(timespec='seconds'),
                         learning._json(old), learning._json(obj)))
@@ -187,9 +222,9 @@ def dispatch(action, data, query, body):
         return _commit(data, body, deals)
     with learning._db() as cx:
         _version(cx, data)
-        stored, profiles = _stored(cx, space, deals)
+        stored, profiles, accounts = _stored(cx, space, deals)
     if action=='poc/preview':
-        return _preview(data, body, deals, stored, profiles, customers)
+        return _preview(data, body, deals, stored, profiles, customers, accounts)
     records = list(stored.values())
     totals = metrics.summary(records, deals, customers, data['today'])
     rows = totals['rows']
@@ -200,6 +235,7 @@ def dispatch(action, data, query, body):
     if action=='poc/analyze':
         return _analyze(data, body, obs, rows)
     return dict(records=records, rows=rows, observations=obs, segments=metrics.segments(records,deals,rows),
+                categories=fields.CATEGORIES, stats=totals['stats'],
                 schema=fields.SCHEMA,
                 labels=fields.LABELS, workspace=space, revision=data['revision'], today=data['today'])
 
@@ -236,11 +272,82 @@ def seed(cx, today, employees):
                                ours=('全部通过' if passed else '一项未通过') if tested else '',
                                verdict=('通过' if passed else '未通过') if tested else '待测',
                                ack='是' if tested and passed else '待确认', influence='是')])
-        raw['terms']['competitor'] = ['方案甲','方案乙','方案丙'][i%3]
+        rival = ['方案甲','方案乙','方案丙'][i%3]
+        raw['terms'].update(competitor=rival, industry=['制造','能源','交通','金融'][i%4],
+                            region=['华东','华北','华南'][i%3], project_level=fields.LEVELS[1+i%4],
+                            account_level=fields.LEVELS[1+(i//2)%4], pm=['周工','林工','陈工'][i%3],
+                            application='工单知识检索' if i%2 else '业务智能问答',
+                            purchase=day(-85 if done else 12))
+        raw['run'].update(categories='性能、业务场景' if i%2 else '功能、兼容性、业务场景',
+                          focus='核验高峰期首字延迟与知识引用准确率' if i%2 else '验证现有业务接口与多部门并发访问',
+                          contacted='否' if i%7==0 else '是',brief='' if i%7==0 else '业务方已提供脱敏样例与高峰负载要求。',
+                          support_mode=['远程','现场','远程与现场'][i%3],site='部分支持' if i==52 else '支持',
+                          power='满足',cooling='满足',network='不满足' if i==52 else '满足',access='满足',
+                          site_note='现场交换机端口待扩容' if i==52 else '', model_state='已有模型',
+                          model='演示模型 32B', precision='BF16', tuning='是' if i%3==0 else '否',
+                          knowledge='是', algorithm='否' if i%2 else '是',dataset='未就绪' if i==55 else '已就绪',
+                          ai_scope='检索内部知识库，返回答案和文档出处。',performance='按部门峰值并发评估首字延迟、总吞吐及准确率。')
+        raw['hardware']=[dict(device='推理服务器 A',units='1',cpu='双路 32 核',ram='512',accelerator='演示加速卡',
+                              cards='4',vram='80',disk='2 × 3.84 TB NVMe',nic='双口 25 GbE',stack='Linux · 推理服务 v1.2')]
+        raw['rivals']=[dict(vendor=rival,delivery='已提交演示环境与两周试用方案',trial='完成单部门试用，未验证跨部门负载',
+                            satisfaction=['满意','一般','不满意'][i%3],source='客户反馈',
+                            proof='客户试用回访纪要 · 示例')]
+        raw['scenes']=[]
+        for j in range(2):
+            partial = not tested and (i+j)%3==0 and i!=56
+            gap = not passed and j==0
+            raw['scenes'].append(dict(scene=['历史工单检索','制度问答'][j], department=['服务中心','运营部'][j],
+                workload='脱敏问题集 200 条，持续压测 30 分钟', inputs='2048', outputs='256',
+                concurrency=['64','32'][j],measured='' if partial else ['64','32'][j],
+                ttft='1000',actual_ttft='' if partial else '1340' if gap else '820',speed='1200',
+                actual_speed='' if partial else '960' if gap else '1420',
+                quality='90',actual_quality='' if partial else '94',matched='待确认' if partial else '是',
+                basis='' if partial else f'演示报告 TEST-{i:03}-{j+1}'))
+        if i==56:
+            raw['scenes'][1]['measured']='16'
         if i%2:
             raw['tests'][0].update(metric='推理吞吐量',advantage='同等功耗下吞吐提升',
                                    criteria='每秒不少于一千词元',ours=('每秒一千二百词元' if tested else ''))
         if employees:
             raw['terms'].update(owner=employees[i%len(employees)], sales='')
             raw['resources'][0]['emp'] = employees[(i+1)%len(employees)]
-        _write(cx, 'demo', fields.parse(raw, d, today.isoformat()), d)
+        raw['run'].update(title={49:'智能客服推理平台',52:'内网部署与适配',54:'内部知识库检索',55:'多部门问答性能评估'}.get(
+                            i,'智能问答推理平台' if i%2 else '业务系统升级与兼容性验证'),
+                          objective='确认核心业务在采购配置下可稳定运行', technical_contact='客户技术组',
+                          next='与客户核对验收报告' if tested else {49:'向客服部门确认并发需求',52:'确认交换机扩容时间',
+                              54:'向销售确认预算与采购范围',55:'核对评测集授权'}.get(i,'协调技术组复核测试条件'))
+        if not tested:
+            raw['run']['stage']={49:'调研中',52:'资源准备中',54:'待评估',56:'整改复测中'}.get(i,'测试中')
+        active = raw['run']['stage'] in ('测试中','整改复测中')
+        if not active and not tested:
+            raw['run'].update(start=day(2),decision='待评估',release='未占用')
+            for line in raw['resources']:
+                line.update(used='',price='')
+        if i in (52,56):
+            raw['resources'][1].update(name='样机-共享A',origin='华东测试中心',to_day=day(6))
+        raw['tasks']=[dict(task_id='T1', task_name='现网接口适配', category='兼容性', target='现有接口用例全部通过',
+                           assignee='周工',due_on=day(start+3 if active or tested else 3))]
+        raw['attempts']=[]
+        def trial(ref,offset,judgment,note,**kw):
+            raw['attempts'].append(dict(task_ref=ref, tested_on=day(start+offset),operator='周工',
+                                         observed=note,judgment=judgment,report=f'TEST-{i:03}-{ref}',**kw))
+        if active or tested:
+            if i%3==0 or i==56:
+                trial('T1',1,'未通过','旧版本接口调用失败')
+                trial('T1',2,'通过','接口用例全部通过',change='更新适配组件并回归旧接口')
+            else:
+                trial('T1',1,'通过','接口测试通过')
+        for j,scene in enumerate(raw['scenes']):
+            sid,tid = 'S'+str(j+1),'T'+str(j+2)
+            scene.update(scene_id=sid,users=str(240//(j+1)),peak='工作日上午',priority='高' if not j else '中')
+            raw['tasks'].append(dict(task_id=tid,task_name=scene['scene']+'负载验证',category='性能',
+                                target='达到本场景约定的并发、延迟、吞吐和准确率',target_scene=sid,
+                                assignee='陈工',due_on=day(start+5 if tested else 3+j)))
+            values = {field:scene.pop(key) for key,field in poc_tasks.MEASURED.items()}
+            if (active or tested) and values['load']:
+                values.pop('report')
+                failed = (not passed and not j) or (i==56 and j)
+                trial(tid,3+j,'未通过' if failed else '通过','需优化并发与响应' if failed else '达到约定目标',**values)
+        obj = fields.parse(raw,d,today.isoformat())
+        poc_tasks.validate(obj,None,today.isoformat())
+        _write(cx,'demo',obj,d,True)

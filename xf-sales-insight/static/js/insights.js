@@ -274,7 +274,7 @@
           const v=eligible.reduce((sum,r)=>sum+r.weighted,0)/1e6;
           return `<span><b>${m.slice(0,4)}-${m.slice(4)}</b>　${eligible.length?v.toLocaleString("zh-CN",{maximumFractionDigits:4})+" 万元 · "+eligible.length+" 笔":"暂无符合条件的商机"}</span>`;
         }).join("");
-        text=`<div class="pc-months">${text}</div><p>按当前 CRM 登记的预计签约月，将商机金额乘以人工填写的验证后成交概率。仅含技术通过、客户认可、预算批准且足额、资金落实并在有效采购窗口内的在跟商机。单独展示，不叠加到历史预测或保存的预测中。</p>`;
+        text=`<div class="pc-months">${text}</div><p>按预计签约月汇总商机金额乘以人工填写的验证后成交概率。每个机会点只计一次。未终止的相关项目须全部技术通过、获客户认可且未暂停，并满足预算、资金和采购窗口要求。暂停跟进的商机不计入。单独展示，不叠加到历史预测或保存的预测中。</p>`;
       }else{
         if(!s.alerts.length)return;
         const counts=new Map();

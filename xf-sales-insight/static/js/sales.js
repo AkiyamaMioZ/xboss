@@ -224,7 +224,7 @@
       `<button data-view="${k}" ${view===k?'aria-current="page"':""}>${label}</button>`).join("");
     period.hidden=!["home","visits"].includes(view);
     if(view==="poc"){
-      $("crm-info").textContent="按代表处展示全部 POC。商机与签单按商机编号去重，人天和设备按每轮验证累计。";
+      $("crm-info").textContent="按代表处查看 POC 项目。预算和商机金额按机会点去重，投入按项目统计，复测计入任务历史。";
       XF.poc.render({panel,data,refs,people,office:office.value,dialog,popup,load,notice,recordsList});
       return;
     }

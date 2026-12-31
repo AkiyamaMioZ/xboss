@@ -5,6 +5,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from statistics import median
 
 from .poc_fields import STAGES
+from . import poc_survey, poc_tasks
 
 
 def rounded(number):
@@ -24,7 +25,22 @@ def calculate(obj, today):
     actual = sum(booked) if booked else None
     if max(planned or 0, actual or 0) > 10**14:
         raise ValueError('资源金额过大，请核对数量和单价')
-    flags = []
+    progress = poc_tasks.progress(obj,today)
+    effective = poc_tasks.effective_scenes(obj)
+    survey = poc_survey.assess(dict(obj, scenes=effective),today)
+    for original,s,c in zip(obj['scenes'],effective,survey['scenarios']):
+        c['basis'] = s['basis']
+        c['source'] = ('最近一次任务实测' if original is not s else '历史场景实测'
+                       if any(s[k] for k in ('measured','actual_ttft','actual_speed','actual_quality')) else '调研目标')
+    flags = [f['title'] for f in survey['findings'] if f['urgent']]
+    if progress['overdue']:
+        flags.append('任务逾期')
+    if progress['failed']:
+        flags.append('关键任务未通过' if any(t['critical'] and t['current']=='未通过'
+                    for t in progress['items']) else '非关键任务未通过')
+    if any(l['kind']=='设备' and not l['returned'] and l['to_day'] and l['to_day']<today
+           and r['release']!='已释放' for l in lines):
+        flags.append('设备归还逾期')
     if t['approval'] != '已批准' or not t['budget'] or Decimal(t['budget']) == 0:
         flags.append('预算未确认')
     elif t['amount'] and Decimal(t['budget']) < Decimal(t['amount']):
@@ -43,7 +59,7 @@ def calculate(obj, today):
         flags.append('未测算资源')
     if not any(m['criteria'] and m['advantage'] for m in tests):
         flags.append('缺少可验证差异')
-    if not tests or any(m['agreed'] != '是' for m in tests):
+    if not (tests or obj['tasks']) or any(m['agreed'] != '是' for m in tests):
         flags.append('验收标准待确认')
     if any(not s['lead'] or not s['due'] for s in obj['supports'] if s['state'] in ('待安排','协调中')):
         flags.append('支持安排不完整')
@@ -58,7 +74,8 @@ def calculate(obj, today):
         flags.append('资源超支')
     if r['release'] == '使用中' and r['stage'] in STAGES[-2:]:
         flags.append('资源待释放')
-    return dict(planned=planned, actual=actual, unreported=len(lines)-len(booked), flags=flags)
+    return dict(planned=planned, actual=actual, unreported=len(lines)-len(booked), flags=flags,
+                survey=survey, progress=progress)
 
 
 def evaluate(terms, planned, actual):
@@ -80,23 +97,33 @@ def summary(records, deals, customers, today):
     for obj in records:
         r = obj['run']
         obj.update(calculate(obj, today))
+        obj['conflicts'] = [[] for _ in obj['resources']]
         groups[r['deal']].append(obj)
         if r['stage'] in STAGES[-2:]:
-            obj['flags'] = [f for f in obj['flags'] if f in ('资源超支', '资源待释放')]
-        if r['stage'] in STAGES[2:5] and r['start'] and r['end'] >= today:
-            for line in obj['resources']:
-                if line['kind'] == '设备' or line['emp']:
-                    busy[(line['kind'], line['emp'] or line['name'])].append(obj)
+            obj['flags'] = [f for f in obj['flags'] if f in ('资源超支', '资源待释放','设备归还逾期')
+                            or (f=='实测存在缺口' and r['result']=='通过')]
+        if r['release']!='已释放' and (r['stage'] in STAGES[3:7] or r['release']=='使用中'):
+            for idx,line in enumerate(obj['resources']):
+                start,end = line['from_day'] or r['start'],line['to_day'] or r['end']
+                if r['release']=='使用中' and end and end<today:
+                    end = today
+                if (line['kind'] == '设备' or line['emp']) and not line['returned'] and start and end>=today:
+                    busy[(line['kind'], line['emp'] or line['name'])].append((start,end,obj,idx))
     for group in busy.values():
-        latest = None
-        distinct = {item['run']['code']:item for item in group}
-        for current in sorted(distinct.values(), key=lambda x:x['run']['start']):
-            if latest and current['run']['start'] <= latest['run']['end']:
-                for obj in (latest, current):
+        scheduled = []
+        for start,end,current,idx in sorted(group,key=lambda x:x[0]):
+            scheduled = [entry for entry in scheduled if entry[0]>=start]
+            for _, other, other_idx in scheduled:
+                if current is other:
+                    continue
+                for this, pos, that in ((current,idx,other),(other,other_idx,current)):
+                    key = that['run']['code']
+                    if key not in this['conflicts'][pos]:
+                        this['conflicts'][pos].append(key)
+                for obj in (other, current):
                     if '资源排期重叠' not in obj['flags']:
                         obj['flags'].append('资源排期重叠')
-            if not latest or current['run']['end'] > latest['run']['end']:
-                latest = current
+            scheduled.append((end,current,idx))
     rows = []
     for code, items in groups.items():
         deal = deals[code]
@@ -104,9 +131,12 @@ def summary(records, deals, customers, today):
         planned = sum(i['planned'] for i in items) if all(i['planned'] is not None for i in items) else None
         actual = sum(i['actual'] or 0 for i in items) if any(i['actual'] is not None for i in items) else None
         calc = evaluate(t, planned, actual)
-        passed = any(o['run']['result']=='通过' and
-                     (not deal['closed'] or o['run']['finished']<=deal['closed']) for o in items)
-        active = [o for o in items if o['run']['stage'] not in STAGES[-2:]]
+        eligible = [o for o in items if o['run']['stage']!='已终止' and
+                    (not deal['closed'] or (o['run']['finished'] or o['run']['start'])<=deal['closed'])]
+        passed = bool(eligible) and all(o['run']['result']=='通过' and not o['progress']['critical']
+                                       and not o['survey']['failed']
+                                       for o in eligible)
+        active = [o for o in items if o['run']['stage'] not in STAGES[-2:] and o['run']['stage']!='已暂停']
         if deal['outcome'] == 'open':
             for o in items:
                 r = o['run']
@@ -115,8 +145,8 @@ def summary(records, deals, customers, today):
                 if o in active and calc['gain'] is not None and calc['gain'] < 0:
                     o['flags'].append('预计增量收益为负')
         weighted = None
-        if (deal['outcome']=='open' and passed and any(o['run']['result']=='通过' and
-                o['run']['accepted']=='认可' and o['run']['stage']!='已终止' for o in items)
+        if (deal['outcome']=='open' and t['tracking']!='暂停跟进' and passed and
+                all(o['run']['accepted']=='认可' and o['run']['stage']!='已暂停' for o in eligible)
                 and t['approval']=='已批准' and t['funded']=='已落实' and t['budget'] and t['amount']
                 and Decimal(t['budget']) >= Decimal(t['amount']) > 0 and t['after'] and t['sign'] >= today
                 and t['window'] and t['window'] <= t['sign'] <= t['deadline']
@@ -124,6 +154,7 @@ def summary(records, deals, customers, today):
             weighted = rounded(Decimal(t['amount'])*Decimal(t['after']))
         row = dict(deal=code, outcome=deal['outcome'], partner=deal['partner'], product=deal['product'],
                    planned=planned, actual=actual, count=len(items), passed=passed, weighted=weighted,
+                   complete=all(o['actual'] is not None and not o['unreported'] for o in items), tracking=t['tracking'],
                    sign=t['sign'], office=customers[deal['customer']]['office'],
                    unreported=sum(i['unreported'] for i in items), **calc)
         rows.append(row)
@@ -155,7 +186,11 @@ def summary(records, deals, customers, today):
                     if deal['outcome'] != 'open':
                         e[deal['outcome']] += 1
                 seen.add(eid)
-    return dict(rows=rows, employees=employees, partners=partners)
+    for obj in records:
+        d = deals[obj['run']['deal']]
+        obj['recommendation'] = (poc_survey.recommendation(obj) if d['outcome']=='open' else
+            ('复盘成交' if d['outcome']=='won' else '复盘失单','核实商业结果、投入成本和资源释放情况。'))
+    return dict(rows=rows, employees=employees, partners=partners, stats=poc_tasks.stats(records,rows,deals))
 
 
 def observations(records, deals, rows):
@@ -168,8 +203,9 @@ def observations(records, deals, rows):
     linked = {r['deal'] for r in rows}
     add('已登记 POC', rows)
     add('未登记 POC', [d for d in deals.values() if d['code'] not in linked])
-    add('有技术通过记录', [r for r in rows if r['passed']])
-    add('无技术通过记录', [r for r in rows if not r['passed']])
+    add('相关项目均技术通过', [r for r in rows if r['passed']])
+    add('尚未全部技术通过', [r for r in rows if not r['passed']])
+    add('技术通过但失单', [r for r in rows if r['passed'] and r['outcome']=='lost'])
     for product in sorted({r['product'] for r in rows}):
         add(product, [r for r in rows if r['product']==product])
     for label, condition in (
@@ -177,7 +213,13 @@ def observations(records, deals, rows):
                 o['run']['finished'] <= (deals[o['run']['deal']]['closed'] or '9999-12-31') and
                 any(m['ack']=='是' and m['influence']=='是' and m['verdict']=='通过' for m in o['tests'])),
             ('预算获批且资金落实', lambda o: o['terms']['approval']=='已批准' and o['terms']['funded']=='已落实'),
-            ('发生资源超支', lambda o: '资源超支' in o['flags'])):
+            ('发生资源超支', lambda o: '资源超支' in o['flags']),
+            ('发生过复测', lambda o:o['progress']['repeats']>0),
+            ('已进行前期沟通', lambda o:o['run']['contacted']=='是'),
+            ('未进行前期沟通', lambda o:o['run']['contacted']=='否'),
+            ('现场条件有缺口', lambda o:any(f['title']=='现场条件有缺口' for f in o['survey']['findings'])),
+            ('有场景实测未达标', lambda o:o['survey']['failed'] and o['run']['finished'] and
+                o['run']['finished'] <= (deals[o['run']['deal']]['closed'] or '9999-12-31'))):
         codes = {o['run']['deal'] for o in records if condition(o)}
         add(label, [r for r in rows if r['deal'] in codes])
     return result
@@ -185,7 +227,10 @@ def observations(records, deals, rows):
 
 def segments(records, deals, rows):
     """Local drill-downs. Stop technical evidence at the close date, count each deal once per group."""
-    results = {k:defaultdict(set) for k in ('metric','competitor','customer','owner','partner','product')}
+    dimensions = ('metric','competitor','customer','owner','partner','product','industry','region','account_level',
+                  'project_level','category','application','department','support_mode','contacted','model_need',
+                  'satisfaction','site','pm','scene','equipment','task','retest')
+    results = {k:defaultdict(set) for k in dimensions}
     by_code = {r['deal']: r for r in rows}
     elapsed = {}
     for obj in records:
@@ -196,9 +241,37 @@ def segments(records, deals, rows):
                            ('owner', t['owner']), ('competitor', t['competitor'])):
             if value:
                 results[key][value].add(code)
-        if not r['finished'] or (d['closed'] and r['finished'] > d['closed']):
+        for key in ('industry','region','account_level','project_level','application'):
+            if t[key]:
+                results[key][t[key]].add(code)
+        if d['closed'] and (r['finished'] or r['start']) > d['closed']:
             continue
-        if r['result']=='通过' and d['outcome']=='won':
+        if r['manager'] or t['pm']:
+            results['pm'][r['manager'] or t['pm']].add(code)
+        for task in obj['tasks']:
+            results['task'][task['task_name']].add(code)
+        for task in obj['progress']['items']:
+            if task['count']:
+                results['retest']['发生复测' if task['count']>1 else '仅首次测试'].add(code)
+        for key in ('support_mode','contacted','site'):
+            results[key][r[key]].add(code)
+        for category in filter(None,r['categories'].split('、')):
+            results['category'][category].add(code)
+        for key,label in [('tuning','微调'),('knowledge','知识库'),('algorithm','算法开发')]:
+            if r[key]=='是':
+                results['model_need'][label].add(code)
+        for rival in obj['rivals']:
+            results['competitor'][rival['vendor']].add(code)
+            results['satisfaction'][rival['satisfaction']].add(code)
+        for scene in obj['scenes']:
+            for key in ('department','scene'):
+                if scene[key]:
+                    results[key][scene[key]].add(code)
+        for line in obj['hardware']:
+            results['equipment'][line['device']].add(code)
+        if not r['finished']:
+            continue
+        if by_code[code]['passed'] and r['stage']!='已终止' and r['result']=='通过' and d['outcome']=='won':
             days = (date.fromisoformat(d['closed'])-date.fromisoformat(r['finished'])).days
             elapsed[code] = min(elapsed.get(code, days), days)
         for m in obj['tests']:
@@ -209,9 +282,9 @@ def segments(records, deals, rows):
         subset = [by_code[k] for k in sorted(codes)]
         durations = [elapsed[k] for k in codes if k in elapsed]
         costs = [r['actual'] for r in subset if r['actual'] is not None]
-        return dict(label=value, deals=len(codes), rounds=sum(r['count'] for r in subset),
+        return dict(label=value, codes=sorted(codes), deals=len(codes), projects=sum(r['count'] for r in subset),
                     cost=sum(costs) if costs else None, covered=len(costs),
                     closed=sum(r['outcome']!='open' for r in subset), won=sum(r['outcome']=='won' for r in subset),
                     median=median(durations) if durations else None, timed=len(durations))
     return {k:sorted((describe(name,codes) for name,codes in groups.items()),
-                     key=lambda r:(-r['closed'],-r['rounds'],r['label'])) for k,groups in results.items()}
+                     key=lambda r:(-r['closed'],-r['projects'],r['label'])) for k,groups in results.items()}

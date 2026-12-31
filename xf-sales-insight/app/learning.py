@@ -44,6 +44,10 @@ CREATE TABLE IF NOT EXISTS crm_links (
  visit INTEGER PRIMARY KEY REFERENCES crm_visits(id), emp_id TEXT NOT NULL, deal TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS crm_deal_visits ON crm_links(deal);
+CREATE TABLE IF NOT EXISTS crm_poc_accounts (
+ workspace TEXT NOT NULL, customer TEXT NOT NULL, profile TEXT NOT NULL,
+ PRIMARY KEY(workspace,customer)
+);
 CREATE TABLE IF NOT EXISTS crm_poc_terms (
  workspace TEXT NOT NULL, deal TEXT NOT NULL, terms TEXT NOT NULL,
  PRIMARY KEY(workspace,deal), FOREIGN KEY(workspace,deal) REFERENCES crm_deals(workspace,code)
