@@ -15,7 +15,7 @@
     let data,selected,dispose,renderId=0;
     const financial=O.returnScope(), restore=url=>esc(O.carryScope(url,financial,context()));
     const context=()=>({mode:domain,id:selected?.id,revision:data?.revision,financial});
-    XF.renderNav("insights.html?mode="+domain,{meta:Promise.resolve({})});
+    XF.renderNav("insights.html?mode="+domain,{app:domain,meta:Promise.resolve({})});
     XF.agent.register("insights.html",{getState:context});
     document.body.dataset.view="domain";
     O.routeMenus(financial);
@@ -28,7 +28,7 @@
     view.hidden=$("op-ask").hidden=false;
     $("op-model").hidden=true;
     $("op-tabs").setAttribute("aria-label",domain==="hr"?"人力资源":"伙伴经营");
-    $("op-tabs").innerHTML=XF.domainTabs[domain].map(([href,name])=>
+    $("op-tabs").innerHTML=[...XF.domainTabs[domain],[O.link({mode:domain}),title]].map(([href,name])=>
       `<a href="${restore(href)}" ${href===O.link({mode:domain})?'aria-current="page"':""}>${name}</a>`).join("");
     const task=$("op-text");
     task.placeholder=domain==="hr"?"查岗位人均产出与达成率":"查伙伴关系、签约或名单命中";

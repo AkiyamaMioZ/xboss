@@ -472,17 +472,15 @@
     analysis: null,
   };
 
-  // 大屏布局：3 行 × 12 栏，每行跨度之和为 12
   const LAYOUT = [
-    ["trend_monthly", 4], ["bu_sunburst", 2], ["product_seg_stack", 3], ["report_item_share", 3],
-    ["flow_sankey", 5], ["office_ranking", 3], ["office_product_heatmap", 4],
-    ["industry_treemap", 2], ["bu_lv2_yoy", 2], ["customer_top10", 3], ["product_top10", 3], ["amount_distribution", 2],
+    ["trend_monthly", 7], ["office_ranking", 5],
+    ["product_seg_stack", 7], ["customer_top10", 5],
   ];
   Object.entries(M).forEach(([id, m]) => { m.id = id; });
 
   XF.modules = {
     defs: M, layout: LAYOUT,
-    order: ["kpi_overview", ...LAYOUT.map(x => x[0])],   // 二级页 ←/→ 切换顺序
+    order: Object.keys(M),   // 专题页可切换到全部分析维度
     get: id => M[id],
     /** 首页与二级页共用的上下文：筛选、取数、下钻 */
     context({ filters, O, compact, state }) {

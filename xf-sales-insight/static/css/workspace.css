@@ -14,7 +14,6 @@ body:not(.lp) main.workspace {
 @media(min-width:1280px) and (min-aspect-ratio:4/3) and (min-height:600px) {
   /* 图表与可滚动表格需要明确的可用高度。矮屏允许向下浏览整页。 */
   body main.workspace.screen {height:max(840px,calc(100dvh - var(--nav-h)));padding-bottom:20px}
-  body.pt-cock main.workspace.screen {height:max(912px,calc(100dvh - var(--nav-h)))}
 }
 body main.workspace .workspace-head {
   display:flex; position:relative; top:auto; align-items:center; justify-content:space-between;
@@ -27,13 +26,12 @@ body main.workspace .workspace-head h1 {
   color:var(--text); white-space:normal; overflow-wrap:anywhere;
 }
 .workspace-head .eyebrow,.workspace-head .crumbs {display:none}
-.workspace-head :is(.wr-id,.op-identity) {
+.workspace-head .op-identity {
   display:flex; flex-direction:column; align-items:flex-start; gap:0; padding:0;
 }
 .workspace .workspace-head .op-identity {padding:0;max-width:min(320px,100%)}
-.workspace-head .wr-eyebrow {order:1}
 .workspace-head .workspace-caption {display:flex;align-items:center;gap:14px;max-width:100%}
-.workspace .workspace-head :is(.sub,.wr-eyebrow,.workspace-caption,.in-local,#crm-source) {
+.workspace .workspace-head :is(.sub,.workspace-caption,.in-local,#crm-source) {
   color:var(--text-2);font-size:13px;font-weight:400;line-height:20px;
   min-height:20px;margin:4px 0 0;letter-spacing:normal;
 }
@@ -43,18 +41,16 @@ body main.workspace .workspace-head h1 {
 .workspace-head #op-model {position:static;flex:none;height:20px;font-size:12px}
 .workspace-head #op-model:empty {display:none}
 .workspace-head #op-ask {margin-inline:auto;z-index:32}
-.workspace-head .wr-meta {margin-left:auto}
 .workspace .workspace-head .title-block {margin:0;row-gap:0}
 .workspace .workspace-head #crm-source button {min-height:20px;line-height:20px}
-.workspace .workspace-head .title-block .hr-focus,.workspace-head .hr-focus button {line-height:20px}
 .workspace-head .sales-heading {align-items:baseline}
 .workspace-head:has(#contract-back) > div {display:flex;flex-direction:column-reverse}
 .workspace-head #jump {max-width:100%}
 .workspace-head #jump input {min-width:0;flex:1 1 auto}
-.workspace .workspace-head :is(.toolbar,.wr-tools,#crm-actions,.crm-actions,.crm-filters,.module-nav) {
+.workspace .workspace-head :is(.toolbar,#crm-actions,.crm-actions,.crm-filters,.module-nav) {
   display:flex;align-items:center;flex-wrap:wrap;gap:9px;min-width:0;max-width:100%;
 }
-.workspace .workspace-head :is(.toolbar,.wr-tools),.workspace .workspace-head #crm-actions {
+.workspace .workspace-head .toolbar,.workspace .workspace-head #crm-actions {
   justify-content:flex-end;padding:0;margin:0;border:none;background:none;box-shadow:none;
 }
 .workspace .workspace-head .toolbar {flex:1 1 570px}
@@ -65,7 +61,6 @@ body main.workspace .workspace-head h1 {
 .sales-overview .workspace-head .toolbar .seg button {padding-inline:8px}
 .sales-overview .workspace-head .toolbar #to-detail {padding-inline:4px}
 .workspace-head .toolbar #period {margin-inline:6px;font-size:13px}
-.workspace .workspace-head .wr-tools {flex:0 1 auto}
 .workspace .workspace-head :is(.btn,.select,.ms-btn,.input,.in-btn,#crm-actions button,#crm-actions select) {
   height:var(--control-h);min-height:var(--control-h);font-size:13px;
   border-radius:7px;box-shadow:none;
@@ -87,14 +82,14 @@ body main.workspace .workspace-head h1 {
 .section-inner {
   display:flex;align-items:center;gap:clamp(16px,2vw,32px);height:100%;min-width:0
 }
-.workspace .section-inner .section-back,.workspace .section-inner .section-more,.workspace .section-inner .layout-switch {
+.workspace .section-inner .section-back,.workspace .section-inner .section-more {
   display:inline-flex;flex:none;align-items:center;justify-content:center;gap:6px;white-space:nowrap;
   height:34px;min-height:34px;padding:0 11px;border:1px solid var(--border);border-radius:7px;
   background:var(--surface);color:var(--text-2);font-size:13px;font-weight:550;line-height:1.2;text-decoration:none;cursor:pointer;
 }
 .workspace .section-inner .section-back {min-width:130px}
 .section-back span {font:18px/1 var(--figures)}
-.workspace .section-inner :is(.section-back,.section-more,.layout-switch):hover {color:var(--text);border-color:var(--border-strong)}
+.workspace .section-inner :is(.section-back,.section-more):hover {color:var(--text);border-color:var(--border-strong)}
 .workspace .section-inner .section-more {display:none;width:34px;padding:0}
 .workspace .has-more .section-more {display:inline-flex}
 .section-more .caret {width:18px;height:18px}
@@ -142,7 +137,7 @@ body main.workspace .workspace-head h1 {
 
 /* 指标卡在同一基线上排列，保留各自的趋势、单位和钻取功能。 */
 .workspace :is(.card,.crm-block,.op-reading,.in-panel,.rv-stats,.rv-item) {border-radius:var(--panel-radius)}
-.workspace :is(.board,.crm-grid,.ptmain,.eff-main,.data-main,.module-hero,.split) {gap:var(--panel-gap)}
+.workspace :is(.board,.crm-grid,.data-main,.module-hero,.split) {gap:var(--panel-gap)}
 .workspace :is(#kpis,.crm-metrics) {
   gap:12px;margin-bottom:var(--panel-gap);border:none;border-radius:0;background:none;overflow:visible;
 }
@@ -172,7 +167,6 @@ body main.workspace .workspace-head h1 {
   .workspace .section-nav .section-tabs {gap:18px}
   .workspace .workspace-head .toolbar {gap:7px}
   .workspace .workspace-head .toolbar #legend {margin:0}
-  .workspace .workspace-head .wr-tools {flex-shrink:1}
   .workspace #kpis .kc .l {padding-right:14px}
   .workspace #kpis .kc .led {font-size:0;gap:0}
 }
@@ -182,8 +176,7 @@ body main.workspace .workspace-head h1 {
   .sales-overview .workspace-head #fullscreen {padding-inline:9px}
 }
 @media(max-width:1060px) {
-  .workspace .workspace-head :is(.toolbar,.wr-tools) {flex-basis:100%;justify-content:flex-start}
-  .workspace .workspace-head .wr-meta {margin-left:auto}
+  .workspace .workspace-head .toolbar {flex-basis:100%;justify-content:flex-start}
   .workspace .workspace-head .op-identity {max-width:26%}
   .workspace .section-nav .section-tabs {gap:16px}
   .section-inner {gap:12px}
@@ -198,7 +191,7 @@ body main.workspace .workspace-head h1 {
   .workspace .workspace-head #op-ask {flex-basis:100%;order:3}
   .workspace .workspace-head #op-scope:not(:has(.as-of)) {width:100%}
   .workspace .workspace-head #op-scope:has(.as-of) {width:auto;margin-left:auto}
-  .workspace .workspace-head :is(.sub,.wr-eyebrow,.workspace-caption,.in-local,#crm-source) {font-size:12px;white-space:normal}
+  .workspace .workspace-head :is(.sub,.workspace-caption,.in-local,#crm-source) {font-size:12px;white-space:normal}
   .workspace .workspace-head .title-block {width:100%;max-width:100%;margin:0}
   .workspace .workspace-head .toolbar {flex-basis:100%;justify-content:flex-start}
   .workspace-head .toolbar:has(#f-bg) :is(#period,#legend) {order:2}
@@ -231,7 +224,6 @@ body main.workspace .workspace-head h1 {
   .workspace .section-nav {display:none}
 }
 
-/* 精简版保留与完整版相同的页头、导航、间距与主题。 */
 #person-search,#person-dept,#person-sort {min-width:0;max-width:100%}
 #person-search {background-image:none;padding-inline:10px;appearance:auto}
 .fc-caption {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 14px}
@@ -314,10 +306,7 @@ body main.workspace .workspace-head h1 {
   #person-search {width:100%}
   #person-dept,#person-sort {flex:1}
 }
-:root[data-layout=compact] .reading-lead:not(:has(.report-print)) {grid-template-columns:1fr}
-@media(min-width:1101px) {
-  :root[data-layout=compact]:fullscreen .sales-overview .board {grid-template-rows:repeat(2,minmax(155px,1fr))}
-}
+.reading-lead:not(:has(.report-print)) {grid-template-columns:1fr}
 .mini-stats {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--panel-gap);margin-bottom:var(--panel-gap)}
 .mini-stats:empty {display:none}
 .mini-stats .card {display:flex;align-items:start;flex-direction:column;justify-content:space-between;gap:7px;padding:17px 20px}
@@ -373,8 +362,6 @@ body main.workspace .workspace-head h1 {
   .compact-partner .mini-table :is(th,td):nth-child(2) {width:clamp(146px,56vw,255px);padding-inline:10px}
   .compact-partner .mini-owner {gap:3px}
   .compact-partner .mini-owner>div {flex:1 1 120px}
-  .workspace .section-inner .layout-switch {font-size:12px;padding:0 8px}
-  .layout-switch svg {display:none}
   .section-inner {gap:7px}
   #mini-filters {width:100%;gap:6px}
   #mini-search {flex:1;min-width:100px}

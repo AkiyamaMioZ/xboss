@@ -209,6 +209,28 @@ class SharedIntake(unittest.TestCase):
         self.post('commit', **self.prepare('partner', PT))
         self.assertEqual(related(), set())
 
+    def test_question_links_reproduce_the_selected_rows_in_the_current_ledger(self):
+        for domain, page in [('hr', 'hr-efficiency.html'), ('partner', 'pt-cockpit.html')]:
+            summary = domains._adapter(domain).summary()
+            revision = self.get('domains', domain=domain)['revision']
+            for item in summary['items']:
+                for point in [item, *item.get('chart', {}).get('points', [])]:
+                    url = urlsplit(point['href'])
+                    self.assertEqual(url.path, page)
+                    query = dict(parse_qs(url.query), from_snapshot=[revision])
+                    data = domains.dispatch(domain, 'GET', 'evidence', query, {}, self.uid)
+                    rows = data['rows']
+                    self.assertTrue(all(len(r) == len(data['headers']) for r in rows))
+                    if domain == 'hr' and 'value' in point:
+                        if item['id'] in ('hr_plan', 'hr_efficiency'):
+                            self.assertEqual(float(rows[0][-1].rstrip('%')), point['value'])
+                        elif item['id'] == 'hr_headcount':
+                            self.assertEqual(rows[0][1], point['value'])
+                        else:
+                            self.assertEqual(len(rows), point['value'])
+            with self.assertRaisesRegex(ValueError, '版本'):
+                domains.dispatch(domain, 'GET', 'evidence', dict(query, from_snapshot=['old']), {}, self.uid)
+
     def test_financial_filters_only_restored_when_returning(self):
         current = self.get('current')
         financial = dict(office='上海代表处', period='202606', revision=current['revision'],
@@ -230,15 +252,22 @@ class SharedIntake(unittest.TestCase):
         self.assertTrue(ans['analysis'])
         change = chat('哪些伙伴还没匹配负责人？',page,ans['ops_context'])
         self.assertEqual('partner_owners', change['ops_context']['id'])
-        self.assertEqual('pt-relation.html',chat('看明细',page,change['ops_context'])['actions'][0]['page'])
-        self.assertEqual('hr-plan.html',chat('看明细',dict(page,id='hr_plan'),change['ops_context'])['actions'][0]['page'])
+        for state, target, sheet in ((page, 'pt-cockpit.html', 'relation'),
+                                     (dict(page, id='hr_plan'), 'hr-efficiency.html', 'plan')):
+            action = chat('看明细', state, change['ops_context'])['actions'][0]
+            self.assertEqual(target, action['page'])
+            self.assertEqual(sheet, action['params']['sheet'])
+            self.assertTrue(action['params']['from_snapshot'])
+            self.assertTrue(action['params']['from_id'])
         self.assertIn('基准日',chat('上月呢',page)['reply'])
         self.assertIn('预算',chat('本月哪些代表处超预算？',page)['reply'])
         self.assertIn('版本',chat('为什么',dict(page,revision='old'))['reply'])
 
     def test_local_navigation_and_model_aggregates(self):
-        for text,href in [('看看人力','hr-efficiency.html'),('打开伙伴关系','pt-relation.html'),
-                          ('展开招聘来源','hr-module.html?id=recruit_mix'),('打开伙伴数据接入','sources.html#partner'),
+        for text,href in [('看看人力','hr-efficiency.html'),('打开伙伴关系','pt-cockpit.html?sheet=relation'),
+                          ('打开 POC 管理','sales.html?view=poc'),('打开经营预测','insights.html?mode=forecast'),
+                          ('打开负责人对应','pt-cockpit.html?view=owners'),('打开问题发现','insights.html'),
+                          ('展开招聘来源','hr-efficiency.html?sheet=module&id=recruit_mix'),('打开伙伴数据接入','sources.html#partner'),
                           ('切换到钓鱼','index.html?scene=lake'),('星际航行','index.html?scene=space')]:
             self.assertEqual(href,self.post('query',text=text)['url'])
         fake = dict(id='hr_plan',summary='内部姓名',evidence=[

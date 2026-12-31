@@ -1,7 +1,6 @@
 /* The CRM owns outcomes. A phrase from the model can never change an opportunity. */
 (() => {
   "use strict";
-  if(!XF.compact)return;
   const {esc,post}=XF;
   const status={open:"跟进中",won:"已成交",lost:"已失单"};
   const pct=n=>(n*100).toFixed(1)+"%";

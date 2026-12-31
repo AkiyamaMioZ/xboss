@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from playwright.sync_api import expect, sync_playwright
 
 from check_sources import publish
-from harness import demo_server, full_layout
+from harness import demo_server
 
 
 def import_months(api):
@@ -54,7 +54,7 @@ def customer_activity(page, external):
         expect(loc('.customer-row')).to_have_count(1)
         expect(loc('.customer-row')).to_contain_text('外部合同客户')
         return
-    expect(loc('.partner-grid strong')).to_have_count(4)
+    expect(loc('.partner-grid')).to_have_count(0)
     loc('[data-do=switch]').click()
     expect(loc('#crm-body .crm-empty [data-do=customer]')).to_be_visible()
     loc('#crm-actions [data-do=customer]').click()
@@ -83,7 +83,7 @@ def customer_activity(page, external):
     expect(loc('.crm-metrics .visits strong')).to_have_text('1')
     expect(loc('.visit-row')).to_have_count(2)
     loc('[data-do=switch]').click()
-    expect(loc('.partner-grid')).to_be_visible()
+    expect(loc('#crm-source')).to_contain_text('演示数据 · 仅供试填')
     loc('#crm-tabs [data-view=customers]').click()
     loc('#crm-search').fill('本机测试客户')
     expect(loc('.customer-row')).to_have_count(0)
@@ -148,7 +148,7 @@ def walk(page, external, touch):
     press('.drill [data-a=close]')
     enter('overview.html')
     expect(loc('h1')).to_have_text('销售结果')
-    expect(loc('.section-back')).to_have_attribute('href', 'insights.html')
+    expect(loc('.section-back')).to_have_attribute('href', 'index.html')
     expect(loc('.section-tabs [aria-current]')).to_have_text('销售结果')
     expect(loc('#kpis')).not_to_be_empty()
     expect(loc('.sales-source:visible,#nav-source:visible')).to_have_text(label)
@@ -156,12 +156,7 @@ def walk(page, external, touch):
         layout(page, *size)
         expect(loc('.section-back')).to_be_in_viewport(ratio=.98)
         expect(loc('.section-tabs [aria-current]')).to_be_in_viewport(ratio=.98)
-    if touch:
-        press('.section-more')
-        expect(loc('.section-more')).to_have_attribute('aria-expanded', 'true')
-        press('.section-tabs [data-sales="analysis.html"]')
-        expect(loc('.section-tabs [aria-current]')).to_have_text('多维分析')
-    enter('detail.html')
+    press('#to-detail')
     expect(loc('#tbl tbody tr td a').first).to_be_visible()
     expect(loc('.sales-source:visible,#nav-source:visible')).to_have_text(label)
     press('.nav-brand')
@@ -207,7 +202,6 @@ def test(external):
                     context.set_default_timeout(9000)
                     context.on('weberror', lambda event: errors.append(str(event.error)))
                     page = context.new_page()
-                    full_layout(page)
                     if not touch:
                         customer_activity(page, external)
                     walk(page, external, touch)

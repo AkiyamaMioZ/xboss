@@ -13,10 +13,8 @@
   const RUN_KEY = "xf-agent-run", UNDO_KEY = "xf-agent-undo", SEL_KEY = "xf-agent-selected";
   const MAX_UNDO = 20, RUN_TTL = 30000, NAV_DELAY = 450;
   const PAGE_NAMES = { "index.html": "驾驶舱", "insights.html": "经营发现", "sources.html": "数据接入", "overview.html": "销售结果", "analysis.html": "多维分析", "detail.html": "明细查询", "customer.html": "客户洞察", "contract.html": "合同详情", "module.html": "专题详情",
-    "sales.html": "销售分析", "hr-cockpit.html": "人力驾驶舱", "hr-plan.html": "战略到人", "hr-efficiency.html": "人均效益",
-    "hr-people.html": "人员画像", "hr-data.html": "人效录入", "hr.html": "人才结构", "hr-review.html": "人才盘点", "hr-roster.html": "人员盘点表", "hr-module.html": "人力专题详情",
-    "pt-cockpit.html": "伙伴经营面板", "pt-relation.html": "关系与动作", "pt-people.html": "关键人物", "pt-business.html": "投入与经营",
-    "pt-watch.html": "动态与名单", "pt-map.html": "伙伴作战地图" };
+    "sales.html": "销售分析", "hr-efficiency.html": "人力资源", "hr-data.html": "人效录入",
+    "pt-cockpit.html": "伙伴经营" };
 
   const ss = {
     get(k, d) { try { const v = JSON.parse(sessionStorage.getItem(k)); return v ?? d; } catch (e) { return d; } },
@@ -82,19 +80,9 @@
 
   // ---------- URL 表达 ----------
   /** 能用 URL 参数表达的动作返回参数对象；不能的返回 null（到页面后再在页内执行） */
-  // 人力资源页面之间跳转时沿用当前筛选（与页面上的“人才盘点 →”等链接行为一致），去掉页面专属参数
-  const HR_PAGES = ["hr.html", "hr-review.html", "hr-roster.html", "hr-module.html"];
-  const PAGE_ONLY = ["id", "box", "tier", "q", "theme", "seg"];
-  function carriedHRFilters(target) {
-    if (!HR_PAGES.includes(target) || !HR_PAGES.includes(currentPage())) return {};
-    const out = {}, sp = new URLSearchParams(location.search);
-    for (const k of new Set(sp.keys())) if (!PAGE_ONLY.includes(k)) out[k] = sp.getAll(k);
-    return out;
-  }
-
   function urlParams(a) {
     if (a.type === "set_filters") return a.filters;
-    if (a.type === "navigate") return Object.assign(carriedHRFilters(a.page), a.params || {});
+    if (a.type === "navigate") return a.params || {};
     if (a.type === "sort_table") return { sort: a.sort, dir: a.dir };
     if (a.type === "set_view" && a.page === "overview.html") return { seg: a.product_seg_mode };
     if (a.type === "set_view") {

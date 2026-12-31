@@ -42,7 +42,7 @@
   let overview, activeYear, draft, dataBusy = false;
   let noteFile, note, noteBusy = false, savedBusy = false;
   let gaps = new Map();
-  const sections = ["tables", "hr", "partner", ...(XF.compact?["poc"]:[]), "meetings", "history"];
+  const sections = ["tables", "hr", "partner", "poc", "meetings", "history"];
   const tab = () => sections.includes(location.hash.slice(1)) ? location.hash.slice(1) : "tables";
   const busy = message => `<span class="in-progress" role="status"><i></i>${esc(message)}</span>`;
   const opt = (value, label, match) => `<option value="${esc(value)}"${value === match ? " selected" : ""}>${esc(label)}</option>`;

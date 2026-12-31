@@ -8,9 +8,16 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 
 
-def full_layout(page):
-    """Select the original workspace for tests exercising its additional tabs."""
-    page.add_init_script("if (!localStorage.getItem('xboss-layout')) localStorage.setItem('xboss-layout', 'full')")
+def open_report_mode(page, mode):
+    """Open a secondary report in the current accounting scope."""
+    page.goto(page.evaluate("""mode => {
+        const params = new URLSearchParams(location.search);
+        const kept = new URLSearchParams({mode});
+        for (const k of ['period', 'office', 'revision']) {
+            if (params.has(k)) kept.set(k, params.get(k));
+        }
+        return '/insights.html?' + kept;
+    }""", mode))
 
 
 @contextmanager

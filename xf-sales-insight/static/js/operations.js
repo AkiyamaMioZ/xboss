@@ -54,7 +54,7 @@
       return v && v.length<=180 ? [[k,v]] : [];
     }));
   }
-  const isDetail=path=>/^\/(?:hr|hr-[a-z]+|pt-[a-z]+)\.html$/.test(path);
+  const isDetail=path=>/^\/(?:hr-efficiency|hr-data|pt-cockpit)\.html$/.test(path);
   function carryScope(url,financial,question) {
     const dest=new URL(url,location.href);
     const detail=isDetail(dest.pathname);
@@ -86,7 +86,7 @@
     history.replaceState(null,"",carryScope(url,back?.financial,back?.question));
   }
   function routeMenus(financial,question) {
-    const selectors='.nav-menu a[href^="insights.html"],.nav-menu [data-group="hr"] a,.nav-menu [data-group="partner"] a,.section-back,.section-tabs:not(#op-tabs) a,.wr-eyebrow a[href^="insights.html"],#hr-questions';
+    const selectors='.nav-menu a[href^="insights.html"],.nav-menu [data-group="hr"] a,.nav-menu [data-group="partner"] a,.section-back,.section-tabs:not(#op-tabs) a';
     for (const a of document.querySelectorAll(selectors)) {
       a.dataset.original ||= a.getAttribute("href");
       const name=a.dataset.original;

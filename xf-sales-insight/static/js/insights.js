@@ -6,7 +6,7 @@
   const $=id=>document.getElementById(id);
   const params=()=>Object.fromEntries(new URLSearchParams(location.search));
   const section=$("op-section"), observe=O.onVisible();
-  let feed, byId, page={}, question, related=[], briefing={}, detailAI={}, request=0;
+  let feed, byId, page={}, question, briefing={}, detailAI={}, request=0;
   let discovered, disposePlot, toastTimer, activeTab="全部", libraryTopic="", libraryFilter="", libraryText="";
   const changeName={new:"本月新预警",ongoing:"同题连续预警",clear:"本月未再触发"};
   const topics={"预算费用":"budget","订收回":"flow","应收风险":"ar","投入产出":"roi","KPI达成":"kpi","固定码项目":"project"};
@@ -17,10 +17,6 @@
   if(["hr","partner"].includes(params().mode)){
     O.readDomain(params());
     return;
-  }
-  if (XF.compact) {
-    document.querySelector(".op-identity h1").textContent = "问题发现";
-    document.title = "问题发现 · 经营发现 · xBoss";
   }
   const route=(fields={})=>O.link({...scope(feed),...fields});
   const btn=(action,text,ic,extra="")=>`<button type="button" class="op-button ${extra}" data-do="${action}">${ic?icon(ic):""}<span>${esc(text)}</span></button>`;
@@ -42,7 +38,10 @@
   // 即使月报尚未接入，也能返回首页或切到独立的合同页。
   function reportTabs(selected, financial, counts={}) {
     $("op-nav").hidden=false;
-    $("op-tabs").innerHTML=XF.opsTabs.map(([mode,name,href])=>{
+    const tabs=XF.opsTabs.slice();
+    if (selected && selected!=="forecast" && XF.reportTitles.has(selected))
+      tabs.push([selected,XF.reportTitles.get(selected)]);
+    $("op-tabs").innerHTML=tabs.map(([mode,name,href])=>{
       if(href)return `<a href="${href}" data-sales="${href}">${name}</a>`;
       const count=counts[mode];
       return `<a ${financial?'data-route=""':""} href="${esc(O.link({...financial,mode}))}" ${mode===selected?'aria-current="page"':""}>${name}${count?`<small>${count}</small>`:""}</a>`;
@@ -93,9 +92,9 @@
     if(reset) window.scrollTo({top:0,behavior:"instant"});
     const id=++request;
     let view=params();
-    if (![...XF.allOpsTabs,...XF.opsTabs].some(([mode])=>mode===(view.mode||""))) view.mode="";
+    if (!XF.reportTitles.has(view.mode || "")) view.mode="";
     view.mode ||= "";
-    question=null;related=[];detailAI={};discovered=null;
+    question=null;detailAI={};discovered=null;
     $("ask-help").hidden=true;
     const next={revision:view.revision,period:view.period,office:view.office};
     const reuse=!refresh && feed && (view.revision===feed.current.revision) && feed.period===view.period && feed.office===(view.office||"");
@@ -104,13 +103,11 @@
       const f=reuse?feed:await O.get("feed",next);
       if (id!==request)return;
       page=view;feed=f;
-      if(XF.compact){
-        const title=page.mode==="forecast"?"经营预测":"问题发现";
-        document.querySelector(".op-identity h1").textContent=title;
-        document.title=title+" · 经营发现 · xBoss";
-        $("op-report").hidden=$("op-model").hidden=page.mode==="forecast";
-        document.querySelector('.nav-group[data-group="ops"] .nav-cur').textContent=title;
-      }
+      const title=XF.reportTitles.get(page.mode || "");
+      document.querySelector(".op-identity h1").textContent=title;
+      document.title=title+" · 经营发现 · xBoss";
+      $("op-report").hidden=$("op-model").hidden=page.mode==="forecast";
+      document.querySelector('.nav-group[data-group="ops"] .nav-cur').textContent=title;
       if(!f.period) {empty();return;}
       byId=new Map(feed.questions.map(q=>[q.id,q]));
       if(!reuse)briefing={};
@@ -120,7 +117,7 @@
         const forecast=await O.get("forecast",scope(feed));
         if(id===request){
           XF.drawForecast(section,forecast);
-          if(XF.compact && forecast.period===forecast.latest)showPocSignals(f,forecast);
+          if(forecast.period===forecast.latest)showPocSignals(f,forecast);
         }
         return;
       }
@@ -143,7 +140,7 @@
           section.innerHTML=`<div class="focus-layout"><aside id="op-queue" aria-label="推荐问题"></aside>
             <article class="op-reading" id="op-reading"><div class="op-loading">正在计算当前问题…</div></article></div>`;
           drawQueue();
-          if(XF.compact && f.period===f.current.latest)showPocSignals(f);
+          if(f.period===f.current.latest)showPocSignals(f);
         }
       }
       if(!reuse || !briefing.state || briefing.state==="pending") brief();
@@ -151,7 +148,7 @@
       if(!page.mode && page.id) {
         const d=await O.get("detail",{...scope(feed),id:page.id,also:page.also});
         if(id!==request)return;
-        question=d.question;related=d.related;discovered=d.discovery;
+        question=d.question;discovered=d.discovery;
         drawReading(d);
         O.read(question);
         track(question,"open");
@@ -196,7 +193,6 @@
         const updated=pairPanel(question);
         if(updated && !document.querySelector(".pair-panel :focus"))document.querySelector(".pair-panel").outerHTML=updated;
       }
-      if ($("queue-title")) paintSpotlight();
       if ($("generated-question")) modelTitle();
       document.querySelectorAll("[data-variant]").forEach(n=>{
         const key=n.dataset.variant;
@@ -204,28 +200,14 @@
       });
     }
   }
-  function selectedPair() {
-    if(briefing.discovery)return briefing.discovery;
-    const picked=briefing.pair;
-    return feed.connections.find(a=>a.key===picked?.key && a.office===picked?.office) || feed.connections[0];
-  }
   function pairText(pair,key="check") {
     const pick=briefing.pair;
     return pick?.key===pair.key && pick.office===pair.office && pick[key] || pair[key];
   }
-  function paintSpotlight() {
-    const pair=selectedPair(), slot=$("spotlight");
-    if(!slot)return;
-    if(!pair){slot.hidden=true;return;}
-    slot.hidden=false;
-    slot.innerHTML=href({id:pair.first,office:pair.office,also:pair.next},
-      `<span>${icon("link")} ${pair.adaptive?"延伸提问":"同月联看"} · ${esc(pair.office)} ${icon("up")}</span>
-       <strong>${esc(pairText(pair,"question"))}</strong><small>${esc(pairText(pair))}</small>`,"spotlight-link",pair.first);
-  }
   function drawQueue() {
     if (!feed.topics.includes(activeTab)) activeTab="全部";
     const ids=feed.ordered.filter(k=>activeTab==="全部" || byId.get(k).topic===activeTab);
-    const list=ids.slice(0,XF.compact?6:12);
+    const list=ids.slice(0,6);
     if (ids.includes(page.id)&&!list.includes(page.id))list.push(page.id);
     const queue=$("op-queue"), newly=feed.questions.filter(q=>q.transition==="new").length;
     queue.innerHTML=`<div class="queue-wrap">
@@ -241,14 +223,14 @@
           "queue-entry"+(k===page.id?" chosen":""),k);
       }).join("") || '<p class="quiet compact">这个范围暂时没有可推荐的问题。</p>'}</div>
       ${href({mode:"library",topic:activeTab==="全部"?"":activeTab},`查看问题库 · ${feed.available} 题可算 ${icon("arrow")}`,"queue-more")}
-      </div>${XF.compact?"":'<div class="spotlight" id="spotlight"></div>'}`;
+      </div>`;
     $("queue-filter").onchange=e=>{activeTab=e.target.value;drawQueue();};
     for(const el of queue.querySelectorAll(".queue-entry")){
       XF.noOrphan(el.querySelector("strong"));
       el.dataset.seen=el.dataset.route;el.dataset.dim=byId.get(el.dataset.route).topic;
       if(el.classList.contains("chosen"))el.setAttribute("aria-current","true");
     }
-    paintSpotlight();observe(queue);
+    observe(queue);
     const chosen=queue.querySelector(".chosen"),box=queue.querySelector(".queue-list");
     if(chosen){
       box.scrollTop=chosen.offsetTop>box.clientHeight-chosen.clientHeight?chosen.offsetTop:0;
@@ -264,7 +246,10 @@
     try{
       const s=await XF.api("crm/poc/summary",{workspace,office:f.office});
       if(!slot.isConnected||!s.rows.length)return;
-      const link="sales.html?view=poc&crm_space="+workspace;
+      const target=new URLSearchParams({view:"poc",crm_space:workspace});
+      if(f.office)target.set("crm_office",f.office);
+      if(!forecast)target.set("poc","overview");
+      const link="sales.html?"+target;
       let text="";
       if(forecast){
         const live=s.rows.filter(r=>r.outcome==="open");
@@ -279,10 +264,11 @@
         if(!s.alerts.length)return;
         const counts=new Map();
         for(const a of s.alerts)for(const k of a.flags)counts.set(k,(counts.get(k)||0)+1);
-        text="<p>"+[...counts].sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k,n])=>esc(k)+" "+n+" 项").join("　·　")+"</p>";
+        text="<p>"+[...counts].sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k,n])=>esc(k)+" "+n+" 项").join("　·　")+
+          "　<small>"+(counts.size>4?"仅列前四类，":"")+"同一项目可命中多项风险</small></p>";
       }
-      slot.innerHTML=`<div class="fc-caption"><h3>${forecast?"POC 订货情景":"POC 待核查 · "+s.alerts.length+" 项"}</h3>
-        <a href="${link}">查看 POC 管理 ↗</a></div>${text}`;
+      slot.innerHTML=`<div class="fc-caption"><h3>${forecast?"POC 订货情景":"POC 待核查 · "+s.alerts.length+" 个项目"}</h3>
+        <a href="${esc(link)}">查看 POC 管理 ↗</a></div>${text}`;
       slot.hidden=false;
     }catch{slot.remove();}
   }
@@ -331,14 +317,6 @@
         <p>${esc(t?.note||q.action)}</p>${t?.due?`<small>跟进日　${esc(t.due)}</small>`:""}</div>
       ${btn("task",t?"编辑跟进":"加入跟进",t?"edit":"plus","soft")}</section>`;
   }
-  function recommendations() {
-    if (XF.compact) return "";
-    return `<section class="op-panel related-panel"><div class="sub-heading"><h3>接着看</h3>
-      ${href({mode:"library",topic:question.topic},"同类问题 "+icon("arrow"),"text-link")}</div>
-      <div class="related-links">${related.map(r=>href({id:r.id},
-        `<span>${icon(topics[r.topic])}${esc(r.title)}</span><small>${esc(r.available?r.headline:r.reason)}</small>${icon("right")}`,"related-item",r.id)).join("")}</div>
-    </section>`;
-  }
   function drawReading(d) {
     const q=d.question, article=$("op-reading");
     const top=`<div class="reading-bar"><div>${fmtTopic(q)}<i></i><span>${esc(feed.office || "全部代表处")}</span></div>
@@ -348,7 +326,7 @@
       article.innerHTML=`<section class="op-panel article-head">${top}<h2>${esc(q.title)}</h2>
         <div class="no-result"><span>${icon("info")}暂无可用结论</span><p>${esc(q.reason)}</p>
         <a class="op-button primary" href="sources.html">检查接入表 ${icon("up")}</a>
-        ${feed.office?href({id:q.id,office:""},"切回全部代表处","op-button"):""}</div></section>${recommendations()}`;
+        ${feed.office?href({id:q.id,office:""},"切回全部代表处","op-button"):""}</div></section>`;
       return;
     }
     const n=q.table.count, old=d.previous[0];
@@ -358,7 +336,6 @@
       <div class="reading-lead">
         <div><div id="generated-question"></div>
           <h2>${O.headline(q.headline)}</h2><p class="finding">${esc(q.summary)}</p></div>
-        ${XF.compact?"":O.art(q.topic)}
       </div>
       ${q.transition && old?href({period:old.period,id:q.id},`<strong>${changeName[q.transition]}</strong><span>上月　${esc(q.prior)}</span>${icon("right")}`,"month-compare",q.id):""}
       <div class="reason-line">
@@ -380,7 +357,7 @@
         <div class="formula"><h4>统计口径</h4><p>${esc(q.formula)}</p>
         <span>来源　${esc(feed.current.name)} · ${esc(feed.period)} · ${esc(feed.office||"全部代表处")}</span></div>
         <div class="evidence-chips">${Object.entries(q.sources).map(([key,n])=>`<button data-do="evidence" data-source="${key}" class="op-button">${icon("table")}${R.names[key]} · ${n} 行 ${icon("up")}</button>`).join("")}</div>
-      </section>${recommendations()}`;
+      </section>`;
     modelTitle();
     R.jump(article.querySelector(".evidence-panel"),feed);
     disposePlot=O.chart($("main-chart"),q.chart,(p,test)=>{

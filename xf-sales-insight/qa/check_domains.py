@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlsplit
 from zipfile import ZipFile
 
 from playwright.sync_api import expect, sync_playwright
-from harness import demo_server, full_layout
+from harness import demo_server
 
 
 def get(page, path, **params):
@@ -77,8 +77,7 @@ def questions(page):
     page.goto('/')
     expect(L('#route-items .notice-card').first).to_be_visible()
     expect(L('#route-items a[data-domain=hr]')).to_have_count(0)
-    L('.nav-group[data-group=hr] button.nav-item').click()
-    L('.nav-group[data-group=hr] a[href*="mode=hr"]').click()
+    page.goto('/insights.html?mode=hr&id=hr_efficiency')
     expect(L('#domain-focus')).to_have_attribute('aria-pressed','true')
     L('#domain-mute').click()
     expect(L('#domain-mute')).to_have_text('恢复推荐')
@@ -108,7 +107,7 @@ def reading_events(page):
     with patch.object(learning, 'events', wraps=learning.events) as events:
         page.wait_for_timeout(1740)
         page.locator('#op-tabs a[href*="view=dept"]').click()
-        expect(page.locator('#eff-title')).to_have_text('部门人效')
+        expect(page.locator('#mini-title')).to_have_text('部门平均效益')
         received = [event for call in events.call_args_list for event in call.args[0].get('items', [])]
         dwell = [x for x in received if x.get('kind')=='dwell' and x.get('item')=='hr_headcount']
         assert len(dwell)==1 and 1500 < dwell[0]['dwell_ms'] <= 120000, dwell
@@ -122,25 +121,25 @@ def round_trip(page):
     expect(L('#op-period')).to_have_value('202606')
     expect(L('#op-office')).to_have_value('上海代表处')
     expect(L('#op-tabs a[href*="mode=hr"]')).to_have_count(0)
-    L('.nav-group[data-group=hr] button.nav-item').click()
-    L('.nav-group[data-group=hr] a[href*="mode=hr"]').click()
+    L('#op-text').fill('打开人效分析')
+    L('#op-text').press('Enter')
     expect(L('a.queue-entry')).to_have_count(1)
     assert not {'period','office'} & fields(page).keys()
     assert fields(page)['from_period']=='202606' and fields(page)['from_office']=='上海代表处'
     expect(L('.queue-entry.chosen')).to_have_attribute('data-topic','hr_efficiency')
-    L('.nav-group[data-group=partner] button.nav-item').click()
-    L('.nav-group[data-group=partner] a[href*="mode=partner"]').click()
+    L('#op-text').fill('打开伙伴问题')
+    L('#op-text').press('Enter')
     expect(L('#domain-focus')).to_be_visible()
     assert fields(page)['mode']=='partner' and fields(page)['from_period']=='202606'
     L('.nav-group[data-group=ops] > button').click()
-    L('.nav-group[data-group=ops] a[href^="insights.html"]').click()
+    L('.nav-group[data-group=ops] a[href^="insights.html"]:not([href*="mode=forecast"])').click()
     expect(L('#op-period')).to_have_value('202606')
     expect(L('#op-office')).to_have_value('上海代表处')
-    L('.nav-group[data-group=hr] button.nav-item').click()
-    L('.nav-group[data-group=hr] a[href*="mode=hr"]').click()
+    L('#op-text').fill('打开人效分析')
+    L('#op-text').press('Enter')
     expect(L('a.queue-entry')).to_have_count(1)
     L('.nav-group[data-group=ops] > button').click()
-    L('.nav-group[data-group=ops] a[href^="insights.html"]').click()
+    L('.nav-group[data-group=ops] a[href^="insights.html"]:not([href*="mode=forecast"])').click()
     expect(L('#op-period')).to_have_value('202606')
     expect(L('#op-office')).to_have_value('上海代表处')
     L('#op-text').fill('正式员工和合作人员各有多少？')
@@ -150,25 +149,24 @@ def round_trip(page):
     L('#op-text').press('Enter')
     expect(L('.queue-entry.chosen')).to_have_attribute('data-topic','partner_sales')
     L('#main-chart .plot-point').nth(2).click()
-    page.wait_for_url('**/pt-business.html?*')
-    expect(L('.wr-eyebrow a').first).to_have_attribute('href',re.compile('id=partner_sales'))
-    L('.wr-eyebrow a').first.click()
+    page.wait_for_url('**/pt-cockpit.html?sheet=business*')
+    expect(L('.section-back').first).to_have_attribute('href',re.compile('id=partner_sales'))
+    L('.section-back').first.click()
     expect(L('.queue-entry.chosen')).to_have_attribute('data-topic','partner_sales')
     assert fields(page)['from_office']=='上海代表处'
     L('#main-chart .plot-point').first.click()
-    page.wait_for_url('**/pt-business.html?*')
+    page.wait_for_url('**/pt-cockpit.html?sheet=business*')
     L('.nav-group[data-group=ops] > button').click()
-    L('.nav-group[data-group=ops] a[href^="insights.html"]').click()
+    L('.nav-group[data-group=ops] a[href^="insights.html"]:not([href*="mode=forecast"])').click()
     expect(L('#op-period')).to_have_value('202606')
     expect(L('#op-office')).to_have_value('上海代表处')
     L('#op-text').fill('在岗人数')
     L('#op-text').press('Enter')
     expect(L('.queue-entry.chosen')).to_have_attribute('data-topic','hr_headcount')
     L('#main-chart .plot-point').first.click()
-    page.wait_for_url('**/hr-module.html?*')
+    page.wait_for_url('**/hr-efficiency.html?sheet=module*')
     page.reload()
-    L('.nav-group[data-group=hr] button.nav-item').click()
-    L('.nav-group[data-group=hr] a[href*="mode=hr"]').click()
+    L('.section-back').click()
     expect(L('.queue-entry.chosen')).to_have_attribute('data-topic','hr_headcount')
     L('#op-text').fill('预算超支')
     L('#op-text').press('Enter')
@@ -196,9 +194,9 @@ def sales(page):
             expect(page.locator('.queue-entry.chosen')).to_have_attribute('data-topic','partner_sales')
         else:
             assert fields(page).get('line')=='网络业务部'
-            heads = page.locator('#kpis [data-kpi="heads"]')
-            expect(heads.locator('.k-num')).to_have_text(re.compile(r'^96\s*人$'))
-            expect(heads.locator('.k-sub')).to_have_text('正式 84 · 合作 12')
+            heads = page.locator('.mini-stats .card').filter(has_text='在岗人数')
+            expect(heads.locator('strong')).to_have_text(re.compile(r'^96\s*人$'))
+            expect(heads).to_contain_text('正式 84 · 合作 12')
     print('PASS 销售首页沿用原提问接口，按业务线人数和合同归属定位专题',flush=True)
 
 
@@ -224,7 +222,7 @@ def chat(page):
         if '员工' in text:
             assert response['ops_context']['id']=='hr_headcount'
             assert '394' in response['reply'] and '49' in response['reply']
-    page.wait_for_url('**/hr-module.html?id=dept_headcount')
+    page.wait_for_url('**/hr-efficiency.html?*sheet=module*')
     expect(L('.chat-panel')).to_be_visible()
     L('.chat-head [data-a=close]').click()
     print('PASS 助手追问、切换口径和打开明细',flush=True)
@@ -310,7 +308,6 @@ def main():
             errors=[]
             page=browser.new_page(base_url=url,viewport=dict(width=1440,height=920),color_scheme='light',reduced_motion='reduce')
             page.set_default_timeout(9000)
-            full_layout(page)
             page.on('pageerror',lambda e:errors.append(str(e)))
             questions(page)
             reading_events(page)

@@ -1,7 +1,6 @@
 /* Compact sales workspace · POC reviews and conversion at deal granularity. */
 (() => {
   "use strict";
-  if(!XF.compact)return;
   const {esc,api,post}=XF;
   const tabs={overview:"POC 总览",ledger:"项目管理",tasks:"测试执行",costs:"资源投入",discovery:"分析与复盘"};
   const views=new Map();

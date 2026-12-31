@@ -145,10 +145,6 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply({'error': '无此操作'}, 405)
         if path == 'samples/partner.xlsx':
             file = STATIC.parent / 'data/samples/伙伴作战地图-演示.xlsx'
-        elif path in {'archive/hr-structure-dark.png', 'archive/hr-review-demo.png', 'archive/hr-module.png'}:
-            file = STATIC.parents[1] / 'xf-preview' / Path(path).name
-            if not file.is_file():
-                return self.reply({'error': '历史预览未打包'}, 404)
         else:
             file = (STATIC / (path or 'index.html')).resolve()
             if not file.is_relative_to(STATIC) or not file.is_file():

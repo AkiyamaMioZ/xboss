@@ -267,7 +267,7 @@ a.btn { color: var(--text); }
 @media (min-width: 1280px) and (min-aspect-ratio: 4/3) and (min-height: 600px) {
   .screen { display:flex; flex-direction:column; }
   :fullscreen .sales-overview .page { max-width:none; height:calc(100vh - var(--nav-h)); display:flex; flex-direction:column; padding:10px 14px; }
-  :fullscreen .sales-overview .board { flex:1; grid-template-rows:repeat(3,minmax(155px,1fr)); }
+  :fullscreen .sales-overview .board { flex:1; grid-template-rows:repeat(2,minmax(155px,1fr)); }
   :fullscreen .sales-overview .board .card { min-height:0; }
   :fullscreen .sales-overview .board .chart { flex:1; height:auto; min-height:0; }
 }

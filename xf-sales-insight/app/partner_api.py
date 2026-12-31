@@ -56,6 +56,9 @@ def dispatch(method, path, query, body, uid):
                 return partner_io.workbook(data, meta['as_of'], True)
             return partner_io.workbook()
         model = _model()
+        if path == 'evidence':
+            from .evidence import partner_rows
+            return partner_rows(model, query, uid)
         fields = {k: v[0] for k, v in query.items() if v}
         views = {
             'meta': lambda: model.metadata,

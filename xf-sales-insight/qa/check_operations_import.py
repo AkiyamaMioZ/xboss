@@ -8,7 +8,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from playwright.sync_api import expect, sync_playwright
 
-from harness import demo_server, full_layout
+from harness import demo_server, open_report_mode
 
 # 故意使用相同月份和代表处。切换版本时仅凭期间或地名无法发现串表。
 MONTH, PREVIOUS = '202703', '202702'
@@ -165,7 +165,7 @@ def ledger_and_projects(page, revision):
     expect(loc('#op-reading .chart-caption')).to_be_visible()
     expect(loc('#op-reading')).not_to_contain_text('初次讨论')
     fits(page, 390, '#op-reading')
-    loc('#op-tabs a[href*="mode=data"]').click()
+    open_report_mode(page, 'data')
     ledger = loc('.ledger-body')
     records = {r['代表处']: r for r in raw(ledger, 2)}
     assert set(records) == {NORTH, SOUTH}
@@ -199,7 +199,7 @@ def ledger_and_projects(page, revision):
     print('PASS imported home cards, scope, amounts in fen, zero vs missing, physical source rows and history')
 
     fits(page, 1440, '#op-reading')
-    loc('#op-tabs a[href*="mode=data"]').click()
+    open_report_mode(page, 'data')
     ledger.locator('[data-source=projects]').click()
     expect(ledger.locator('.record-status')).to_contain_text('重点项目')
     project, = raw(ledger, 1)
@@ -239,7 +239,7 @@ def bills_only(page, revision, prior):
     expect(loc('#route-items')).not_to_contain_text('PX-107')
     stale(page, prior)
     current(page, B)
-    loc('#op-tabs a[href*="mode=data"]').click()
+    open_report_mode(page, 'data')
     ledger = loc('.ledger-body')
     expect(ledger.locator('.op-empty')).to_contain_text('没有记录')
     expect(loc('.ledger-results')).to_have_count(0)
@@ -324,7 +324,6 @@ if __name__ == '__main__':
         browser = pw.chromium.launch(executable_path=os.getenv('XBOSS_BROWSER') or None)
         try:
             page = browser.new_page(base_url=url, reduced_motion='reduce', viewport={'width': 1440, 'height': 900})
-            full_layout(page)
             page.set_default_timeout(12000)
             errors = []
             page.on('pageerror', lambda e: errors.append((page.url, str(e), e.stack)))

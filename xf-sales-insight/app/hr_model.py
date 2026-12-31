@@ -94,6 +94,11 @@ def _stats(rows):
 
 
 def _link(page, **params):
+    if page in ('hr-plan', 'hr-module', 'hr-people', 'hr-roster', 'hr-review'):
+        sheet = 'roster' if page == 'hr-review' else page.removeprefix('hr-')
+        return dict(page='hr-efficiency.html', params=dict(sheet=sheet, **params))
+    if page == 'hr-efficiency' and params.get('pos'):
+        params['sheet'] = 'position'
     return dict(page=page + '.html', params=params)
 
 

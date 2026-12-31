@@ -4,7 +4,7 @@ import re
 from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
-from harness import demo_server, full_layout
+from harness import demo_server, open_report_mode
 
 
 def fits(page):
@@ -158,7 +158,7 @@ def feedback(page):
     loc('#op-dialog input[type=date]').fill('2026-12-20')
     loc('#op-dialog button[type=submit]').click()
     expect(loc('.op-action')).to_contain_text('核实延期项目交付节点 <依据>')
-    expect(loc('#op-tabs [href*="mode=tasks"] small')).to_have_text('1')
+    expect(loc('.op-action')).to_contain_text('编辑跟进')
     for fmt in ('md', 'html'):
         loc('#op-report').click()
         expect(loc('.report-options')).to_contain_text('个人跟进备注')
@@ -166,7 +166,7 @@ def feedback(page):
             loc('[data-format="'+fmt+'"]').click()
         content = doc.value.path().read_text()
         assert ('核实延期项目交付节点' in content) == (fmt == 'md')
-    loc('#op-tabs [href*="mode=tasks"]').click()
+    open_report_mode(page, 'tasks')
     expect(loc('.task-entry')).to_have_count(1)
     loc('.task-check').click()
     expect(loc('.task-entry.done')).to_have_count(1)
@@ -309,14 +309,12 @@ def main():
         errors=[]
         try:
             page=browser.new_page(base_url=url,viewport={'width':1440,'height':900})
-            full_layout(page)
             page.on('pageerror',lambda e:errors.append(str(e)))
             page.set_default_timeout(5500)
             for test in (cockpit,evidence,projects,links_and_changes,feedback,model_queue):
                 test(page)
             page.close()
             page=browser.new_page(base_url=url,viewport={'width':390,'height':844},has_touch=True,is_mobile=True)
-            full_layout(page)
             page.on('pageerror',lambda e:errors.append(str(e)))
             page.set_default_timeout(5500)
             mobile(page)

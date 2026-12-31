@@ -294,7 +294,7 @@ class Portfolio:
                     workbook=self.meta['name'], imported_at=self.meta.get('created', ''), kinds=act.KINDS)
 
     def directory_view(self):
-        """精简版只返回伙伴基本资料和负责人。未匹配的原工号仍可核对。"""
+        """名录只返回伙伴基本资料和负责人。未匹配的原工号仍可核对。"""
         rows = []
         for p in self.partners.values():
             owners = {}
@@ -643,10 +643,10 @@ class Portfolio:
             available = st['available'][key]
             if not available:
                 summary, evidence, action = unavailable[key]
-                href = {'people': 'people.html', 'relation': 'relation.html', 'actions': 'relation.html?view=actions',
-                        'owners': 'relation.html'}.get(key, href)
+                href = {'people': 'people', 'relation': 'relation', 'actions': 'relation&view=actions',
+                        'owners': 'relation'}.get(key, href)
                 urgent, watch = False, True
-            questions.append(dict(id='partner_' + key, title=title, summary=summary, href='pt-' + href, available=available,
+            questions.append(dict(id='partner_' + key, title=title, summary=summary, href='pt-cockpit.html?sheet=' + href, available=available,
                                   severity='risk' if urgent else 'watch' if watch else 'good',
                                   evidence=[dict(label=k, value=str(v)) for k, v in evidence], note=note, action=action))
         scope = '战核及排名前五' if st['focus'] else '在册'
@@ -654,46 +654,46 @@ class Portfolio:
         add('watch', '哪些伙伴的在途业务需要先核对名单？',
             f'生效名单 {st["active"]} 条，交叉命中 {len(self.hits)} 项，其中 {high} 项优先核对。'
             if self.lists else '尚未提供风险名单，无法判断在途业务是否命中。',
-            'watch.html?tab=lists', [('生效名单', f'{st["active"]} 条'), ('交叉命中', f'{len(self.hits)} 项'), ('优先核对', f'{high} 项')],
+            'watch&tab=lists', [('生效名单', f'{st["active"]} 条'), ('交叉命中', f'{len(self.hits)} 项'), ('优先核对', f'{high} 项')],
             '按截止日检查名单有效期。同一伙伴可命中多个项目、合同或拓展记录。合同入账日不等同于签约日。',
             '先查在途项目的渠道归属，再核对名单原件、适用范围与实际签约日期。', urgent=bool(high), watch=bool(self.hits) or not self.lists)
         add('relation', '哪些重点伙伴的高层联系需要跟进？',
-            f'{scope}伙伴中，有 {gap_n} 家近半年缺少高层接触记录。', 'relation.html?gap=1',
+            f'{scope}伙伴中，有 {gap_n} 家近半年缺少高层接触记录。', 'relation&gap=1',
             [('核查范围', f'{scope_n} 家'), ('缺少高层联系', f'{gap_n} 家'), ('全表仅接口人在线', f'{st["single"]} 家')],
             '以近 180 天内的高层接触记录为准。没有记录时不能断定双方没有联系。',
             '先查最近拜访记录和对口人，再决定是否补访或更新人员变动。', watch=bool(gap_n))
         add('actions', '哪些伙伴的关键动作已经到期？',
-            f'{st["late"]} 家伙伴有 {st["late_count"]} 项动作已超期或缺少日期。', 'relation.html?view=actions&late=1',
+            f'{st["late"]} 家伙伴有 {st["late_count"]} 项动作已超期或缺少日期。', 'relation&view=actions&late=1',
             [('近 90 天', f'{st["d90"]} 次'), ('本年累计', f'{st["actions"]} 次'), ('待核实', f'{st["late_count"]} 项')],
             '战核与行业前五按六项节奏核查，其他伙伴检查业务对标和高层拜访。未标日期的原文不计次数。',
-            '按负责人查看超期项目，核对动作原文。已完成但缺记录的可直接补录。', watch=bool(st['late']))
+            '按负责人查看超期项目，核对动作原文。已完成但缺记录的，请更新源台账。', watch=bool(st['late']))
         add('people', '哪些伙伴高层的联系方式和拜访记录需要更新？',
-            f'{st["stale"]} 位在任高层近半年没有接触记录。', 'people.html?level=高层&stale=1',
+            f'{st["stale"]} 位在任高层近半年没有接触记录。', 'people&level=高层&stale=1',
             [('在任关键人物', f'{len(st["contacts"])} 人'), ('高层待核对', f'{st["stale"]} 人')],
             '同一伙伴内按姓名合并，已离任人员不计入。缺少拜访记录时一并提示。', '逐家确认对方任职情况，补全职务和最近一次接触日期。',
             watch=bool(st['stale']))
         n = st['quads'].get('待转化', 0)
         add('resources', '投入较多的伙伴中，哪些签约较少？',
             f'{len(st["points"])} 家具备可比资料，{n} 家投入较高、签约较少。' if st['points'] else '现有投入和合同数据不足，暂时无法判断转化。',
-            'business.html?tab=resources&quad=待转化' if st['points'] else 'business.html?tab=resources',
+            'business&tab=resources&quad=待转化' if st['points'] else 'business&tab=resources',
             [('已填投入', f'{len(biz.resource_rows)} 家'), ('可比伙伴', f'{len(st["points"])} 家'),
              ('待转化', f'{n} 家' if st['points'] else '待补资料')],
             '投入指数取人、财、物对数归一后的均值。在可比伙伴内，以投入和合同归属金额各自的中位数分组。',
             '核对市场基金、试用样机与合同归属，再看是否有尚未落单的项目。', watch=bool(n) or not st['points'])
         add('sales', '今年有多少销售合同可以核对到伙伴？',
             f'{biz.period}，已关联 {biz.n} 笔，报告金额合计 {biz.total:,.2f} 元。' if biz.linked else '未能用合同号匹配同来源销售明细，暂不计算签约金额。',
-            'business.html?tab=business', [('归属合同', f'{biz.n} 笔' if biz.linked else '待匹配'),
+            'business&tab=business', [('归属合同', f'{biz.n} 笔' if biz.linked else '待匹配'),
              ('销售报告金额', f'{biz.total:,.2f} 元' if biz.linked else '待匹配'), ('归属表未匹配', f'{biz.missing} 笔')],
             '按唯一合同号关联销售明细，金额取对应会计月的人民币报告金额。总代供货与签约口径重叠，不重复计算。',
             '核对没有匹配的合同号，再查看具体合同的项目和最终客户。', watch=not biz.linked or bool(biz.missing))
         linked = sum(bool(o.get('pid')) for o in self.opps)
         add('opps', '项目机会点的渠道都有对应伙伴吗？',
             f'{len(self.opps)} 条机会点中，{len(self.opps) - linked} 条还未对应到地图伙伴。' if self.opps else '当前地图未附项目机会点。',
-            'map.html?tab=opps', [('项目机会点', f'{len(self.opps)} 条'), ('已匹配伙伴', f'{linked} 条')],
+            'map&tab=opps', [('项目机会点', f'{len(self.opps)} 条'), ('已匹配伙伴', f'{linked} 条')],
             '仅用完整伙伴名称或明确别名核对渠道。项目预计金额不计入签约额。', '核对渠道原文是否为企业全称，并补充项目阶段和预计招标时间。',
             watch=not self.opps or linked != len(self.opps))
         add('owners', '哪些伙伴还没有匹配到负责人？',
-            f'{total} 家伙伴中，{st["unresolved"]} 家缺少可核对的负责人工号。', 'relation.html?unlinked=1',
+            f'{total} 家伙伴中，{st["unresolved"]} 家缺少可核对的负责人工号。', 'relation&unlinked=1',
             [('在册伙伴', f'{total} 家'), ('已匹配', f'{total - st["unresolved"]} 家'), ('待核实', f'{st["unresolved"]} 家')],
             '只按同来源的人员台账和负责人工号匹配。姓名相同不能作为关联依据。',
             '核对负责人工号字段和人力台账，避免因同名把伙伴分到其他人名下。', watch=bool(st['unresolved']))
@@ -707,7 +707,7 @@ class Portfolio:
                 if unit == '元' and abs(value) >= 10000:
                     display = f'{value / 10000:,.2f} 万元'
                 entries.append(dict(label=label, value=value, display=display,
-                                    href=f'pt-{page}.html?' + urlencode(filters)))
+                                    href=f'pt-cockpit.html?sheet={page}&' + urlencode(filters)))
             if entries:
                 charts['partner_' + key] = dict(title=title, type='bar', unit=unit, points=entries)
         hits = Counter(h['kind'] for h in self.hits)

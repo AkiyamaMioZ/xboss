@@ -55,18 +55,30 @@ def verify_archive(path, prefix, commit):
                   ('经营数据字典', '经营问题与口径', '会议关注点', '个人提醒', '推荐与反馈')),
             )
         if version >= (5, 1):
-            pages = ('hr', 'hr-cockpit', 'hr-plan', 'hr-efficiency', 'hr-people', 'hr-roster',
-                     'hr-module', 'hr-review', 'hr-data', 'pt-cockpit', 'pt-watch', 'pt-people',
-                     'pt-business', 'pt-map', 'pt-relation')
+            if version >= (6, 0):
+                pages = ('hr-efficiency', 'hr-data', 'pt-cockpit', 'overview', 'sales', 'detail',
+                         'contract', 'analysis', 'customer', 'review', 'module')
+                scripts = ('compact-tables', 'hr-data', 'home', 'modules', 'sales', 'poc',
+                           'poc-form', 'crm-discovery', 'forecast')
+                styles = ('workspace', 'poc', 'sales')
+                required += (static + 'sales-contracts-template.csv', 'xf-sales-insight/app/evidence.py')
+                retired = ('hr', 'hr-cockpit', 'hr-plan', 'hr-people', 'hr-roster', 'hr-module',
+                           'hr-review', 'pt-watch', 'pt-people', 'pt-business', 'pt-map', 'pt-relation')
+                if any(prefix + static + p + '.html' in names for p in retired):
+                    raise ValueError('归档包含已下线页面')
+            else:
+                pages = ('hr', 'hr-cockpit', 'hr-plan', 'hr-efficiency', 'hr-people', 'hr-roster',
+                         'hr-module', 'hr-review', 'hr-data', 'pt-cockpit', 'pt-watch', 'pt-people',
+                         'pt-business', 'pt-map', 'pt-relation')
+                scripts = tuple(p for p in pages if p != 'hr') + ('hr-home', 'hr-modules', 'hr-talent', 'pt-common')
+                styles = ('pt',)
             required += (
                 *('xf-sales-insight/docs/' + name + '.md' for name in
                   ('专题问题与接口', '伙伴经营', '人力数据与口径', '场景生成记录')),
                 *(static + page + '.html' for page in pages),
-                *(static + 'js/' + name + '.js' for name in pages if name != 'hr'),
                 *(static + 'js/' + name + '.js' for name in
-                  ('hr-common', 'hr-home', 'hr-modules', 'hr-talent', 'hr-ui', 'pt-common',
-                   'agent', 'common', 'chat', 'domain-intake', 'domain-reading')),
-                *(static + 'css/' + name + '.css' for name in ('app', 'hr', 'pt', 'scenes', 'horizon')),
+                  (*scripts, 'hr-common', 'hr-ui', 'agent', 'common', 'chat', 'domain-intake', 'domain-reading')),
+                *(static + 'css/' + name + '.css' for name in ('app', 'hr', 'scenes', 'horizon', *styles)),
                 *(static + 'img/edition/' + name + '.svg' for name in SCENES),
                 *('xf-sales-insight/app/' + name + '.py' for name in (
                     'domain_query', 'domain_advice', 'domains', 'hr_api', 'hr_demo', 'hr_io', 'hr_model',
@@ -97,13 +109,14 @@ def verify_archive(path, prefix, commit):
                     (item.suffix.lower() in {".xls", ".xlsx", ".xlsm", ".xlsb", ".ods", ".tsv"}
                      and relative not in {DEMO_FILE, REVIEW_FILE}) or
                     item.name == "config.local.json" or "__pycache__" in item.parts or
-                    re.search(r"\.(?:csv|db(?:-.*)?|sqlite.*|pyc|pem|key)$", relative, re.I)):
+                    (re.search(r"\.(?:csv|db(?:-.*)?|sqlite.*|pyc|pem|key)$", relative, re.I)
+                     and not (version >= (6, 0) and relative == static + "sales-contracts-template.csv"))):
                 raise ValueError(f"请检查归档中的本机文件 {relative}")
 
 
 def package(tag):
     if not re.fullmatch(r"v[0-9]+(?:\.[0-9]+){1,2}(?:-[A-Za-z0-9.-]+)?", tag):
-        raise ValueError("请指定版本标签，例如 v5.1")
+        raise ValueError("请指定版本标签，例如 v6.0")
     ref = "refs/tags/" + tag
     commit = git("rev-parse", "--verify", ref + "^{commit}")
     if any(git("rev-parse", branch) != commit for branch in ("HEAD", "refs/heads/main")):
@@ -142,5 +155,5 @@ def package(tag):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="从本机 main 的发布标签生成运行包、Git 备份与 SHA-256 清单")
-    parser.add_argument("tag", help="已创建的版本标签，例如 v5.1")
+    parser.add_argument("tag", help="已创建的版本标签，例如 v6.0")
     package(parser.parse_args().tag)

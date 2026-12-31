@@ -1,7 +1,6 @@
 /* The editor and the batch uploader use the same server-issued preview. */
 (() => {
   "use strict";
-  if(!XF.compact)return;
   const {esc,post}=XF;
   const cash=n=>n==null?"待补":(n/100).toLocaleString("zh-CN",{maximumFractionDigits:2})+" 元";
   const option=(k,v,selected)=>`<option value="${esc(k)}" ${selected===k?"selected":""}>${esc(v)}</option>`;

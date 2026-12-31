@@ -42,6 +42,12 @@ def _navigate(url, label):
     return dict(type='navigate', url=url, title=label, provider='本地导航')
 
 
+def _detail_url(item, revision):
+    if 'sheet=' not in item['href']:
+        return item['href']
+    return item['href'] + '&' + urlencode({'from_id': item['id'], 'from_snapshot': revision})
+
+
 def _clarify(msg):
     return dict(type='clarify', message=msg)
 
@@ -55,7 +61,7 @@ _HEADCOUNT_WORDS = re.compile(
     r'|正式|员工|合作|人员|数量|人数|一共|总共|总计|现有|共有|有|多少|几|个|名|位|人|共|是|为|了|呢|分别|各|和|及)*')
 _COUNT_KEYS = {
     'position': ('岗位', 'hr-efficiency.html', 'pos'),
-    'dept': ('部门', 'hr-module.html', 'dept'),
+    'dept': ('部门', 'hr-efficiency.html', 'dept'),
     'bp_line': ('业务线', 'hr-efficiency.html', 'line'),
     'bg': ('事业群', 'hr-efficiency.html', 'bg'),
 }
@@ -88,7 +94,7 @@ def _roster_count(uid, key):
         elif any({r['emp_id'] for r in h[-1]} != {r['emp_id'] for r in hits[0][-1]} for h in hits):
             return _clarify('该名称对应多个组织范围，请说明要查岗位、部门还是业务线。')
     field, value, label, page, param, rows = hits[0]
-    params = {'id':'dept_headcount'} if field == 'dept' else {}
+    params = {'sheet': 'module', 'id': 'dept_headcount'} if field == 'dept' else {'sheet':'position'} if field == 'position' else {}
     target = page + '?' + urlencode({**params,param:value})
     formal = sum(r['emp_type']=='正式' for r in rows)
     summary = f'{value}在岗 {len(rows):,} 人，其中正式 {formal:,} 人，合作 {len(rows)-formal:,} 人。'
@@ -117,14 +123,20 @@ def resolve(uid, text, context=None):
         return _navigate('sales.html?view=plans', '客户拜访提醒')
     if key in ('客户名录', '客户列表'):
         return _navigate('sales.html?view=customers', '客户名录')
-    if key in ('部门人效', '部门人均效益', '分部门人效', '部门效益'):
+    if key in ('poc管理', 'poc', '项目验证'):
+        return _navigate('sales.html?view=poc', 'POC 管理')
+    if key in ('交流关联发现', '商机管理'):
+        return _navigate('sales.html?view=discovery', '交流关联发现')
+    if key in ('经营预测', '问题发现'):
+        return _navigate('insights.html?mode=forecast' if key == '经营预测' else 'insights.html', key)
+    if key in ('部门人效', '部门人均效益', '分部门人效', '部门效益', '部门平均效益'):
         return _navigate('hr-efficiency.html?view=dept', '部门人效')
     if key in ('个人人效', '个人效益', '个人人均效益', '个人产出'):
         return _navigate('hr-efficiency.html?view=person', '个人人效')
     if key in _SCENES:
         return _navigate('index.html?scene=' + _SCENES[key] + ('&mode=sales' if context.get('sales') else ''), key)
     if key in _HR_MODULES:
-        return _navigate('hr-module.html?id=' + _HR_MODULES[key], key)
+        return _navigate('hr-efficiency.html?sheet=module&id=' + _HR_MODULES[key], key)
     for domain, routes in domains.PAGES.items():
         for href, names in routes.items():
             if key in {_short(x) for x in names}:
@@ -147,7 +159,7 @@ def resolve(uid, text, context=None):
         if not pt and (_HEADCOUNT_WORDS.fullmatch(key) or re.search('人员|团队|部门|业务线|事业群|岗位', raw)):
             hr = True
     if '伙伴经理' in raw and hr and re.search('岗位|人效|人均产出', raw) and not _OLD_RANGE.search(raw):
-        return _navigate('hr-efficiency.html?' + urlencode({'pos':'伙伴经理'}), '伙伴经理岗位人效')
+        return _navigate('hr-efficiency.html?sheet=position&' + urlencode({'pos':'伙伴经理'}), '伙伴经理岗位人效')
     if hr and pt:
         if re.search('负责人|工号|经理', raw):
             hr = False
@@ -177,7 +189,7 @@ def resolve(uid, text, context=None):
     if follow and not item:
         item = next((r for r in items if r['id'] == context.get('id')), None)
         if item and ('明细' in raw or '详情' in raw):
-            return _navigate(item['href'], label+'明细')
+            return _navigate(_detail_url(item, group['revision']), label+'明细')
     if not item:
         if re.search(r'合计有多少家|总数|一共|总共|多少家|几家|数量|多少个|多少伙伴',raw) and re.fullmatch(
                 r'(?:我们|公司|现在|目前|当前|全部|一共|总共|共有|共|的|有|多少家|几家|多少个|伙伴|数量|总数|是|为|多少|呢|了|经营)+',raw) and pt:
@@ -186,7 +198,7 @@ def resolve(uid, text, context=None):
                         source=group['source'],url=group['home'],href=group['home'])
         if domain == 'hr' and by_count and re.search('部门|事业部|业务部|处室|岗位|业务线|事业群|团队|伙伴经理', raw):
             if re.fullmatch(r'(?:按|各|所有|全部|每个)?(?:部门|团队|业务线|岗位)(?:目前|在岗|现有|分别|各|有)*(?:人数|多少人|几人|几个人)',key):
-                return _navigate('hr-module.html?id=dept_headcount', '部门人数') if re.search('部门|团队',key) else _navigate('hr-efficiency.html','岗位与业务线人数')
+                return _navigate('hr-efficiency.html?sheet=module&id=dept_headcount', '部门人数') if re.search('部门|团队',key) else _navigate('hr-efficiency.html','岗位与业务线人数')
             return _clarify('当前人员台账里没有找到唯一匹配的岗位、部门或业务线，请用台账中完整的名称提问。')
         if domain == 'hr' and by_count and not _HEADCOUNT_WORDS.fullmatch(key) and not re.search(
                 '上级|盘点|入格|编制|评价|汇报|绩效|人效|人才|hr|人力', raw):
@@ -221,6 +233,6 @@ def chat(result):
         lines.append('建议核对　' + result['action'])
     sources = [dict(url=result['url'], label='查看分析' if result.get('id') else '查看明细', system=name)]
     if result['href'] != result['url']:
-        sources.append(dict(url=result['href'], label='打开专题', system=name))
+        sources.append(dict(url=_detail_url(result, result['revision']), label='查看明细', system=name))
     return {'provider':'rule','reply':'\n'.join(lines),'sources':sources,
             'ops_context':{key:result[key] for key in ('mode','id','revision')}}

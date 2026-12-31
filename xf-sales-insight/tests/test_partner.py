@@ -137,24 +137,30 @@ class Partner(unittest.TestCase):
                 path = urlsplit(point['href'])
                 query = parse_qs(path.query)
                 name = lambda k: query.get(k, [''])[0]
-                if path.path == 'pt-relation.html':
+                self.assertEqual(path.path, 'pt-cockpit.html')
+                sheet = name('sheet')
+                detail = self.get('evidence', **query)
+                if sheet == 'relation':
                     result = len(self.get('relations', **query)['rows'])
-                elif path.path == 'pt-people.html':
+                elif sheet == 'people':
                     result = sum(c['status'] != '已离任' and c['level'] == '高层'
                                  and (not c['last'] if name('contact') == 'absent' else (c['days'] or 0) > 180)
                                  for c in self.get('people')['rows'])
-                elif path.path == 'pt-map.html':
+                elif sheet == 'map':
                     result = sum(bool(o.get('pid')) == (name('matched') == '1') for o in self.get('map')['opps'])
-                elif path.path == 'pt-watch.html':
+                elif sheet == 'watch':
                     result = sum(h['kind'] == name('hit') for h in self.get('watch')['hits'])
                 else:
-                    self.assertEqual(path.path, 'pt-business.html')
+                    self.assertEqual(sheet, 'business')
                     if name('tab') == 'business':
                         result = sum(r['ytd'] or 0 for r in self.get('business')['rows']
                                      if (r['tier'] or '未标注') == name('tier'))
                     else:
                         result = sum(r['quad'] == name('quad') for r in self.get('business')['resources'])
                 self.assertEqual(result, point['value'], point['href'])
+                reproduced = (sum(row[2] or 0 for row in detail['rows']) if name('tab') == 'business'
+                              else len(detail['rows']))
+                self.assertEqual(reproduced, point['value'], point['href'])
 
     def test_no_synthetic_ledgers_on_import_and_source_gating(self):
         prev = self.preview(as_of='2026-02-28')

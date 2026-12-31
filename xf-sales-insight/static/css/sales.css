@@ -30,9 +30,9 @@
 .crm .crm-page .crm-metrics button:hover{border-color:var(--accent);background:var(--tint)}
 .crm-metrics span{display:flex;align-items:center;gap:7px;font-size:14px;font-weight:550}
 .crm-metrics svg{width:18px;height:18px;stroke:var(--accent);stroke-linecap:round;stroke-linejoin:round;fill:none;stroke-width:1.8}
-.crm-metrics strong,.partner-grid strong{font:600 33px/1.45 var(--figures);color:var(--text);letter-spacing:-.025em;margin-right:4px}
+.crm-metrics strong{font:600 33px/1.45 var(--figures);color:var(--text);letter-spacing:-.025em;margin-right:4px}
 .crm-metrics .clock strong,.crm-metrics .clock svg{color:var(--brand-ink);stroke:var(--brand)}
-.crm-metrics small,.plan-row small,.customer-row small,.partner-grid small{display:block}
+.crm-metrics small,.plan-row small,.customer-row small{display:block}
 .crm-grid{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(302px,1fr);align-items:start;gap:18px}
 .crm-stack{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
 .crm-block{padding:0 22px;min-width:0}
@@ -51,10 +51,6 @@
 .record-line time{margin-left:auto;font:13px var(--figures)}
 .crm .visit-row p.minutes{color:var(--text)}
 .next{font-size:13px}
-.crm-block.partner-summary{background:linear-gradient(132deg,var(--tint),var(--surface) 90%);border-color:color-mix(in srgb,var(--accent) 22%,var(--surface))}
-.partner-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px 12px;border-block:1px solid var(--border);padding:17px 0;color:var(--text-2);font-size:13px}
-.partner-grid strong{font-size:25px}
-.partner-note{display:block;margin:13px 0}
 .bars{height:108px;display:flex;gap:5px;justify-content:space-around;align-items:flex-end;border-bottom:1px solid var(--border)}
 .bars>div{flex:1;text-align:center}
 .bars i,.mix i{display:block;background:var(--accent)}
@@ -108,7 +104,6 @@
   .crm-metrics small{font-size:11.5px}
   .crm-grid{display:flex;flex-direction:column;align-items:stretch;gap:12px}
   .crm-stack{display:contents}
-  .partner-summary{order:-1}
   .crm-stack:first-child>section:first-child{order:-2}
   .customer-row{grid-template-columns:1fr 1fr}
   .customer-row .row-actions{grid-column:1/-1}

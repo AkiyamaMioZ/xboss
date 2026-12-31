@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 
-from harness import demo_server, full_layout
+from harness import demo_server
 
 
 CARD = '#route-items [data-personal-alert]'
@@ -168,7 +168,7 @@ def invoices(page, data, writes):
     expect(loc(CARD)).to_contain_text(rule['title'])
     loc(CARD).click()
     assert result(page, '202611', 'ar_days', 'gt', '30', len(nov), active=True) == nov
-    expect(loc('#op-tabs [href*="mode=alerts"] small')).to_have_text('1')
+    expect(loc('#op-tabs [aria-current=page] small')).to_have_text('1')
     print('PASS saving an October rule yields a November cockpit alert with the latest balance')
 
 
@@ -348,7 +348,6 @@ def main():
                 p = browser.new_page(base_url=url, viewport=size, reduced_motion='reduce',
                                      has_touch=touch, is_mobile=touch)
                 p.set_default_timeout(8000)
-                full_layout(p)
                 p.on('pageerror', lambda e: errors.append(str(e)))
                 p.on('response', lambda r: errors.append((r.status, r.url)) if r.status >= 400 else None)
 

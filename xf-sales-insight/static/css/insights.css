@@ -83,7 +83,7 @@ body.insights {
 .focus-layout {display:grid;grid-template-columns:clamp(282px,23vw,350px) minmax(0,1fr);gap:clamp(24px,2.5vw,42px);align-items:start}
 .op-reading,#op-queue {min-width:0;display:grid;gap:18px;scroll-margin-top:calc(var(--nav-h) + 14px)}
 #op-queue {position:sticky;top:calc(var(--nav-h) + 16px);gap:14px}
-.op-panel,.queue-wrap,.pair-panel,.spotlight,.question-box {
+.op-panel,.queue-wrap,.pair-panel,.question-box {
   min-width:0;border:1px solid var(--line);border-radius:8px;background:var(--panel);overflow:hidden;
 }
 .queue-wrap {background:transparent;padding:0;border:0;border-radius:0}
@@ -113,15 +113,6 @@ body.insights {
 .queue-wrap .queue-more {display:flex;gap:8px;align-items:center;justify-content:center;font-size:13px;color:var(--quiet);margin:0;border-block:1px solid var(--line);padding:13px 0}
 .queue-wrap .queue-more:hover {color:var(--sand)}
 .compact {padding:15px}
-.spotlight {background:var(--green-wash);border:none;border-radius:3px}
-.spotlight-link {display:block;padding:16px 18px}
-.spotlight-link span,.spotlight-link strong,.spotlight-link small {display:block}
-.spotlight-link span {font-size:12px;color:var(--teal)}
-.spotlight-link span svg {margin-right:5px}
-.spotlight-link span svg:last-child {float:right;margin:0}
-.spotlight-link strong {margin:11px 0 6px;line-height:1.65;font-size:15px;font-weight:550}
-.spotlight-link small {line-height:1.65;color:var(--quiet);font-size:12px}
-.spotlight-link:hover strong {color:var(--teal)}
 .op-panel,.pair-panel {padding:var(--pad);position:relative}
 .op-panel.article-head {
   background:var(--panel);
@@ -386,7 +377,7 @@ html:has(#op-dialog[open]) {overflow:hidden}
   .queue-wrap header {padding:2px 0 13px;justify-content:flex-start;gap:16px}
   .queue-list {display:flex;gap:10px;scroll-snap-type:x proximity;max-height:none}
   .queue-list a {flex:none;width:min(275px,76vw);scroll-snap-align:start;padding:11px 13px;border-color:var(--rule)}
-  .queue-list a::after,.spotlight {display:none}
+  .queue-list a::after {display:none}
   .queue-entry strong {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
   .queue-wrap .queue-more {position:absolute;top:3px;right:2px;padding:0;border:0;font-size:12px;margin:0}
   .related-item {grid-template-columns:1fr 18px;gap:4px}

@@ -11,7 +11,8 @@ from playwright.sync_api import expect, sync_playwright
 from harness import demo_server
 
 
-GROUPS = {'ops': 'review.html', 'sales': 'sales.html?view=customers', 'hr': 'insights.html?mode=hr', 'partner': 'pt-map.html'}
+GROUPS = {'ops': 'insights.html?mode=forecast', 'sales': 'sales.html?view=discovery',
+          'hr': 'hr-efficiency.html?view=person', 'partner': 'pt-cockpit.html?view=owners'}
 BOARDS = {'overview.html': 'ops', 'sales.html': 'sales', 'hr-efficiency.html': 'hr',
           'pt-cockpit.html': 'partner', 'insights.html': 'ops'}
 PAGES = ('/?scene=road', '/?mode=sales&scene=space', '/sources.html',
@@ -111,7 +112,7 @@ def touch(page):
         links.last.tap()
         page.wait_for_url('**/' + href + '**')
         expect(page.locator('.nav')).to_have_attribute('data-section', group)
-        expect(page.locator('#op-reading' if group == 'hr' else 'main')).to_be_visible()
+        expect(page.locator('main')).to_be_visible()
     print('PASS navigation · phone portrait and landscape, bottom hit targets and final links')
 
 
@@ -161,21 +162,20 @@ def report_navigation(page):
     loc('#f-office .ms-list label').filter(has_text='北京代表处').first.click()
     loc('h1').click()
     expect(loc('#scope-text')).to_contain_text('北京代表处')
-    for file, title in [('analysis', '多维分析'), ('detail', '明细查询')]:
-        loc(f'.section-tabs [data-sales="{file}.html"]').click()
-        expect(loc('.section-tabs [aria-current]')).to_have_text(title)
-        params = parse_qs(urlsplit(page.url).query)
-        assert params['rep_office'] == ['北京代表处'] and params['from_office'] == ['上海代表处']
+    loc('#to-detail').click()
+    expect(loc('#tbl tbody tr').first).to_be_visible()
+    params = parse_qs(urlsplit(page.url).query)
+    assert params['rep_office'] == ['北京代表处'] and params['from_office'] == ['上海代表处']
     loc('#tbl a[href^="contract.html"]').first.click()
     loc('#contract-back').click()
     expect(loc('#tbl a[href^="contract.html"]').first).to_be_visible()
-    loc('.section-tabs a[href*="mode=tasks"]').click()
+    loc('.section-back').click()
     expect(loc('#op-period')).to_have_value('202606')
     expect(loc('#op-office')).to_have_value('上海代表处')
-    assert parse_qs(urlsplit(page.url).query)['mode'] == ['tasks']
+    assert parse_qs(urlsplit(page.url).query)['mode'] == ['library']
     page.goto('/contract.html')
     loc('#contract-back').click()
-    expect(loc('.section-tabs [aria-current]')).to_have_text('明细查询')
+    expect(loc('#tbl')).to_be_visible()
     print('PASS report tabs, sticky navigation, contract drill and separate reporting scopes')
 
 
@@ -202,7 +202,6 @@ def theme(page):
             expect(root).to_have_attribute('data-theme', name)
             expect(root).to_have_css('color-scheme', name)
             assert page.evaluate(r"""dark => {
-              // The partner board paints its background on html under a transparent body.
               const rgb=el=>{
                 let bg=getComputedStyle(el).backgroundColor;
                 if(bg==='rgba(0, 0, 0, 0)') bg=getComputedStyle(el.parentElement).backgroundColor;
@@ -214,8 +213,8 @@ def theme(page):
     print('PASS themes · system appearance and manual choice across insights, intake, sales, HR and partners')
 
 
-def compact_layout(page, mobile):
-    """Verify the initial layout, then switch to the full workspace for legacy routes."""
+def workspace_routes(page, mobile):
+    """Only one interface is available, even with legacy preferences and bookmarks."""
     page.set_viewport_size(dict(width=390 if mobile else 1440, height=844))
     loc = page.locator
     page.goto('/overview.html')
@@ -232,6 +231,13 @@ def compact_layout(page, mobile):
     loc('[data-fc=future]').click()
     expect(loc('#fc-table strong')).to_have_count(3)
     loc('.section-tabs a').nth(1).click()
+    expect(loc('.reading-lead')).to_be_visible()
+    loc('#op-office').select_option('北京代表处')
+    expect(loc('.pc-signal a')).to_have_attribute('href', re.compile('crm_office='))
+    loc('.pc-signal a').click()
+    expect(loc('#crm-office')).to_have_value('北京代表处')
+    expect(loc('.pc-levels')).to_be_visible()
+    page.goto('/insights.html')
     expect(loc('.reading-lead')).to_be_visible()
     expect(loc('#spotlight')).to_have_count(0)
     page.goto('/sales.html')
@@ -281,10 +287,7 @@ def compact_layout(page, mobile):
     loc('.section-tabs a').last.click()
     loc('#mini-status').select_option('linked')
     expect(loc('.mini-flag.good').first).to_be_visible()
-    loc('.layout-switch').click()
-    expect(loc('#room .fx').first).to_be_visible()
-    loc('.layout-switch').click()
-    expect(loc('.mini-owner').first).to_be_visible()
+    expect(loc('.layout-switch')).to_have_count(0)
     page.goto('/hr-efficiency.html')
     expect(loc('.section-tabs a')).to_have_text(['人均效益', '部门平均效益', '个人效益'])
     loc('.section-tabs a').last.click()
@@ -295,12 +298,14 @@ def compact_layout(page, mobile):
     for tab in ('tables', 'hr', 'partner', 'poc'):
         page.goto('/sources.html#' + tab)
         expect(loc('#' + tab + ' .upload-rules')).to_be_visible()
-        expect(loc('.layout-switch')).to_be_in_viewport()
+        expect(loc('.layout-switch')).to_have_count(0)
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
-    loc('.layout-switch').click()
-    expect(loc('html')).to_have_attribute('data-layout', 'full')
-    page.goto('/overview.html')
-    expect(loc('#board .card')).to_have_count(12)
+    page.evaluate("localStorage.setItem('xboss-layout', 'full')")
+    page.goto('/overview.html?layout=full')
+    expect(loc('#board .card')).to_have_count(4)
+    assert 'layout' not in parse_qs(urlsplit(page.url).query)
+    page.reload()
+    expect(loc('#board .card')).to_have_count(4)
 
 
 def main():
@@ -314,7 +319,7 @@ def main():
                 errors = []
                 page.on('pageerror', lambda exc: errors.append(exc.stack or str(exc)))
                 page.on('response', lambda r: errors.append(f'{r.status} {r.url}') if r.status >= 400 else None)
-                compact_layout(page, mobile)
+                workspace_routes(page, mobile)
                 if mobile:
                     touch(page)
                 else:

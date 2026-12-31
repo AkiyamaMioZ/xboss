@@ -1,7 +1,6 @@
-/* 精简版共享页面骨架。完整版仍由各模块的原入口绘制。 */
+/* 人力资源与伙伴经营共用台账表格。 */
 (() => {
   "use strict";
-  if (!XF.compact) return;
   const {esc, fmt} = XF;
   const $ = id => document.getElementById(id);
   const params = new URLSearchParams(location.search);
@@ -17,14 +16,13 @@
   const cell = (text, sub) => `<strong>${esc(text)}</strong>${sub?`<small>${esc(sub)}</small>`:""}`;
   function shell(domain, href, title, meta, tools) {
     document.title=title+" · xBoss";
-    document.documentElement.classList.remove("pt-room");
     document.body.className="compact-report compact-"+domain;
     const main=document.querySelector("main");
     main.className="page";
     main.innerHTML=`<header class="screen-head">
         <div class="title-block"><h1>${title}</h1><div class="sub" id="mini-source">正在读取台账…</div></div>
         <div class="toolbar">${tools}</div></header>
-      ${domain==="hr"?'<nav class="eff-tabs" aria-label="人力资源"></nav>':""}
+      ${domain==="hr"&&!params.has("sheet")?'<nav class="eff-tabs" aria-label="人力资源"></nav>':""}
       <section class="mini-stats" aria-label="主要指标"></section>
       <section class="card mini-report">
         <div class="mini-head"><h2 id="mini-title"></h2><div id="mini-filters"></div></div>
@@ -79,7 +77,7 @@
     try {
       const data=await pending, rows=data.rows;
       const poc=byOwner?null:await pocCounts(data.source);
-      $("mini-source").textContent=(data.source==="demo"?"演示台账":data.name)+" · 截至 "+data.as_of;
+      const source=(data.source==="demo"?"演示台账":data.name)+" · 截至 "+data.as_of;
       const groups=new Map();
       for(const p of rows){
         for(const o of p.owners.length?p.owners:[null]){
@@ -112,6 +110,7 @@
       const reset=()=>{search.value=status.value="";draw();};
       function draw() {
         const q=search.value.trim().toLowerCase();
+        $("mini-source").textContent=source+(q||status.value?" · 指标卡显示全台账，筛选仅影响列表":"");
         if (byOwner) {
           const items=[...groups.values()].filter(({owner:o})=>!status.value||status.value===(!o?"empty":o.matched?"linked":"check"))
             .map(g=>({...g,partners:!q||ownerMatches(g.owner,q)?g.partners:g.partners.filter(p=>partnerMatches(p,q))}))
@@ -281,5 +280,24 @@
       await load();
     }catch(err){fail(err);}
   }
-  XF.compactTables={partners,productivity};
+  async function evidence(domain) {
+    const page=domain==="hr"?"hr-efficiency.html":"pt-cockpit.html";
+    const pending=XF.api(domain+"/evidence",Object.fromEntries(params));
+    shell(domain,page+"?sheet="+params.get("sheet"),"问题明细",pending,"");
+    XF.agent.register(page,{getState:()=>({sheet:params.get("sheet")})});
+    try {
+      const d=await pending;
+      document.title=d.title+" · xBoss";
+      $("mini-source").textContent=(d.source==="demo"?"演示台账":d.name)+" · 截至 "+d.as_of;
+      $("mini-title").textContent=d.title+" · "+d.rows.length+" 条";
+      $("mini-note").textContent="按提问或图表所选范围显示。横线表示未填报或不适用。";
+      paginate(d.rows,d.headers.map(esc),row=>"<tr>"+row.map(value=>
+        "<td>"+esc(typeof value==="number"?amount(value):value||"—")+"</td>").join("")+"</tr>");
+    } catch(err) { fail(err); }
+    finally { ready(); }
+  }
+  const hr=location.pathname.endsWith("/hr-efficiency.html");
+  if (params.has("sheet")) evidence(hr?"hr":"partner");
+  else if (hr) productivity();
+  else partners();
 })();
