@@ -30,14 +30,7 @@ def _directory(source, workspace):
     # The newest contract supplies the display name. Use the code even for homonyms.
     if (source.source == 'mock') != (workspace == 'demo'):
         return {}
-    rows = source.query('customer_code,customer_name,rep_office,sub_industry', {}, '''
-        WHERE contract_no IN (
-            SELECT contract_no FROM (
-                SELECT contract_no, row_number() OVER (
-                    PARTITION BY customer_code ORDER BY period DESC, contract_no DESC
-                ) AS newest FROM sales
-            ) WHERE newest=1
-        ) ORDER BY customer_code''')
+    rows = source.directory.values()
     return {'c:' + r['customer_code']: dict(name=r['customer_name'], code=r['customer_code'],
                                           office=r['rep_office'], industry=r['sub_industry']) for r in rows}
 

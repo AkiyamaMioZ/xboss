@@ -71,4 +71,4 @@
       </div>
     </section>`;
   document.dispatchEvent(new CustomEvent("xf:ready"));
-})();
+})().catch(XF.salesError);

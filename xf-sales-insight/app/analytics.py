@@ -29,7 +29,7 @@ GROUPS = {'product_name': '产品', 'customer_name': '客户', 'project_name': '
           'sub_industry': '行业', 'product_seg': '产品段', 'report_item_l2': '报表项'}
 DIMS = set(LABELS) - {'amount_cny'}
 WHERES = DIMS | {'period_from', 'period_to', 'q', 'amount_min', 'amount_max'}
-PATHS = {'meta', 'kpi', 'agg', 'dist', 'customers', 'customer', 'contract', 'records', 'export'}
+PATHS = {'meta', 'kpi', 'unit_yoy', 'agg', 'dist', 'customers', 'customer', 'contract', 'records', 'export'}
 
 
 def _shift(period, months):
@@ -191,20 +191,82 @@ class _Snapshot:
                           f'ORDER BY {order},contract_no {limit}')
 
     @cached_property
-    def customer_labels(self):
-        """When names are not one-to-one, use stable codes throughout the comparison."""
-        names, codes = defaultdict(set), defaultdict(set)
+    def directory(self):
+        """Latest contract supplies display attributes only. Never rewrite historical rows."""
+        rows = self.query('customer_code,customer_name,rep_office,sub_industry,sub_industry_detail', {}, '''
+            WHERE contract_no IN (
+                SELECT contract_no FROM (
+                    SELECT contract_no, row_number() OVER (
+                        PARTITION BY customer_code ORDER BY period DESC, contract_no DESC
+                    ) AS newest FROM sales
+                ) WHERE newest=1
+            ) ORDER BY customer_code''')
+        return {r['customer_code']: r for r in rows}
+
+    @cached_property
+    def aliases(self):
+        names = defaultdict(set)
         for r in self.query('DISTINCT customer_code,customer_name', {}):
             names[r['customer_code']].add(r['customer_name'])
-            codes[r['customer_name']].add(r['customer_code'])
+        return names
+
+    @cached_property
+    def customer_labels(self):
+        """When names are not one-to-one, use stable codes throughout the comparison."""
+        names, codes = self.aliases, defaultdict(set)
+        for code, aliases in names.items():
+            for name in aliases:
+                codes[name].add(code)
         if all(len(v) == 1 for v in names.values()) and all(len(v) == 1 for v in codes.values()):
             return {}
         labels = {}
         for code, aliases in names.items():
             # A renamed customer keeps the same identity across accounting periods.
-            name = next(iter(aliases)) if len(aliases) == 1 else '客户'
+            name = self.directory[code]['customer_name']
             labels[code] = f'{name}（{code}）' if len(aliases) > 1 or len(codes[name]) > 1 else name
         return labels
+
+    def grouped(self, dims, filters):
+        # A display name is an attribute of the customer, never a second identity.
+        if 'customer_name' not in dims:
+            return self.agg(dims, filters)
+        if len(dims) > 3 or len(set(dims)) != len(dims):
+            raise ValueError('请指定一至三个不同的经营维度')
+        keys = list(dict.fromkeys('customer_code' if d == 'customer_name' else d for d in dims))
+        rows = self.agg(keys, filters)
+        for r in rows:
+            code = r['customer_code']
+            r['customer_name'] = self.customer_labels.get(code, self.directory[code]['customer_name'])
+        return rows
+
+    @cached_property
+    def all_amount(self):
+        return self.totals({})['amount']
+
+    def customers(self, params, get):
+        rows = self.agg(['customer_code'], params)
+        search, industry = get('search').strip().casefold(), get('industry')
+        matches = []
+        for rank, row in enumerate(rows, 1):
+            code = row['customer_code']
+            info = self.directory[code]
+            if industry and info['sub_industry'] != industry:
+                continue
+            if search and search not in code.casefold() and not any(search in n.casefold() for n in self.aliases[code]):
+                continue
+            matches.append(dict(row, rank=rank, customer_name=info['customer_name'], sub_industry=info['sub_industry']))
+        sort = get('sort', 'amount')
+        if sort not in ('amount', 'customer_name', 'cnt'):
+            raise ValueError('无效的客户排序列')
+        matches.sort(key=lambda r: r[sort], reverse=get('dir') != 'asc')
+        if get('size'):
+            size = max(1, min(200, int(get('size'))))
+            start = (max(1, int(get('page', 1))) - 1) * size
+            page = matches[start:start+size]
+        else:
+            top = max(int(get('top', 0)), 0)
+            page = matches[:top] if top else matches
+        return dict(rows=page, total=len(matches), revision=self.revision)
 
     @cached_property
     def meta(self):
@@ -261,20 +323,41 @@ def sales(path, params):
         v = params.get(key, default)
         return v[0] if isinstance(v, list) and v else v
 
+    if path == 'export' and not get('revision'):
+        raise ValueError('导出需要明细的数据版本，请重新查询后再导出')
+    if 'revision' in params and params['revision'] not in (db.revision, [db.revision]):
+        raise ValueError('销售数据已更新，请重新打开分析并核对明细')
     if path == 'meta':
         return db.meta
-    if path == 'kpi':
+    if path in ('kpi', 'unit_yoy'):
         start, end = get('period_from', db.periods[0]), get('period_to', db.latest)
         prev = dict(params, period_from=_shift(_period(start), -12), period_to=_shift(_period(end), -12))
         if start > end:
             raise ValueError('开始会计期须早于或等于结束会计期')
         complete = _complete(db, dict(period_from=start, period_to=end)) and _complete(db, prev)
+        if path == 'unit_yoy':
+            scope = dict(params, period_from=start, period_to=end)
+            if complete:
+                current, previous, parts = _comparison(db, scope, 'bu_lv2', 'yoy')
+            else:
+                current, previous = db.totals(scope)['amount'], None
+                parts = [dict(name=r['bu_lv2'], cur=r['amount'], ly=None, cnt=r['cnt'])
+                         for r in db.agg(['bu_lv2'], scope)]
+            rows = [dict(k=r['name'], cur=r['cur'], prev=r['ly'], g=_rate(r['cur'], r['ly']),
+                         prior_only=not r['cnt']) for r in parts]
+            rows.sort(key=lambda r: (r['g'] is None, r['g'] or 0, r['k']))
+            return dict(current=current, previous=previous, rate=_rate(current, previous), rows=rows)
         return {'current': db.totals(params), 'previous': db.totals(prev) if complete else None}
-    if path in ('agg', 'customers'):
-        dims = get('dims').split(',') if path == 'agg' else ['customer_code', 'customer_name', 'sub_industry']
-        rows = db.agg(dims, params)
+    if path == 'customers':
+        return db.customers(params, get)
+    if path == 'agg':
+        dims = get('dims').split(',')
+        rows = db.grouped(dims, params)
         top = max(int(get('top', 0)), 0)
-        return {'rows': rows[:top] if top else rows}
+        result = {'rows': rows[:top] if top else rows}
+        if top and 'customer_code' in dims:
+            result['total_amount'] = db.totals(params)['amount']
+        return result
     if path == 'dist':
         buckets = ['50万以下', '50–100万', '100–500万', '500–1000万', '1000–5000万', '5000万以上']
         rows = [dict(bucket=b, amount=0, cnt=0) for b in buckets]
@@ -295,20 +378,24 @@ def sales(path, params):
         size = max(1, min(200, int(get('size', 20))))
         page = max(1, min(10**9, int(get('page', 1))))
         rows = db.records(params, order, f'LIMIT {size} OFFSET {(page-1)*size}')
-        return {'rows': rows, 'total': db.totals(params)}
+        return {'rows': rows, 'total': db.totals(params), 'revision': db.revision}
     if path == 'customer':
         code = get('code')
-        filters = {'customer_code': code}
+        scope = {key:params[key] for key in ('period_from', 'period_to', 'bu_lv1', 'rep_office') if key in params}
+        filters = dict(scope, customer_code=code)
         records = db.records(filters) if code else []
         if not records:
             return {'info': None}
-        info = {k: records[0][k] for k in ['customer_name', 'customer_code', 'sub_industry', 'sub_industry_detail']}
+        info = dict(db.directory[code])
         info.update(first_period=records[-1]['period'], last_period=records[0]['period'],
                     bu_lv2s=','.join(sorted({r['bu_lv2'] for r in records})),
                     rep_offices=','.join(sorted({r['rep_office'] for r in records})))
         def by(key):
             return [dict(k=r[key], amount=r['amount'], cnt=r['cnt']) for r in db.agg([key], filters)]
-        return dict(info=info, totals=db.totals(filters), trend=by('period'), product_seg=by('product_seg'),
+        totals = db.totals(filters)
+        denominator = db.totals(scope)['amount'] if scope else db.all_amount
+        return dict(info=info, totals=totals, share=totals['amount']/denominator if denominator else None,
+                    trend=by('period'), product_seg=by('product_seg'),
                     report_item=by('report_item_l2'), contracts=records)
     if path == 'contract':
         no = get('no')
@@ -345,10 +432,26 @@ def _percent(rate):
     return '无可比基数' if rate is None else f'{rate:.2%}'
 
 
-def _detail(filters):
+def revenue_scope(meta, filters):
+    """Intersect the selected report items with identifiable revenue accounts."""
+    items = meta['options']['report_item_l2']
+    selected = filters.get('report_item_l2', items)
+    if isinstance(selected, str):
+        selected = [selected]
+    included = [item for item in items if item in selected and item.endswith('收入')
+                and not re.search('成本|费用|非收入|未确认收入|待确认收入|递延收入', item)]
+    if not included:
+        raise ValueError('当前范围未识别到收入科目，请核对报表项或明确查询报告金额。')
+    if included == items and 'report_item_l2' not in filters:
+        return filters
+    return dict(filters, report_item_l2=included[0] if len(included) == 1 else included)
+
+
+def _detail(filters, db):
+    version = {'revision': db.revision} if db.source == 'csv' else {}
     if filters.get('contract_no'):
-        return 'contract.html?' + urlencode({'no': filters['contract_no']})
-    return 'detail.html?' + urlencode(filters, doseq=True)
+        return 'contract.html?' + urlencode({'no': filters['contract_no'], **version})
+    return 'detail.html?' + urlencode({**filters, **version}, doseq=True)
 
 
 def summary(db=None):
@@ -532,7 +635,7 @@ def drill(subject):
         name = part['name']
         selected = _row_filter(group, part)
         filters = dict(filt, **selected)
-        part['detail_url'] = _detail(filters if part['cnt'] else dict(previous, **selected))
+        part['detail_url'] = _detail(filters if part['cnt'] else dict(previous, **selected), db)
         nxt = _next(group, filters)
         part['subject'] = dict(subject, filters=filters, group=nxt, dim=nxt, value=name,
                                title=f'{name}的{GROUPS[nxt]}表现如何？') if nxt else None
@@ -545,9 +648,9 @@ def drill(subject):
                           source=dict(page=page, url=url)))
         return fid
 
-    detail = _detail(filt)
+    detail = _detail(filt, db)
     fact('本期报告金额', cur, detail, '按当前筛选汇总报告金额（人民币）')
-    fact(previous_label + '金额', prev, _detail(previous) if prev is not None else detail,
+    fact(previous_label + '金额', prev, _detail(previous, db) if prev is not None else detail,
          _month(previous['period_from']) + ' 至 ' + _month(previous['period_to']) if prev is not None else '对比期缺少数据')
     sign = '+' if delta is not None and delta > 0 else ''
     fact(label + '变动额', delta, detail, '本期报告金额减对比期报告金额', sign + _money(delta))
@@ -624,13 +727,13 @@ def answers(d):
         change = label + '变动 ' + facts['F3'] + '。'
     if 'point' in hints:
         point = hints['point']
-        title = point['name'] + '的收入占比'
+        title = point['name'] + '的金额占比'
         growth = cur + point['name'] + '本期金额 ' + facts[point['amount']]
         growth += '，占比 ' + facts[point['share']] + '。' if 'share' in point else '。本期总额为零，无法计算占比。'
     elif 'gain' in hints:
         g = hints['gain']
         title = g['name'] + '占比提升最多'
-        growth = cur + g['name'] + '收入占比' + label + '变动 ' + facts[g['id']] + '。'
+        growth = cur + g['name'] + '金额占比' + label + '变动 ' + facts[g['id']] + '。'
     elif 'growth' in hints:
         g = hints['growth']
         title = g['name'] + '增量最大'
@@ -652,7 +755,7 @@ def answers(d):
     elif 'loss' in hints:
         r = hints['loss']
         rtitle = r['name'] + '占比回落最多'
-        risk = change + r['name'] + '收入占比' + label + '变动 ' + facts[r['id']] + '。占比下降可能受其他业务放量影响，需结合金额判断。'
+        risk = change + r['name'] + '金额占比' + label + '变动 ' + facts[r['id']] + '。占比下降可能受其他业务放量影响，需结合金额判断。'
     elif 'risk' in hints:
         r = hints['risk']
         rtitle = '留意' + r['name'] + '的回落'
@@ -660,7 +763,7 @@ def answers(d):
         risk = change + losses + r['name'] + '变动 ' + facts[r['id']] + '，是最大的负向贡献。'
     elif 'share' in hints:
         r = hints['share']
-        rtitle = '关注收入集中度'
+        rtitle = '关注金额集中度'
         risk = r['name'] + '占本期金额的 ' + facts[r['id']] + '。请核对大额项目是否集中确认，再判断后续可持续性。'
     else:
         rtitle = '先核对数据覆盖范围'
@@ -678,9 +781,16 @@ def candidates(db=None):
     db = db or _data()
     p = db.latest
     out = []
+    base = dict(period_from=p, period_to=p)
+    try:
+        revenue = revenue_scope(db.meta, base)
+    except ValueError:
+        revenue = None
 
     def add(group, compare, kind, weight, prompt, **extra):
-        filt = dict(period_from=p, period_to=p, **extra)
+        if revenue is None and kind != 'amount':
+            return
+        filt = dict(base if kind == 'amount' else revenue, **extra)
         cur, prev, rows = _comparison(db, filt, group, compare)
         if not rows:
             return
@@ -727,7 +837,7 @@ def candidates(db=None):
                         text=prompt, why=title, evidence=evidence, anomaly=anomaly, period=p, ask=prompt,
                         num=num, note=_month(p), detail=title + '。可对照合同明细核实构成。',
                         link=dict(page='detail.html', label='合同明细', params={**(filt if hit['cnt'] else _previous(filt, compare)),
-                                                                     **_row_filter(group, hit)})))
+                                                                      **_row_filter(group, hit), 'revision': db.revision})))
 
     add('product_name', 'mom', 'fall', .94, '哪个产品拖累了本月收入？')
     add('customer_name', 'yoy', 'rise', .90, '哪些客户贡献了最多同比增量？')
@@ -738,11 +848,10 @@ def candidates(db=None):
     add('report_item_l2', 'mom', 'fall', .71, '哪些报表项的收入环比减少？')
 
     # A scoped question preserves all three accounting filters while drilling.
-    base = dict(period_from=p, period_to=p)
-    _, _, offices = _comparison(db, base, 'rep_office', 'mom')
+    offices = _comparison(db, revenue, 'rep_office', 'mom')[2] if revenue else []
     if offices:
         office = offices[0]['name']
-        by_item = db.agg(['report_item_l2'], {**base, 'rep_office': office})
+        by_item = db.agg(['report_item_l2'], {**revenue, 'rep_office': office})
         if by_item:
             item = by_item[0]['report_item_l2']
             add('customer_name', 'mom', 'fall', .79, f'{office}哪些客户的{item}环比减少？',

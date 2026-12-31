@@ -167,8 +167,17 @@ class Poc(unittest.TestCase):
                actual_ttft='1000.01',speed='1200',actual_speed='1200',quality='90',actual_quality='0',matched='是')
         self.item['scenes']=[s,dict(s,measured='16'),dict(s,matched='否'),dict(scene='第二部门'),
                              dict(s,actual_ttft='980',actual_quality='91')]
+        with self.assertRaisesRegex(ValueError,'量化场景'):
+            self.post('poc/preview',record=self.item)
+        # A historical manual conclusion remains visible but cannot enter verified totals.
+        self.item['run']['result']='未通过'
         self.save(self.item)
+        with learning._db(True) as cx:
+            raw=json.loads(cx.execute('SELECT record FROM crm_pocs').fetchone()[0])
+            raw['run']['result']='通过'
+            cx.execute('UPDATE crm_pocs SET record=?',(json.dumps(raw),))
         obj=self.get()['records'][0]
+        self.assertFalse(obj['verified_pass'])
         result=obj['survey']
         self.assertEqual((result['failed'],result['passed'],result['incomplete']),(2,1,2))
         first,low,mismatch,empty,last=result['scenarios']
@@ -285,6 +294,55 @@ class Poc(unittest.TestCase):
         self.assertEqual(self.post('poc/preview',csv=csv)['skipped'],['A'])
         with self.assertRaises(ValueError):
             self.post('poc/preview',csv=csv.replace('登录成功','登录出错'))
+
+    def test_acceptance_needs_approval_execution_and_actual_evidence(self):
+        for overrides, tests in [({'stage':'待调研','decision':'不予投入'}, []),
+                                 ({'stage':'待调研'}, self.item['tests']), ({}, []),
+                                 ({}, [dict(metric='接口',verdict='通过')])]:
+            with self.subTest(overrides=overrides, tests=tests), self.assertRaises(ValueError):
+                self.post('poc/preview', record=dict(self.item, run=dict(self.item['run'],**overrides), tests=tests))
+        with self.assertRaises(ValueError):
+            self.post('poc/preview', csv='POC编号,项目名称,机会点编码,阶段,投入决策,技术结论,实际验证日\n'
+                      'P,接口,X1,待调研,不予投入,通过,2026-05-01')
+        self.save(self.item)
+        with learning._db(True) as cx:
+            record = json.loads(cx.execute('SELECT record FROM crm_pocs').fetchone()[0])
+            record['run'].update(stage='待调研', decision='不予投入')
+            record['tests'] = []
+            cx.execute('UPDATE crm_pocs SET record=?',(json.dumps(record),))
+        data = self.get()
+        self.assertEqual(data['records'][0]['run']['result'], '通过')
+        self.assertFalse(data['records'][0]['verified_pass'])
+        self.assertEqual(data['stats']['passed'], 0)
+        self.assertEqual((data['stats']['verdicts'], data['stats']['unverified']), (0,1))
+        self.assertFalse(data['rows'][0]['passed'])
+        self.assertIsNone(data['rows'][0]['weighted'])
+
+    def test_unmeasured_target_prevents_pass_even_with_an_older_indicator(self):
+        self.item['scenes'] = [dict(scene='接口', concurrency='64')]
+        with self.assertRaisesRegex(ValueError, '量化场景'):
+            self.post('poc/preview', record=self.item)
+        self.item['scenes'][0].update(measured='64', matched='是')
+        self.save(self.item)
+        self.assertTrue(self.get()['records'][0]['verified_pass'])
+
+    def test_resource_conflict_survives_office_filter_without_leaking_totals(self):
+        other = self.post('customer', name='新客户', office='成都')['customer']
+        self.post('deal', **dict(self.deal, code='X2', customer=other))
+        self.item['run'].update(stage='测试中',result='待验证',finished='',accepted='待确认')
+        self.item['resources'][0].update(from_day='2026-06-01',to_day='2026-06-07')
+        self.save(self.item)
+        self.item['run'].update(code='PC2',deal='X2')
+        self.save(self.item)
+        for office, conflict in [('武汉','PC2'), ('成都','PC1')]:
+            data=self.get(office=[office])
+            row,=data['records']
+            self.assertEqual(row['conflicts'], [[conflict]])
+            self.assertEqual(data['stats']['projects'],1)
+            self.assertIn('资源排期重叠', self.get('poc/summary', office=[office])['alerts'][0]['flags'])
+        self.item['resources'][0].update(returned='2026-06-01')
+        self.save(self.item,True)
+        self.assertEqual(self.get(office=['武汉'])['records'][0]['conflicts'], [[]])
 
     def test_shared_account_grade_preview_and_resource_conflicts(self):
         self.post('deal',**dict(self.deal,code='X2'))

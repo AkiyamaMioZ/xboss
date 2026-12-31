@@ -33,6 +33,9 @@ def calculate(obj, today):
         c['source'] = ('最近一次任务实测' if original is not s else '历史场景实测'
                        if any(s[k] for k in ('measured','actual_ttft','actual_speed','actual_quality')) else '调研目标')
     flags = [f['title'] for f in survey['findings'] if f['urgent']]
+    problem = poc_tasks.acceptance_problem(obj, progress, survey, today)
+    if problem:
+        flags.insert(0, '验收依据待核对')
     if progress['overdue']:
         flags.append('任务逾期')
     if progress['failed']:
@@ -75,6 +78,7 @@ def calculate(obj, today):
     if r['release'] == '使用中' and r['stage'] in STAGES[-2:]:
         flags.append('资源待释放')
     return dict(planned=planned, actual=actual, unreported=len(lines)-len(booked), flags=flags,
+                acceptance_problem=problem, verified_pass=r['result']=='通过' and not problem,
                 survey=survey, progress=progress)
 
 
@@ -91,17 +95,12 @@ def evaluate(terms, planned, actual):
                 overrun=(actual-planned)/planned if planned and actual is not None else None)
 
 
-def summary(records, deals, customers, today):
-    groups, employees, partners = defaultdict(list), {}, {}
+def _resource_conflicts(records, today):
+    """Equipment and employees are shared across offices within one workspace."""
     busy = defaultdict(list)
     for obj in records:
         r = obj['run']
-        obj.update(calculate(obj, today))
         obj['conflicts'] = [[] for _ in obj['resources']]
-        groups[r['deal']].append(obj)
-        if r['stage'] in STAGES[-2:]:
-            obj['flags'] = [f for f in obj['flags'] if f in ('资源超支', '资源待释放','设备归还逾期')
-                            or (f=='实测存在缺口' and r['result']=='通过')]
         if r['release']!='已释放' and (r['stage'] in STAGES[3:7] or r['release']=='使用中'):
             for idx,line in enumerate(obj['resources']):
                 start,end = line['from_day'] or r['start'],line['to_day'] or r['end']
@@ -120,10 +119,21 @@ def summary(records, deals, customers, today):
                     key = that['run']['code']
                     if key not in this['conflicts'][pos]:
                         this['conflicts'][pos].append(key)
-                for obj in (other, current):
-                    if '资源排期重叠' not in obj['flags']:
-                        obj['flags'].append('资源排期重叠')
             scheduled.append((end,current,idx))
+
+
+def summary(records, deals, customers, today, *, workspace_records=None):
+    _resource_conflicts(records if workspace_records is None else workspace_records, today)
+    groups, employees, partners = defaultdict(list), {}, {}
+    for obj in records:
+        r = obj['run']
+        obj.update(calculate(obj, today))
+        groups[r['deal']].append(obj)
+        if r['stage'] in STAGES[-2:]:
+            obj['flags'] = [f for f in obj['flags'] if f in ('资源超支', '资源待释放','设备归还逾期','验收依据待核对')
+                            or (f=='实测存在缺口' and r['result']=='通过')]
+        if any(obj['conflicts']):
+            obj['flags'].append('资源排期重叠')
     rows = []
     for code, items in groups.items():
         deal = deals[code]
@@ -133,14 +143,12 @@ def summary(records, deals, customers, today):
         calc = evaluate(t, planned, actual)
         eligible = [o for o in items if o['run']['stage']!='已终止' and
                     (not deal['closed'] or (o['run']['finished'] or o['run']['start'])<=deal['closed'])]
-        passed = bool(eligible) and all(o['run']['result']=='通过' and not o['progress']['critical']
-                                       and not o['survey']['failed']
-                                       for o in eligible)
+        passed = bool(eligible) and all(o['verified_pass'] for o in eligible)
         active = [o for o in items if o['run']['stage'] not in STAGES[-2:] and o['run']['stage']!='已暂停']
         if deal['outcome'] == 'open':
             for o in items:
                 r = o['run']
-                if r['result']=='通过' and (date.fromisoformat(today)-date.fromisoformat(r['finished'])).days > 60:
+                if o['verified_pass'] and (date.fromisoformat(today)-date.fromisoformat(r['finished'])).days > 60:
                     o['flags'].append('通过超 60 天未签约')
                 if o in active and calc['gain'] is not None and calc['gain'] < 0:
                     o['flags'].append('预计增量收益为负')

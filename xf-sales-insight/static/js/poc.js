@@ -59,12 +59,13 @@
       const amount=activeDeals.filter(r=>r.amount!=null);
       const closed=dealsInView.filter(r=>r.outcome!=="open");
       const won=closed.filter(r=>r.outcome==="won").length;
-      const tested=projects.filter(o=>o.run.result!=="待验证");
+      const tested=projects.filter(o=>o.run.result!=="待验证"&&!o.acceptance_problem);
+      const unverified=projects.filter(o=>o.acceptance_problem).length;
       const stats=`<section class="mini-stats" aria-live="polite">
         ${kpi("进行中 POC",open.length+" 个",projects.length+" 个项目 · "+customers.size+" 家客户")}
         ${kpi("在跟商机 · 万元",wan(sum(amount,"amount")),amount.length+" / "+activeDeals.length+" 笔已填金额")}
         ${kpi("已报投入 · 万元",wan(sum(projects,"actual")),projects.reduce((n,r)=>n+r.unreported,0)+" 项资源未填实际")}
-        ${kpi("技术通过率",rate(tested.filter(o=>o.run.result==="通过").length,tested.length),tested.length+" 个项目已有结论")}
+        ${kpi("技术通过率",rate(tested.filter(o=>o.verified_pass).length,tested.length),tested.length+" 个结论已核验"+(unverified?" · "+unverified+" 个待核验":""))}
         ${kpi("商机转订单率",rate(won,closed.length),won+" / "+closed.length+" 笔已结案商机")}
         </section>`;
       const flagged=projects.filter(o=>o.flags.length).sort((a,b)=>b.flags.length-a.flags.length);
@@ -152,7 +153,7 @@
             <td>${pay}<small class="${due?"pc-warn":""}">${t.purchase||"采购待定"}</small></td>
             <td>${esc(who(t))}<small>${esc(r.manager||t.pm||"产品经理待补")}</small></td>
             <td>${tag(r.stage)}<small>${p.total?p.passed+" / "+p.total+" 项通过":"未建任务"}</small></td>
-            <td>${r.result}<small>${status(d,t)}</small></td>
+            <td>${o.acceptance_problem?"待核验":r.result}<small>${status(d,t)}</small></td>
             <td>${o.flags.length?`<span class="pc-warn" title="${esc(o.flags.join(" · "))}">${esc(o.flags[0])}${o.flags.length>1?" ＋"+(o.flags.length-1):""}</span>`:"—"}
             <small>${esc(r.next||o.recommendation[0])}</small></td>
             <td>${button("detail","详情",r.code)}${button("edit","编辑",r.code)}</td></tr>`;

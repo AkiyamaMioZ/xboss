@@ -170,8 +170,8 @@
         <div class="drill-charts">${trendChart(d)}${contributions(d)}</div>`;
       el.querySelector(".drill-sub").title = el.querySelector(".drill-sub").textContent;
       const hint = el.querySelector('[data-a="customers"]');
-      if (d.subject.filters?.customer_name) {
-        hint.textContent = d.subject.filters.project_name ? "逐笔查看合同明细" : "哪些项目的收入变化最大？";
+      if (d.subject.filters?.customer_name || d.subject.filters?.customer_code) {
+        hint.textContent = d.subject.filters.project_name ? "逐笔查看合同明细" : "哪些项目的报告金额变化最大？";
       }
       const rows = el.querySelector(".dc-rows"), pager = el.querySelector(".dc-page");
       // 一次滚动整数行，当前视口内看不完的客户、合同也可用鼠标翻页。

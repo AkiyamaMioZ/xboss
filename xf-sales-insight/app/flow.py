@@ -104,7 +104,8 @@ def _identifiers(text, meta, filters):
         else:
             if contract:
                 raise ValueError('请一次指定一个合同号')
-            records = analytics.sales('records', {'contract_no': [token, token.upper()], 'size': ['2']})['rows']
+            records = analytics.sales('records', {'contract_no': [token, token.upper()], 'size': ['2'],
+                                                   'revision': meta['revision']})['rows']
             if len(records) != 1:
                 raise ValueError('未找到唯一匹配的合同号，请核对合同明细')
             contract = records[0]
@@ -166,6 +167,10 @@ def _amounts(text, filters):
     return remaining, bool(bounds)
 
 
+def _expand_month_range(text):
+    return re.sub(r'(?<!\d)(\d{1,2})(' + _RANGE + r')(?=\d{1,2}月)', r'\1月\2', text)
+
+
 def _periods(text, latest, filters):
     """Change only explicitly mentioned periods. Never silently ignore a bad month."""
     recent = re.search(r'(?:近|过去)([\d一二两三四五六七八九十]+)个?月', text)
@@ -181,7 +186,7 @@ def _periods(text, latest, filters):
     if re.search(r'季度|[一二三四五六七八九十]+月|[Qq]\d|近.*[年月周天日]|下个月|下月|明年|月\d+日|\d{4}[-/.]\d{1,2}[-/.]\d{1,2}(?!\d)', text):
         raise ValueError('请用会计月份或月份范围，例如 2026年10月至11月')
     # "10-11月" and "10月到11月" follow the same path.
-    text = re.sub(r'(?<!\d)(\d{1,2})(' + _RANGE + r')(?=\d{1,2}月)', r'\1月\2', text)
+    text = _expand_month_range(text)
     year = filters['period_to'][:4]
     if '今年' in text:
         year = latest[:4]
@@ -242,7 +247,7 @@ def _entities(text, meta, filters):
     positions = {}
     explicit = {}
     for word, key, value in sorted(values, key=lambda x: -len(x[0])):
-        if not word or word not in text:
+        if not word or word not in text or word in ('收入', '销售额', '报告金额'):
             continue
         if word in aliases and (word in collisions or len(aliases[word]) != 1):
             raise ValueError('简称不唯一，请指定完整的代表处或业务名称')
@@ -262,15 +267,35 @@ def _entities(text, meta, filters):
             for child in _CHILDREN.get(key, ()):
                 filters.pop(child, None)
     for key, value in explicit.items():
-        if key == 'customer_name' and meta.get('customer_labels'):
-            codes = analytics.sales('agg', {'customer_name': [value], 'dims': ['customer_code']})['rows']
-            if len(codes) != 1 or meta['customer_labels'].get(codes[0]['customer_code']) != value:
-                raise ValueError('客户名称与编码不是一一对应，请使用客户编码查询')
         if filters.get(key) != value:
             for child in _CHILDREN.get(key, ()):
                 filters.pop(child, None)
     filters.update(explicit)
     return text, sorted(explicit, key=positions.get)
+
+
+# Once dates, bounds, IDs and named entities have been resolved, only query
+# vocabulary may remain. Unmatched business names must never widen the scope.
+_QUERY_WORDS = re.compile(
+    r'近[一二两三四五六七八九十\d]+个?月|过去[一二两三四五六七八九十\d]+个?月|'
+    r'\d{4}年|上上?个?月|这个月|本月|本期|当月|今年|去年|全年|[上下]半年|累计|同期|'
+    r'报告金额|销售额|销售|营业收入|营收|收入|金额|签约|产出|业绩|合同|单笔|每一笔|逐笔|明细|'
+    r'经营单元|业务线|报表项|客户|产品段?|项目|行业|代表处|地区|区域|部门|采购|'
+    r'同比|环比|变化率?|变动额?|增长率?|下降|降低|减少|下滑|下跌|回落|增加|提升|'
+    r'增量|增速|涨幅|降幅|幅度|下拉|拖累|拉动|贡献|带来|来源|占比|比例|风险|趋势|'
+    r'合计|总计|总额|汇总|整体|情况|表现|排名|排行|排序|集中度|分布|构成|差异|'
+    r'从低到高|从高到低|最大|最小|最多|最少|最高|最低|最快|最慢|'
+    r'哪[些个家笔类一]*|为什么|什么|怎么|多少|如何|怎样|有何|几家|原因|'
+    r'请问|麻烦|帮我|给我|一下|查询|查看|分析|对比|比较|展示|显示|列出|打开|'
+    r'然后|全部|所有|其他|其它|每个|不同|各[个家地]?|本公司|全公司|'
+    r'[请问想要我能否可先再只看查按分和与及的了呢吗是有为到至在比对把下个呀啊]|'
+    r'[\s，。？?！!、,；;：:~—–～-]+')
+
+
+def _check_query(rest, text):
+    unparsed = _QUERY_WORDS.sub('', _MONTH.sub(' ', _expand_month_range(rest)))
+    if unparsed:
+        raise ValueError(f'未识别“{text}”中的全部条件，请核对客户名称、编码或其他筛选条件。')
 
 
 def _subject(text, parent):
@@ -301,12 +326,24 @@ def _subject(text, parent):
     elif '环比' in compact:
         compare = 'mom'
     rest, named = _entities(compact, meta, filters)
+    _check_query(rest, text)
+    income = bool(re.search('收入|销售额|营收', rest)) or (
+        'report_item_l2' in named and filters['report_item_l2'].endswith('收入'))
     if (code and 'customer_name' in named) or (contract and 'contract_no' not in filters):
         raise ValueError('请单独指定客户名称、客户编码或合同号，避免筛选冲突')
+    if 'customer_name' in named and meta.get('customer_labels'):
+        # An unambiguous alias identifies the whole customer, including earlier names.
+        codes = analytics.sales('agg', {'customer_name': filters['customer_name'], 'dims': 'customer_code',
+                                        'revision': meta['revision']})['rows']
+        if len(codes) != 1:
+            raise ValueError('客户名称与编码不是一一对应，请使用客户编码查询')
+        code = codes[0]['customer_code']
+        filters.pop('customer_name')
+        filters['customer_code'] = code
     group = next((v for k, v in _GROUPS.items() if k in rest), '')
     if not group and re.search(r'明细|逐笔|每一笔', rest):
         group = 'contract_no'
-    if not (group or named or dated or contract or code or has_amount or re.search(
+    if not (group or named or dated or contract or code or has_amount or income or re.search(
             '收入|增长|下滑|销售|金额|同比|环比|产出|业绩|变化|签约|减少|下降|占比|趋势|回落|风险|明细|贡献|降幅|拖累|增量|去年同期', rest)):
         raise ValueError('请输入经营问题，例如“北京代表处哪些产品收入同比增长？”')
     target = None
@@ -315,7 +352,8 @@ def _subject(text, parent):
     elif '占比' in text and code and group in ('', 'customer_name'):
         group, target = 'customer_name', meta.get('customer_labels', {}).get(code)
         if not target:
-            names = analytics.sales('agg', {'customer_code': [code], 'dims': ['customer_name']})['rows']
+            names = analytics.sales('agg', {'customer_code': [code], 'dims': ['customer_name'],
+                                            'revision': meta['revision']})['rows']
             if len(names) != 1:
                 raise ValueError('该客户编码有多个名称，请先核对客户档案')
             target = names[0]['customer_name']
@@ -329,6 +367,8 @@ def _subject(text, parent):
         prior = parent.get('filters', {}).get(group)
         if isinstance(prior, list) and target in prior:
             filters[group] = prior
+    if income:
+        filters = analytics.revenue_scope(meta, filters)
     if not group:
         group = parent.get('group', 'product_name')
         if contract or has_amount:
@@ -398,7 +438,7 @@ def chat(body):
     if context.get('page') == 'customer.html' and context.get('page_state', {}).get('code'):
         parent['customer_code'] = context['page_state']['code']
     try:
-        subject = _subject(text, {'filters':parent} if parent else {})
+        subject = _subject(text, {'filters':parent, 'revision':context.get('revision')})
         d = analytics.drill(subject)
     except ValueError as exc:
         return dict(provider='rule',reply=str(exc))

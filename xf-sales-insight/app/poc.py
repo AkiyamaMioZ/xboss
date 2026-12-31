@@ -109,6 +109,8 @@ def _preview(data, body, deals, records, profiles, customers, accounts):
             obj = fields.parse(raw, deal, data['today'])
             poc_tasks.validate(obj,old,data['today'])
             info = metrics.calculate(obj, data['today'])
+            if info['acceptance_problem'] and old != obj:
+                raise ValueError(info['acceptance_problem'])
         except ValueError as e:
             raise ValueError(code+' '+str(e)) from e
         if shared and shared != obj['terms'] and not edit:
@@ -217,16 +219,17 @@ def dispatch(action, data, query, body):
     space = data['workspace']
     customers = {c['id']:c for c in data['customers']}
     office = body.get('office','') if action=='poc/analyze' else (query.get('office') or [''])[0]
-    deals = {d['code']:d for d in data['deals'] if not office or customers[d['customer']]['office']==office}
+    workspace_deals = {d['code']: d for d in data['deals']}
     if action=='poc/commit':
-        return _commit(data, body, deals)
+        return _commit(data, body, workspace_deals)
     with learning._db() as cx:
         _version(cx, data)
-        stored, profiles, accounts = _stored(cx, space, deals)
+        stored, profiles, accounts = _stored(cx, space, workspace_deals)
     if action=='poc/preview':
-        return _preview(data, body, deals, stored, profiles, customers, accounts)
-    records = list(stored.values())
-    totals = metrics.summary(records, deals, customers, data['today'])
+        return _preview(data, body, workspace_deals, stored, profiles, customers, accounts)
+    deals = {k:d for k,d in workspace_deals.items() if not office or customers[d['customer']]['office']==office}
+    records = [o for o in stored.values() if o['run']['deal'] in deals]
+    totals = metrics.summary(records, deals, customers, data['today'], workspace_records=stored.values())
     rows = totals['rows']
     alerts = [dict(code=o['run']['code'], flags=o['flags']) for o in records if o['flags']]
     if action=='poc/summary':

@@ -25,7 +25,7 @@
   // ---------- KPI ----------
   const unit = s => s.replace(/(亿|万|元)$/, "<small>$1</small>");
   const KPI_DEF = [
-    ["amount", "报告金额合计", "Revenue", v => unit(fmt.money(v)), true],
+    ["amount", "报告金额合计", "Reported Amount", v => unit(fmt.money(v)), true],
     ["contracts", "合同数", "Contracts", v => fmt.int(v) + "<small>个</small>"],
     ["customers", "最终客户数", "Customers", v => fmt.int(v) + "<small>家</small>"],
     ["avg", "平均合同金额", "Avg. Deal", v => unit(fmt.money(v))],
@@ -89,17 +89,26 @@
   function syncURL() {  // URL 即页面状态：Agent 上下文、撤销、分享都依赖它
     XF.replaceSalesURL("overview.html?" + XF.toQuery(Object.assign(filters(), { seg: state.segMode === "pct" ? "pct" : "" })));
   }
+  let request = 0;
   async function load() {
+    const ticket = ++request;
     document.getElementById("scope-text").textContent =
       `${fmt.periodRange(st.from, st.to)} · ${st.bu_lv1.length ? st.bu_lv1.join("、") : "全部经营单元"} · ${st.rep_office.length ? st.rep_office.join("、") : "全部代表处"}`;
     document.getElementById("to-detail").href = XF.detailURL(filters());
     syncURL();
     cards.forEach(c => c.item.loading(true));
     const c = ctx();
-    const [k, ...data] = await Promise.all([api("kpi", filters()), ...cards.map(x => x.m.load(c))]);
-    renderKpis(k);
-    cards.forEach((x, i) => { x.item.set(data[i]); x.item.loading(false); });
-    document.dispatchEvent(new CustomEvent("xf:ready"));
+    try {
+      const [k, ...data] = await Promise.all([api("kpi", filters()), ...cards.map(x => x.m.load(c))]);
+      if (ticket !== request) return;
+      renderKpis(k);
+      cards.forEach((x, i) => x.item.set(data[i]));
+      document.dispatchEvent(new CustomEvent("xf:ready"));
+    } catch (error) {
+      if (ticket === request) XF.salesError(error);
+    } finally {
+      if (ticket === request) cards.forEach(x => x.item.loading(false));
+    }
   }
 
   // ---------- Agent 页面适配器 ----------
@@ -122,5 +131,5 @@
   });
 
   setSegMode(state.segMode);
-  load();
-})();
+  await load();
+})().catch(XF.salesError);

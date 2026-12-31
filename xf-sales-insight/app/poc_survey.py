@@ -110,6 +110,8 @@ def recommendation(obj):
     """Explain the next decision with observable reasons. Never alter the user's decision."""
     r,t,p = obj['run'],obj['terms'],obj['progress']
     flags = obj['flags']
+    if obj['acceptance_problem']:
+        return ('核对验收依据', obj['acceptance_problem'])
     if r['stage'] in ('已完成','已终止'):
         return ('跟踪商业结果' if r['stage']=='已完成' else '复盘终止原因',
                 r['next'] or '复核客户反馈、资源释放和最终商机结果。')

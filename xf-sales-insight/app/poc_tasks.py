@@ -90,11 +90,9 @@ def validate(obj, old, today):
             raise ValueError('开展测试前需同意投入，并推进项目阶段至测试中')
         if r['finished'] and r['finished'] < max(a['tested_on'] for a in obj['attempts']):
             raise ValueError('技术结论日期不能早于最新测试，复测后请重新验收')
-    if tasks and r['result'] in ('通过','有条件通过'):
-        for key,t in tasks.items():
-            if not groups[key] or groups[key][-1]['judgment']!='通过':
-                if t['critical']=='是' or r['result']=='通过':
-                    raise ValueError('关键任务必须全部通过，非关键任务有缺口时请登记有条件通过并注明依据')
+    if r['result']!='待验证' and r['stage'] in ('已暂停','已终止') and (
+            not old or (old['run']['result'],old['run']['finished']) != (r['result'],r['finished'])):
+        raise ValueError('暂停或终止项目只能保留已有技术结论，不能新增验收')
     if r['result']=='有条件通过' and not r['reason']:
         raise ValueError('请填写有条件通过的依据与遗留问题')
 
@@ -119,10 +117,38 @@ def progress(obj, today):
                 attempts=len(obj['attempts']), repeats=len(obj['attempts'])-tested, advice=advice)
 
 
+def acceptance_problem(obj, progress, survey, today):
+    """Use the same evidence gate for new decisions and pre-existing ledger entries."""
+    r = obj['run']
+    if r['result'] == '待验证':
+        return ''
+    if r['decision'] != '同意投入' or r['stage'] not in EXECUTION | {'已暂停', '已终止'}:
+        return '登记技术结论前须同意投入并进入测试阶段'
+    if not r['finished'] or r['finished'] > today or r['finished'] < r['start'] or any(
+            trial['tested_on'] > r['finished'] for trial in obj['attempts']):
+        return '请核对实际验证日与最近一次实测日期'
+    if r['result'] not in ('通过', '有条件通过'):
+        return ''
+    if progress['total']:
+        if progress['critical'] or (r['result']=='通过' and progress['passed'] != progress['total']):
+            return '关键任务必须全部通过，非关键任务有缺口时请登记有条件通过并注明依据'
+        if not progress['passed']:
+            return '请先补充通过的任务实测记录'
+    elif not survey['passed'] and not any(
+            m['criteria'] and m['agreed']=='是' and m['ours'] and m['verdict']=='通过' for m in obj['tests']):
+        return '没有验收实测依据，请补充任务实测、达标场景或已确认标准的单项实测'
+    if r['result']=='通过':
+        if any(s['checks'] and s['status']!='已达标' for s in survey['scenarios']):
+            return '存在未达标或待核验的量化场景，请补充同口径实测后再登记通过'
+        if any(m['verdict']=='未通过' for m in obj['tests']):
+            return '存在未通过的验收指标，请核对实测结论'
+    return ''
+
+
 def stats(records, rows, deals):
     tasks = [t for o in records for t in o['progress']['items']]
     trials = [t for t in tasks if t['count']]
-    tested = [o for o in records if o['run']['result']!='待验证']
+    tested = [o for o in records if o['run']['result']!='待验证' and not o['acceptance_problem']]
     costs = [o['actual'] for o in records if o['actual'] is not None and not o['unreported']]
     periods = [(date.fromisoformat(o['run']['finished'])-date.fromisoformat(o['run']['start'])).days
                for o in tested if o['run']['stage']=='已完成' and o['run']['start']]
@@ -137,7 +163,8 @@ def stats(records, rows, deals):
                 budgets=len(budgets), tasks=len(tasks), attempts=sum(t['count'] for t in tasks),
                 repeats=sum(t['count']-1 for t in trials), tested=len(trials),
                 first_pass=sum(t['first']=='通过' for t in trials), repeated=sum(t['count']>1 for t in trials),
-                passed=sum(o['run']['result']=='通过' for o in tested), verdicts=len(tested),
+                passed=sum(o['verified_pass'] for o in tested), verdicts=len(tested),
+                unverified=sum(bool(o['acceptance_problem']) for o in records),
                 won=won, closed=len(closed), technical_closed=len(accepted),
                 technical_won=sum(d['outcome']=='won' for d in accepted),
                 mean_days=sum(periods)/len(periods) if periods else None, durations=len(periods),

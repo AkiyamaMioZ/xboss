@@ -150,6 +150,9 @@
               ["#partner", "伙伴台账"], ...(compact?[["#poc","POC 台账"]]:[]), ["#meetings", "会议纪要"], ["#history", "版本记录"]]
   };
   const salesPages = new Set([...salesItems.map(([href]) => href), "module.html", "contract.html"]);
+  const salesPage = salesPages.has(pageName);
+  let salesRevision = salesPage ? new URLSearchParams(location.search).get("revision") : null;
+  let externalSales = !!salesRevision;
   function insightURL(fields) {
     const sp = new URLSearchParams();
     for (const key of ["mode","period","office","id","revision","source","metric","window","basis","rule","op","value","key","also","topic","q","view"]) {
@@ -178,6 +181,7 @@
   function salesURL(url, from = origin) {
     const dest = new URL(url, location.href);
     if (dest.origin !== location.origin || !salesPages.has(dest.pathname.slice(1))) return url;
+    if (externalSales && salesRevision && !dest.searchParams.has("revision")) dest.searchParams.set("revision", salesRevision);
     for (const k of originKeys) if (from[k]) dest.searchParams.set("from_" + k, from[k]);
     return dest.pathname.slice(1) + dest.search + dest.hash;
   }
@@ -469,15 +473,41 @@
     });
     return sp.toString();
   }
+  function salesError(error) {
+    if (!salesPage || !error.message.includes("数据已更新")) throw error;
+    if (document.getElementById("sales-stale")) return;
+    const warning = document.createElement("div");
+    warning.id = "sales-stale";
+    warning.className = "card";
+    warning.setAttribute("role", "alert");
+    const latest = new URL(location.href);
+    latest.searchParams.delete("revision");
+    warning.innerHTML = `销售数据已更新，当前分析已过期。请重新核对筛选条件和金额。 <a class="btn" href="${esc(latest.href)}">打开最新数据</a>`;
+    document.querySelector("main").prepend(warning);
+    warning.scrollIntoView({block:"center"});
+  }
   async function api(path, params) {
-    const qs = toQuery(params);
+    const qs = toQuery(salesRevision ? {...params, revision:salesRevision} : params);
     const res = await fetch(`/api/${path}${qs ? "?" + qs : ""}`);
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || res.statusText);
+    if (!res.ok) {
+      const error = new Error(data.error || res.statusText);
+      if (salesPage && error.message.includes("数据已更新")) salesError(error);
+      throw error;
+    }
     return data;
   }
   let metaPromise = null;
-  function getMeta() { return metaPromise || (metaPromise = api("meta")); }
+  function getMeta() {
+    return metaPromise ||= api("meta").then(meta => {
+      if (salesPage) {
+        salesRevision = meta.revision;
+        externalSales = meta.source === "csv";
+        routeSales();
+      }
+      return meta;
+    });
+  }
 
   // ---------------- 筛选状态 <-> URL ----------------
   const SCALAR_KEYS = ["period_from", "period_to", "q", "amount_min", "amount_max", "customer_code", "project_name", "contract_no"];
@@ -833,6 +863,7 @@
     uid, track, post, ctx, noOrphan, tailNW,
     renderNav, MENU, compact, opsTabs, allOpsTabs, domainTabs, insightURL, salesURL, routeSales, replaceSalesURL, salesSourceLabel,
     api, getMeta, toQuery, filtersFromURL, detailURL, fmt, esc, shiftPeriod, delta,
+    salesError, get salesRevision() { return salesRevision; },
     readTheme, baseOption, catAxis, valAxis, Charts, colorMap, shades, mixColor, inkOn, nestedRing, periodControl, periodPresets,
     multiSelect, bindSort, downloadCSV, effectiveTheme, setTheme, MULTI_KEYS,
   };

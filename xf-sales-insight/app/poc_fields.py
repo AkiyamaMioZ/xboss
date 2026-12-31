@@ -224,8 +224,6 @@ def parse(raw, deal, today):
     for test in obj['tests']:
         if not test['metric'] or test['verdict'] != '待测' and not (test['criteria'] and test['ours']):
             raise ValueError('请填写验证指标，已测项目还需验收标准和我方实测结果')
-    if r['result'] == '通过' and any(a['verdict'] == '未通过' for a in obj['tests']) and not r['reason']:
-        raise ValueError('存在未通过的指标，请补充整体通过的依据')
     return obj
 
 

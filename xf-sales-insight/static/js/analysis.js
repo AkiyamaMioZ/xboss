@@ -5,8 +5,6 @@
   const meta = await XF.getMeta();
   const L = Object.fromEntries(meta.fields.map(f => [f.key, f.label]));
   const DIMS = meta.fields.filter(f => f.role === "dim").map(f => f.key);
-  const MAX_SERIES = 7; // 分类色只有 7 个，多出的系列并入“其他”
-  const OTHER = "其他";
 
   // 全部视图状态都从 URL 读取、并同步回 URL：Agent 跨页跳转和撤销都依赖这一点
   const sp = new URLSearchParams(location.search);
@@ -63,58 +61,19 @@
   paintControls();
 
   // ---------- 数据整形 ----------
-  let raw = [];
-  /** 把 agg 行整形为 {rows:[行值], cols:[系列值], cell(r,c), rowTotal(r)}，并折叠长尾 */
-  function shape() {
-    const m = st.measure;
-    const rowTot = new Map(), colTot = new Map();
-    raw.forEach(r => {
-      rowTot.set(r[st.dim], (rowTot.get(r[st.dim]) || 0) + r[m]);
-      if (st.split) colTot.set(r[st.split], (colTot.get(r[st.split]) || 0) + r[m]);
-    });
-    const pie = st.ctype === "pie";
-    const timeAxis = st.dim === "period" && !pie;   // 时间轴保持时间顺序、不折叠
-    const topN = pie ? MAX_SERIES - 1 : st.top;     // 饼图最多 6 块 + “其他”
-    let rows = [...rowTot.keys()];
-    if (timeAxis) rows.sort();
-    else rows.sort((a, b) => rowTot.get(b) - rowTot.get(a));
-    let rowFold = false;
-    if (!timeAxis && topN && rows.length > topN) { rows = rows.slice(0, topN); rowFold = true; }
-    const keepRow = new Set(rows);
-    if (rowFold) rows.push(OTHER);
-
-    let cols = st.split ? [...colTot.keys()].sort((a, b) => colTot.get(b) - colTot.get(a)) : ["_"];
-    let colFold = false;
-    if (st.split && cols.length > MAX_SERIES) { cols = cols.slice(0, MAX_SERIES - 1); colFold = true; }
-    const keepCol = new Set(cols);
-    if (colFold) cols.push(OTHER);
-
-    const cells = new Map();
-    raw.forEach(r => {
-      const rk = keepRow.has(r[st.dim]) ? r[st.dim] : OTHER;
-      const ck = st.split ? (keepCol.has(r[st.split]) ? r[st.split] : OTHER) : "_";
-      const key = rk + "\u0001" + ck;
-      cells.set(key, (cells.get(key) || 0) + r[m]);
-    });
-    const cell = (r, c) => cells.get(r + "\u0001" + c) || 0;
-    const rowTotal = r => cols.reduce((s, c) => s + cell(r, c), 0);
-    const grand = rows.reduce((s, r) => s + rowTotal(r), 0);
-    return { rows, cols, cell, rowTotal, grand };
-  }
-
-  // 颜色跟随实体：按 meta 中的全量排序分配；“其他”固定灰色
-  function seriesColor(T, c, i) {
-    if (c === OTHER) return T.other;
+  let raw = [], request = 0;
+  function seriesColor(T, c, i, other) {
+    if (c === other) return T.other;
     if (!st.split) return T.palette[0];
-    const order = meta.options[st.split];
-    const idx = order ? order.indexOf(c) : i;
+    const idx = meta.options[st.split]?.indexOf(c) ?? i;
     return idx >= 0 && idx < T.palette.length ? T.palette[idx] : T.palette[i % T.palette.length];
   }
+  const rowLabel = (s,r) => st.dim === "period" && r !== s.other ? fmt.period(r) : s.label(r);
 
   const vfmt = v => st.measure === "amount" ? fmt.money(v) : fmt.int(v);
   const chart = Charts.mount(document.getElementById("c-main"), (T, S) => {
     const base = baseOption(T);
-    const label = r => st.dim === "period" && r !== OTHER ? fmt.period(r) : r;
+    const label = r => rowLabel(S,r);
     const vAx = valAxis(T, { axisLabel: { color: T.text3, fontSize: 11, formatter: vfmt } });
     if (st.ctype === "pie") {
       return Object.assign(base, {
@@ -122,19 +81,19 @@
         legend: Object.assign(base.legend, { type: "scroll", orient: "vertical", right: 0, top: "middle" }),
         series: [{ type: "pie", radius: ["40%", "72%"], center: ["42%", "52%"], padAngle: 1, itemStyle: { borderRadius: 4 },
           data: S.rows.map((r, i) => ({ name: label(r), value: S.rowTotal(r),
-            itemStyle: { color: r === OTHER ? T.other : (i < T.palette.length ? T.palette[i] : T.other) } })),
+            itemStyle: { color: r === S.other ? T.other : (i < T.palette.length ? T.palette[i] : T.other) } })),
           label: { color: T.text2, formatter: p => `${p.name} ${p.percent}%` }, labelLine: { lineStyle: { color: T.axis } } }],
       });
     }
     const horizontal = st.ctype === "hbar";
     const cats = S.rows.map(label);
     const series = S.cols.map((c, i) => ({
-      name: c === "_" ? L[st.measure === "amount" ? "amount_cny" : "contract_no"] : c,
+      name: st.split ? S.label(c) : L[st.measure === "amount" ? "amount_cny" : "contract_no"],
       type: st.ctype === "line" ? "line" : "bar",
       stack: st.split && st.ctype !== "line" ? "s" : undefined,
       data: S.rows.map(r => S.cell(r, c)),
       barMaxWidth: horizontal ? 16 : 28, smooth: true, showSymbol: false, symbolSize: 8, lineStyle: { width: 2 },
-      itemStyle: { color: seriesColor(T, c, i), borderColor: st.split ? T.surface : undefined, borderWidth: st.split ? 1 : 0,
+      itemStyle: { color: seriesColor(T, c, i, S.other), borderColor: st.split ? T.surface : undefined, borderWidth: st.split ? 1 : 0,
         borderRadius: st.split ? 0 : (horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0]) },
       emphasis: { focus: "series" },
     }));
@@ -149,18 +108,19 @@
       yAxis: horizontal ? cAx : vAx,
       series,
     });
-  }, p => {
-    // 点击下钻到明细（“其他”不下钻）
-    const S = shape();
+  }, (p, S) => {
+    if (!lastTable) return;
     const row = st.ctype === "hbar" ? S.rows.slice().reverse()[p.dataIndex] : S.rows[p.dataIndex];
-    if (row === OTHER || p.seriesName === OTHER) return;
+    const col = st.split && st.ctype !== "pie" ? S.cols[p.seriesIndex] : null;
+    if (row === S.other || col === S.other) return;
     const f = currentFilters();
     function narrow(dim, value) {
       if (dim === "period") { f.period_from = value; f.period_to = value; }
+      else if (dim === "customer_name") f.customer_code = raw.find(r => r.customer_name === value).customer_code;
       else f[dim] = [value];
     }
     narrow(st.dim, row);
-    if (st.split && st.ctype !== "pie") narrow(st.split, p.seriesName);
+    if (col != null) narrow(st.split, col);
     location.href = XF.detailURL(f);
   });
 
@@ -174,11 +134,10 @@
   let lastTable = null;
   function renderPivot(S) {
     const tbl = document.getElementById("pivot");
-    const lab = r => st.dim === "period" && r !== OTHER ? fmt.period(r) : r;
     const colsH = st.split ? S.cols : [];
-    const head = [L[st.dim], ...colsH, "合计", "占比"];
-    const body = S.rows.map(r => [lab(r), ...colsH.map(c => S.cell(r, c)), S.rowTotal(r), S.grand ? S.rowTotal(r) / S.grand : 0]);
-    const foot = ["合计", ...colsH.map(c => S.rows.reduce((s, r) => s + S.cell(r, c), 0)), S.grand, 1];
+    const head = [L[st.dim], ...colsH.map(S.label), "合计", "占比"];
+    const body = S.rows.map(r => [rowLabel(S,r), ...colsH.map(c => S.cell(r, c)), S.rowTotal(r), S.grand ? S.rowTotal(r) / S.grand : null]);
+    const foot = ["合计", ...colsH.map(S.colTotal), S.grand, S.grand ? 1 : null];
     lastTable = { head, body, foot };
     const td = (v, i, n) => i === 0 ? `<td>${esc(v)}</td>` : i === n - 1 ? `<td class="r">${fmt.pct(v)}</td>` : `<td class="r">${st.measure === "amount" ? fmt.yuan(v) : fmt.int(v)}</td>`;
     tbl.innerHTML = `<thead><tr>${head.map((h, i) => `<th class="${i ? "r" : ""}">${esc(h)}</th>`).join("")}</tr></thead>
@@ -192,10 +151,9 @@
   });
 
   function render() {
-    // 饼图不支持拆分：自动忽略拆分维度
-    const S = shape();
-    if (st.ctype === "pie" && st.split) { const s = st.split; st.split = ""; const S2 = shape(); st.split = s; chart.set(S2); }
-    else chart.set(S);
+    if (!raw) return;
+    const S = XF.salesPivot(raw, st);
+    chart.set(S);
     renderPivot(S);
     document.getElementById("chart-title").textContent =
       `${L[st.dim]}${st.split ? " × " + L[st.split] : ""} · ${st.measure === "amount" ? "报告金额" : "合同数"}`;
@@ -205,11 +163,22 @@
   }
 
   async function load() {
+    const ticket = ++request;
+    raw = lastTable = null;
+    document.getElementById("export").disabled = true;
     chart.loading(true);
     const dims = [st.dim, st.split].filter(Boolean).join(",");
-    raw = (await api("agg", Object.assign({ dims }, currentFilters()))).rows;
-    chart.loading(false);
-    render();
+    try {
+      const res = await api("agg", Object.assign({ dims }, currentFilters()));
+      if (ticket !== request) return;
+      raw = res.rows;
+      render();
+      document.getElementById("export").disabled = false;
+    } catch (error) {
+      if (ticket === request) XF.salesError(error);
+    } finally {
+      if (ticket === request) chart.loading(false);
+    }
   }
 
   // ---------- Agent 页面适配器 ----------
@@ -238,10 +207,12 @@
       return title();
     },
     async export_data() {
+      if (!lastTable) throw new Error("请先等待查询完成再导出");
       document.getElementById("export").click();
       return "已导出透视表 CSV";
     },
   });
 
-  load().then(() => document.dispatchEvent(new CustomEvent("xf:ready")));
-})();
+  await load();
+  if (lastTable) document.dispatchEvent(new CustomEvent("xf:ready"));
+})().catch(XF.salesError);

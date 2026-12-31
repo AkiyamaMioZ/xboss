@@ -129,7 +129,7 @@ class SalesTests(unittest.TestCase):
             self.assertEqual(old['delta'], -105.12)
             self.assertIn('period_from=202512', old['detail_url'])
             self.assertIsNone(drill({'compare': 'yoy'})['kpis'][2]['value'])
-            exported = sales('export', {'customer_code': ['2']}).decode('utf-8-sig')
+            exported = sales('export', {'customer_code': ['2'], 'revision': summary()['revision']}).decode('utf-8-sig')
             rows = list(csv.DictReader(io.StringIO(exported)))
             self.assertEqual(rows[0]['最终客户名称'], "'=敏感公式")
             self.assertEqual(rows[0]['报告金额CNY'], '-5.03')

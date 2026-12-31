@@ -4,34 +4,54 @@
   XF.renderNav("customer.html");
   const meta = await XF.getMeta();
 
-  let all = (await api("customers", { top: 1000 })).rows;
-  const indSel = document.getElementById("cind");
+  const filters = XF.filtersFromURL();
+  const scope = Object.fromEntries(["period_from", "period_to", "bu_lv1", "rep_office"]
+    .filter(k => filters[k]).map(k => [k, filters[k]]));
+  const scoped = Object.keys(scope).length > 0;
+  const indSel = document.getElementById("cind"), search = document.getElementById("cq");
   indSel.innerHTML += meta.options.sub_industry.map(s => `<option>${esc(s)}</option>`).join("");
   const sortState = { sort: "amount", dir: "desc" };
-  let current = new URLSearchParams(location.search).get("code") || (all[0] && all[0].customer_code);
+  let current = new URLSearchParams(location.search).get("code");
+  let page = 1, listRequest = 0, profileRequest = 0;
+  const size = 50, pager = document.getElementById("customer-pages");
+  if (scoped) {
+    const label = [fmt.periodRange(scope.period_from, scope.period_to), ...(scope.bu_lv1 || []), ...(scope.rep_office || [])];
+    document.querySelector(".page-head .sub").innerHTML = esc(label.join(" · ")) +
+      ` · <a href="${esc(XF.salesURL("customer.html?" + XF.toQuery({code:current})))}">查看全部期间和组织</a>`;
+  }
 
-  function renderList() {
-    const kw = document.getElementById("cq").value.trim(), ind = indSel.value;
-    const rank = new Map(all.map((r, i) => [r.customer_code, i + 1]));
-    let rows = all.filter(r => (!kw || r.customer_name.includes(kw) || r.customer_code.includes(kw)) && (!ind || r.sub_industry === ind));
-    const k = sortState.sort, s = sortState.dir === "asc" ? 1 : -1;
-    rows = rows.slice().sort((a, b) => (a[k] > b[k] ? 1 : a[k] < b[k] ? -1 : 0) * s);
-    document.getElementById("cust-count").textContent = `${rows.length} 家`;
+  async function renderList(next = 1) {
+    const ticket = ++listRequest;
+    const {rows, total} = await api("customers", {...scope, search:search.value.trim(), industry:indSel.value,
+      ...sortState, page:next, size});
+    if (ticket !== listRequest) return;
+    page = next;
+    current ||= rows[0]?.customer_code;
+    document.getElementById("cust-count").textContent = `${total} 家`;
     document.querySelector("#clist tbody").innerHTML = rows.map(r => `
       <tr data-code="${esc(r.customer_code)}" class="${r.customer_code === current ? "sel" : ""}" style="cursor:pointer">
-        <td class="muted num">${rank.get(r.customer_code)}</td>
+        <td class="muted num">${r.rank}</td>
         <td><div>${esc(r.customer_name)}</div><div class="muted" style="font-size:12px">${esc(r.customer_code)} · ${esc(r.sub_industry)}</div></td>
         <td class="r">${fmt.money(r.amount)}</td><td class="r">${fmt.int(r.cnt)}</td></tr>`).join("")
       || `<tr><td colspan="4" class="empty">无匹配客户</td></tr>`;
+    pager.innerHTML = total > size ? `<button class="btn" data-next="-1" ${page === 1 ? "disabled" : ""}>上一页</button>
+      <span class="num">${page} / ${Math.ceil(total / size)}</span>
+      <button class="btn" data-next="1" ${page*size >= total ? "disabled" : ""}>下一页</button>` : "";
+    document.getElementById("clist").parentElement.scrollTop = 0;
   }
-  XF.bindSort(document.querySelector("#clist thead"), sortState, renderList);
-  document.getElementById("cq").addEventListener("input", renderList);
-  indSel.addEventListener("change", renderList);
+  const resetList = () => renderList().catch(XF.salesError);
+  XF.bindSort(document.querySelector("#clist thead"), sortState, resetList);
+  search.addEventListener("input", resetList);
+  indSel.addEventListener("change", resetList);
+  pager.addEventListener("click", e => {
+    if (e.target.dataset.next) renderList(page + Number(e.target.dataset.next)).catch(XF.salesError);
+  });
   document.querySelector("#clist tbody").addEventListener("click", e => {
     const tr = e.target.closest("tr[data-code]"); if (!tr) return;
     current = tr.dataset.code;
-    XF.replaceSalesURL(`customer.html?code=${encodeURIComponent(current)}`);
-    renderList(); loadProfile();
+    XF.replaceSalesURL("customer.html?" + XF.toQuery({...scope, code:current}));
+    document.querySelectorAll("#clist tbody tr").forEach(row => row.classList.toggle("sel", row === tr));
+    loadProfile().catch(XF.salesError);
   });
 
   // ---------- 画像 ----------
@@ -55,7 +75,7 @@
     xAxis: catAxis(T, { data: rows.map(r => r.k), axisLabel: { color: T.text2, formatter: p => `${p.slice(2, 4)}/${p.slice(4)}` } }),
     yAxis: valAxis(T),
     series: [{ type: "bar", data: rows.map(r => r.amount), barMaxWidth: 22, itemStyle: { color: T.palette[0], borderRadius: [4, 4, 0, 0] } }],
-  }), p => { location.href = XF.detailURL({ customer_code: current, period_from: p.name, period_to: p.name }); });
+  }), p => { location.href = XF.detailURL({ ...scope, customer_code: current, period_from: p.name, period_to: p.name }); });
 
   const donut = (el, dim) => Charts.mount(el, (T, rows) => {
     const cm = colorMap(meta.options[dim], T);
@@ -66,16 +86,17 @@
       series: [{ type: "pie", radius: ["50%", "78%"], center: ["32%", "50%"], padAngle: 1.5, itemStyle: { borderRadius: 4 }, label: { show: false },
         data: rows.map(r => ({ name: r.k, value: r.amount, itemStyle: { color: cm[r.k] } })) }],
     });
-  }, p => { location.href = XF.detailURL({ customer_code: current, [dim]: [p.name] }); });
+  }, p => { location.href = XF.detailURL({ ...scope, customer_code: current, [dim]: [p.name] }); });
   const cSeg = donut(document.getElementById("p-seg"), "product_seg");
   const cItem = donut(document.getElementById("p-item"), "report_item_l2");
 
   async function loadProfile() {
     if (!current) { prof.innerHTML = `<div class="card empty">暂无客户</div>`; return; }
-    const d = await api("customer", { code: current });
+    const ticket = ++profileRequest;
+    const d = await api("customer", { ...scope, code: current });
+    if (ticket !== profileRequest) return;
     if (!d.info) { document.getElementById("p-head").innerHTML = `<div class="empty">未找到客户 ${esc(current)}</div>`; return; }
     const i = d.info, t = d.totals;
-    const share = all.length ? t.amount / all.reduce((s, r) => s + r.amount, 0) : 0;
     document.getElementById("p-head").innerHTML = `
       <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-start">
         <div>
@@ -86,7 +107,7 @@
         <div style="text-align:right">
           <div class="muted" style="font-size:13px">累计报告金额</div>
           <div class="hero-amount num">${fmt.money(t.amount)}</div>
-          <div class="muted" style="font-size:12px">占全部客户 ${fmt.pct(share, 2)}</div>
+          <div class="muted" style="font-size:12px">${scoped ? "占筛选范围" : "占全部客户"} ${fmt.pct(d.share, 2)}</div>
         </div>
       </div>
       <div class="kv" style="margin-top:14px">
@@ -96,7 +117,7 @@
         <div><div class="k">合作期间</div><div class="v num">${fmt.periodRange(i.first_period, i.last_period)}</div></div>
       </div>`;
     cTrend.set(d.trend); cSeg.set(d.product_seg); cItem.set(d.report_item);
-    document.getElementById("p-more").href = XF.detailURL({ customer_code: current });
+    document.getElementById("p-more").href = XF.detailURL({ ...scope, customer_code: current });
     document.getElementById("p-tbl").innerHTML = `
       <thead><tr><th>会计期</th><th>合同号</th><th>销售项目名称</th><th>产品段</th><th>产品名称</th><th>报表项</th><th>代表处</th><th class="r">报告金额</th></tr></thead>
       <tbody>${d.contracts.map(r => `<tr><td class="num">${fmt.period(r.period)}</td>
@@ -106,6 +127,7 @@
   }
 
   XF.agent.register("customer.html", { getState: () => ({ code: current }) });
-  renderList();
-  loadProfile().then(() => document.dispatchEvent(new CustomEvent("xf:ready")));
-})();
+  await renderList();
+  await loadProfile();
+  document.dispatchEvent(new CustomEvent("xf:ready"));
+})().catch(XF.salesError);

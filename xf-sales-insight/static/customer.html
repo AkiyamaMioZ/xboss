@@ -25,12 +25,13 @@
           <input class="input" id="cq" placeholder="搜索客户名称 / 编码" style="flex:1">
           <select class="select" id="cind"><option value="">全部子行业</option></select>
         </div>
-        <div class="table-wrap" style="max-height:calc(100vh - 240px)">
+        <div class="table-wrap" style="max-height:calc(100vh - 285px)">
           <table class="data" id="clist">
             <thead><tr><th>#</th><th data-sort="customer_name">客户</th><th data-sort="amount" class="r">报告金额</th><th data-sort="cnt" class="r">合同</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>
+        <div class="pager" id="customer-pages" aria-label="客户分页"></div>
       </aside>
 
       <section id="profile">

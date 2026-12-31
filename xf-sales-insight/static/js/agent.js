@@ -49,6 +49,7 @@
     try { pageState = (ad && ad.getState && ad.getState()) || {}; } catch (e) { /* 忽略 */ }
     return {
       page: currentPage(),
+      revision: XF.salesRevision,
       filters,
       page_state: pageState,
       capabilities: ad ? Object.keys(ad).filter(k => k !== "getState") : [],
@@ -125,7 +126,7 @@
     run.page = pageOf(url);
     run.ts = Date.now();
     ss.set(RUN_KEY, run);  // 剩余步骤（可能为空）带到新页面，由 resume() 续跑并收尾
-    setTimeout(() => { location.href = url; }, NAV_DELAY);
+    setTimeout(() => { location.href = XF.salesURL(url); }, NAV_DELAY);
   }
 
   function finish(run) {

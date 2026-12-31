@@ -91,8 +91,8 @@
   M.trend_monthly = {
     title: "月度报告金额趋势", eng: "Monthly Trend", hint: "本期 vs 去年同期",
     async load(ctx) {
-      const [cur, prev] = await Promise.all([ctx.agg("period"), ctx.agg("period", {}, true)]);
-      return { cur: cur.rows, prev: prev.rows };
+      const [cur, prev, kpi] = await Promise.all([ctx.agg("period"), ctx.agg("period", {}, true), ctx.api("kpi",ctx.F())]);
+      return { cur: cur.rows, prev: prev.rows, kpi };
     },
     chart(T, d, ctx) {
       const prevMap = Object.fromEntries(d.prev.map(r => [r.period, r.amount]));
@@ -121,11 +121,11 @@
     table(d) {
       const prevMap = Object.fromEntries(d.prev.map(r => [r.period, r.amount]));
       return { head: ["会计期", "本期金额", "合同数", "去年同期", "同比"], types: ["text", "money", "int", "money", "pct"],
-        rows: d.cur.map(r => { const pv = prevMap[shiftPeriod(r.period, -12)]; return [fmt.period(r.period), r.amount, r.cnt, pv ?? null, pv ? (r.amount - pv) / pv : null]; }) };
+        rows: d.cur.map(r => { const pv = prevMap[shiftPeriod(r.period, -12)]; return [fmt.period(r.period), r.amount, r.cnt, pv ?? null, delta(r.amount, pv).ratio]; }) };
     },
     stats(d) {
       if (!d.cur.length) return [];
-      const t = sum(d.cur), tp = sum(d.prev), dd = delta(t, tp);
+      const t = d.kpi.current.amount, dd = delta(t, d.kpi.previous?.amount);
       const max = d.cur.reduce((a, b) => (b.amount > a.amount ? b : a)), min = d.cur.reduce((a, b) => (b.amount < a.amount ? b : a));
       return [{ label: "本期合计", value: fmt.money(t), sub: `同比 ${dd.text}` },
         { label: "月均", value: fmt.money(t / d.cur.length), sub: `${d.cur.length} 个月` },
@@ -346,19 +346,15 @@
   function yoyView(rows, ctx) {
     const n = ctx.compact ? Math.min(12, (ctx.rows || 10) + 2) : Infinity;
     if (rows.length <= n) return rows;
-    const keep = new Set(rows.slice().sort((a, b) => b.cur - a.cur).slice(0, n).map(r => r.k));
+    const size = r => Math.max(Math.abs(r.cur),Math.abs(r.prev));
+    const keep = new Set(rows.slice().sort((a, b) => size(b) - size(a)).slice(0, n).map(r => r.k));
     return rows.filter(r => keep.has(r.k));  // 保持原来按增速的顺序
   }
   M.bu_lv2_yoy = {
     title: "经营单元LV2 同比", eng: "YoY Growth", hint: "对比去年同期",
-    async load(ctx) {
-      const [c, p] = await Promise.all([ctx.agg("bu_lv2"), ctx.agg("bu_lv2", {}, true)]);
-      const prev = Object.fromEntries(p.rows.map(r => [r.bu_lv2, r.amount]));
-      return c.rows.map(r => ({ k: r.bu_lv2, cur: r.amount, prev: prev[r.bu_lv2] || 0 }))
-        .filter(r => r.prev).map(r => Object.assign(r, { g: (r.cur - r.prev) / r.prev })).sort((a, b) => a.g - b.g);
-    },
+    load: ctx => ctx.api("unit_yoy", ctx.F()),
     chart(T, all, ctx) {
-      const rows = yoyView(all, ctx);
+      const rows = yoyView(all.rows, ctx);
       return Object.assign(baseOption(T), {
         grid: { left: 4, right: ctx.compact ? 40 : 56, top: 4, bottom: 0, containLabel: true },
         tooltip: tip(T, { formatter: p => { const r = rows[p.dataIndex]; return `${esc(r.k)}<br>本期 ${fmt.money(r.cur)}<br>同期 ${fmt.money(r.prev)}<br>同比 <b>${fmt.pct(r.g)}</b>`; } }),
@@ -366,18 +362,26 @@
         yAxis: catAxis(T, { data: rows.map(r => r.k), axisLabel: { color: T.text2, fontSize: fs(ctx), formatter: v => (ctx.compact ? v.replace(/系统部|业务部|部$/g, "") : v) } }),
         series: [{ type: "bar", barMaxWidth: ctx.compact ? 8 : 14, data: rows.map(r => ({
           value: r.g, itemStyle: { color: r.g >= 0 ? T.div[2] : T.div[0], borderRadius: r.g >= 0 ? [0, 2, 2, 0] : [2, 0, 0, 2] } })),
-          label: { show: true, position: "right", color: T.text2, fontSize: fs(ctx), formatter: p => (p.value >= 0 ? "+" : "") + fmt.pct(p.value, ctx.compact ? 0 : 1) } }],
+          label: { show: true, position: "right", color: T.text2, fontSize: fs(ctx), formatter: p => p.value == null ? "无基数" : (p.value >= 0 ? "+" : "") + fmt.pct(p.value, ctx.compact ? 0 : 1) } }],
       });
     },
-    click: (p, rows, ctx) => ctx.drill({ bu_lv2: [yoyView(rows, ctx)[p.dataIndex].k] }),
-    table: rows => ({ head: ["经营单元LV2", "本期", "去年同期", "同比"], types: ["text", "money", "money", "pct"],
-      rows: rows.slice().reverse().map(r => [r.k, r.cur, r.prev, r.g]) }),
-    stats(rows) {
-      if (!rows.length) return [];
-      const best = rows[rows.length - 1], worst = rows[0], c = rows.reduce((s, r) => s + r.cur, 0), p = rows.reduce((s, r) => s + r.prev, 0);
-      return [{ label: "整体同比", value: delta(c, p).text, sub: `${fmt.money(c)} vs ${fmt.money(p)}` },
-        { label: "增速最快", value: best.k, sub: `+${fmt.pct(best.g)}` },
-        { label: "增速最慢", value: worst.k, sub: `${worst.g >= 0 ? "+" : ""}${fmt.pct(worst.g)}` }];
+    click(p, data, ctx) {
+      const row = yoyView(data.rows, ctx)[p.dataIndex];
+      ctx.drill({ ...(row.prior_only ? ctx.Fprev() : {}), bu_lv2:[row.k] });
+    },
+    table: data => ({ head: ["经营单元LV2", "本期", "去年同期", "同比"], types: ["text", "money", "money", "pct"],
+      rows: data.rows.slice().reverse().map(r => [r.k, r.cur, r.prev, r.g]) }),
+    stats({rows, current, previous, rate}) {
+      const value = rate == null ? "无可比基数" : (rate >= 0 ? "▲ " : "▼ ") + fmt.pct(Math.abs(rate));
+      const stats = [{ label: "整体同比", value, sub: `${fmt.money(current)} vs ${fmt.money(previous)}` }];
+      const comparable = rows.filter(r => r.g != null);
+      const display = r => (r.g >= 0 ? "+" : "") + fmt.pct(r.g);
+      if (comparable.length) {
+        const best = comparable.at(-1), worst = comparable[0];
+        stats.push({ label: "增速最快", value: best.k, sub: display(best) },
+                   { label: "增速最慢", value: worst.k, sub: display(worst) });
+      }
+      return stats;
     },
     analysis: { dim: "bu_lv2", split: "" },
   };
@@ -385,15 +389,16 @@
   // ---------------- Top 客户 ----------------
   M.customer_top10 = {
     title: "Top 最终客户", eng: "Top Customers", hint: "点击进入客户洞察",
-    load: async ctx => (await ctx.agg("customer_code,customer_name", { top: ctx.compact ? 10 : 30 })).rows,
-    chart: (T, rows, ctx) => hbar(T, cut(rows, ctx), ctx, "customer_name", [76, 120]),
-    click: (p, rows, ctx) => { const r = cut(rows, ctx).slice().reverse()[p.dataIndex]; location.href = XF.salesURL(`customer.html?code=${encodeURIComponent(r.customer_code)}`); },
-    table(rows) {
-      const t = sum(rows);
-      return { head: ["排名", "最终客户名称", "客户编码", "报告金额", "合同数", "占 Top 合计"], types: ["int", "text", "text", "money", "int", "pct"],
-        rows: rows.map((r, i) => [i + 1, r.customer_name, r.customer_code, r.amount, r.cnt, share(r.amount, t)]) };
+    load: ctx => ctx.agg("customer_code,customer_name", { top: ctx.compact ? 10 : 30 }),
+    chart: (T, data, ctx) => hbar(T, cut(data.rows, ctx), ctx, "customer_name", [76, 120]),
+    click: (p, data, ctx) => { const r = cut(data.rows, ctx).slice().reverse()[p.dataIndex]; location.href = XF.salesURL("customer.html?" + XF.toQuery(ctx.F({code:r.customer_code}))); },
+    table({rows, total_amount}) {
+      return { head: ["排名", "最终客户名称", "客户编码", "报告金额", "合同数", "占筛选范围合计"], types: ["int", "text", "text", "money", "int", "pct"],
+        rows: rows.map((r, i) => [i + 1, r.customer_name, r.customer_code, r.amount, r.cnt, total_amount ? r.amount / total_amount : null]) };
     },
-    stats: rows => [topShare(rows, "customer_name"), { label: `Top ${rows.length} 合计`, value: fmt.money(sum(rows)), sub: `${fmt.int(sum(rows, "cnt"))} 个合同` }].filter(Boolean),
+    stats: ({rows, total_amount}) => [rows.length && {label: "第一：" + rows[0].customer_name, value: fmt.money(rows[0].amount),
+      sub: "占筛选范围 " + fmt.pct(total_amount ? rows[0].amount / total_amount : null)},
+      { label: `Top ${rows.length} 合计`, value: fmt.money(sum(rows)), sub: `${fmt.int(sum(rows, "cnt"))} 个合同` }].filter(Boolean),
     analysis: { dim: "customer_name", split: "product_seg" },
   };
 

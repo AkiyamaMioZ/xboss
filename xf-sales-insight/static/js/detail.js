@@ -101,7 +101,29 @@
   }
 
   const errorMessage=document.getElementById("filter-error");
-  let request=0;
+  let request=0, exportURL="";
+  async function downloadRecords() {
+    if (!exportURL) throw new Error("请先查询要导出的合同明细");
+    const url = exportURL;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error((await res.json()).error || "导出失败");
+    const file = await res.blob();
+    if (url !== exportURL) throw new Error("查询范围已变化，请重新核对后导出");
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(file);
+    link.download = "sales.csv";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
+  document.getElementById("summary").addEventListener("click", async e => {
+    if (!e.target.closest("a[data-export]")) return;
+    e.preventDefault();
+    try { await downloadRecords(); }
+    catch (error) {
+      errorMessage.textContent = error.message;
+      if (error.message.includes("数据已更新")) XF.salesError(error);
+    }
+  });
   function checkFilters() {
     for (const input of [pf,pt,amin,amax]) input.removeAttribute("aria-invalid");
     errorMessage.textContent="";
@@ -126,6 +148,8 @@
   }
   async function run(p) {
     const ticket=++request;
+    exportURL = "";
+    document.querySelector("#summary [data-export]")?.remove();
     if (!checkFilters()) {
       tbl.classList.remove("loading");
       return null;
@@ -146,12 +170,13 @@
     }
     if (ticket!==request) return null;
     const t = res.total;
+    exportURL = "/api/export?" + XF.toQuery({...f, ...sortState, revision:res.revision});
     document.getElementById("summary").innerHTML = `
       <span>共 <b class="num">${fmt.int(t.contracts)}</b> 条合同</span>
       <span>报告金额合计 <b class="num">${fmt.money(t.amount)}</b> <span class="muted num">（${fmt.yuan(t.amount)} 元）</span></span>
       <span>客户 <b class="num">${fmt.int(t.customers)}</b> 家</span>
       <span>项目 <b class="num">${fmt.int(t.projects)}</b> 个</span>
-      <span style="margin-left:auto"><a class="btn" href="/api/export?${XF.toQuery(f)}">导出 CSV</a></span>`;
+      <span style="margin-left:auto"><a class="btn" data-export href="${esc(exportURL)}">导出 CSV</a></span>`;
     tbl.tBodies[0].innerHTML = res.rows.length
       ? res.rows.map(r => `<tr>${COLS.map(c => cell(c, r)).join("")}</tr>`).join("")
       : `<tr><td colspan="${COLS.length}" class="empty">没有符合条件的记录</td></tr>`;
@@ -211,10 +236,10 @@
     },
     async export_data() {
       if (!checkFilters()) throw new Error(errorMessage.textContent);
-      location.href = "/api/export?" + XF.toQuery(collect());  // 浏览器下载，不离开当前页
+      await downloadRecords();
       return `已开始下载（${lastTotal ? fmt.int(lastTotal.contracts) : "-"} 条）`;
     },
   });
 
   run(1).then(() => document.dispatchEvent(new CustomEvent("xf:ready")));
-})();
+})().catch(XF.salesError);

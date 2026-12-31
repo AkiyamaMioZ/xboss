@@ -77,6 +77,7 @@
       ["首次交流",visits.at(-1)?.day],["最近交流",visits[0]?.day],["技术决策人",t.technical],["采购决策人",t.buyer]])+
       `<p>${text(r.brief||t.need)}</p>${button("records","查看全部交流记录",r.deal)}`);
     const evidence=panel("测试与决策","result",`<b>${p.advice}</b>
+      ${obj.acceptance_problem?`<p class="pc-warn">原结论待核验，未计入技术通过。 ${text(obj.acceptance_problem)}</p>`:""}
       ${details([["已通过任务",p.passed+" / "+p.total+" 项"],["实测 / 复测",p.attempts+" / "+p.repeats+" 次"],
         ["投入决策",r.decision],["客户认可",r.accepted],["已报投入（万元）",wan(obj.actual)],["下一步",r.next]])}
       ${obj.flags.map(v=>badge(v,"bad")).join(" ")}`);

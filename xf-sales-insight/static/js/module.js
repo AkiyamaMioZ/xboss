@@ -100,18 +100,30 @@
     toA.classList.toggle("hidden", !a);
     if (a) toA.href = XF.salesURL("analysis.html?" + XF.toQuery(Object.assign(filters(), { dim: a.dim, split: a.split || "-" })));
   }
+  let request = 0;
   async function load() {
+    const ticket = ++request;
+    table = null;
+    document.getElementById("export").disabled = true;
     document.getElementById("scope-text").textContent =
       `${fmt.periodRange(st.from, st.to)} · ${st.bu_lv1.length ? st.bu_lv1.join("、") : "全部经营单元"} · ${st.rep_office.length ? st.rep_office.join("、") : "全部代表处"}`;
     syncURL();
     chart.loading(true);
     const c = ctx();
-    const data = await m.load(c);
-    chart.set(data); chart.loading(false);
-    table = m.table ? m.table(data, c) : null;
-    renderTable();
-    renderStats(m.stats ? m.stats(data, c) : []);
-    document.dispatchEvent(new CustomEvent("xf:ready"));
+    try {
+      const data = await m.load(c);
+      if (ticket !== request) return;
+      chart.set(data);
+      table = m.table ? m.table(data, c) : null;
+      renderTable();
+      renderStats(m.stats ? m.stats(data, c) : []);
+      document.getElementById("export").disabled = !table;
+      document.dispatchEvent(new CustomEvent("xf:ready"));
+    } catch (error) {
+      if (ticket === request) XF.salesError(error);
+    } finally {
+      if (ticket === request) chart.loading(false);
+    }
   }
 
   // ---------- Agent 页面适配器 ----------
@@ -127,9 +139,13 @@
       await load();
       return document.getElementById("scope-text").textContent;
     },
-    async export_data() { document.getElementById("export").click(); return `已导出「${m.title}」数据`; },
+    async export_data() {
+      if (!table) throw new Error("请先等待查询完成再导出");
+      document.getElementById("export").click();
+      return `已导出「${m.title}」数据`;
+    },
   });
 
   if (m.toggle) setSegMode(state.segMode);
-  load();
-})();
+  await load();
+})().catch(XF.salesError);
